@@ -115,6 +115,104 @@ if(typeof oldRenderBudget==='function'){window.renderBudget=function(){const r=o
 const oldRenderSpending=window.renderSpending;
 if(typeof oldRenderSpending==='function'){window.renderSpending=function(){const r=oldRenderSpending.apply(this,arguments);if($('spendOverviewTab')?.classList.contains('active'))window.bosRefSpendingMode('overview',$('spendOverviewTab'));return r}}
 const oldRenderLoans=window.renderLoans;
-if(typeof oldRenderLoans==='function'){window.renderLoans=function(){const r=oldRenderLoans.apply(this,arguments);return r}}
-updateHome();
-})();
+if(typeof oldRenderLoans==='function'){window.renderLoans=function(){const r=oldRenderLoans.apply(this,arguments);return r}}\n
+/* Settings cleanup, accessible scaling, consistent light theme and safe floating dock. */
+const polishStyle=document.createElement('style');
+polishStyle.textContent=`
+:root{--bos-ui-scale:1;--bos-text-scale:1}
+html{font-size:calc(16px * var(--bos-text-scale))}
+body{overflow-x:hidden}
+.screen.active{zoom:var(--bos-ui-scale)}
+.screen.active>.section,.screen.active>.card,.screen.active>.menurow{max-width:100%}
+.bottom{bottom:calc(7px + env(safe-area-inset-bottom))!important;zoom:var(--bos-ui-scale);width:calc((100% - 28px)/var(--bos-ui-scale))!important;max-width:520px!important;min-height:76px!important;height:76px!important;padding:7px 12px!important;border-radius:999px!important}
+.bottom .navbtn{transform:none!important}
+.bottom .fab{transform:none!important}
+.app{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}
+.toast{bottom:calc(96px + env(safe-area-inset-bottom))!important}
+#settingsMenu{display:grid;gap:8px;margin-top:12px}
+.bos-settings-group{display:grid;gap:7px;margin:0 0 9px}
+.bos-settings-heading{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:9px 4px 2px}
+#settingsMenu .menurow{margin:0!important;min-height:54px;padding:11px 13px!important;border-radius:15px!important;display:flex;align-items:center}
+#settingsPanel{padding:16px!important;line-height:1.5}
+#settingsPanel label{display:block;font-size:11px;color:var(--muted);margin:12px 0 5px}
+#settingsPanel input:not([type=file]),#settingsPanel select,#settingsPanel textarea{width:100%;min-height:44px;padding:11px 12px;border-radius:12px;border:1px solid var(--stroke);background:var(--panel2);color:var(--text)}
+.bos-scale-card{margin-top:12px;padding:15px;border-radius:16px;border:1px solid var(--stroke);background:var(--panel)}
+.bos-scale-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:12px 0}
+.bos-scale-row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--purple);margin:4px 0 8px}
+.bos-scale-value{font-size:11px;font-weight:800;color:var(--purple)}
+.bos-scale-help{font-size:10px;line-height:1.45;color:var(--muted)}
+:root[data-mode="light"] body{background:linear-gradient(135deg,#f4edff 0%,#f8f7fc 52%,#eaf0ff 100%)!important;color:#28213c!important}
+:root[data-mode="light"] .bottom{background:rgba(255,255,255,.94)!important;border:1px solid #e5ddef!important;border-bottom:1px solid #e5ddef!important;box-shadow:0 7px 24px rgba(69,48,100,.16)!important}
+:root[data-mode="light"] .menurow,:root[data-mode="light"] .card,:root[data-mode="light"] .assetbox,:root[data-mode="light"] .emi-card,:root[data-mode="light"] .account-detail-card,:root[data-mode="light"] .fieldrow,:root[data-mode="light"] .monthbar,:root[data-mode="light"] .pilltabs,:root[data-mode="light"] .chatinput,:root[data-mode="light"] .bubble,:root[data-mode="light"] .quickpanel,:root[data-mode="light"] .modal,:root[data-mode="light"] .net-expand{background:#fff!important;color:#29213d!important;border-color:#e5ddef!important;box-shadow:0 5px 18px rgba(69,48,100,.08)!important}
+:root[data-mode="light"] .hero{background:linear-gradient(120deg,#fff,#eee6ff)!important;color:#29213d!important;border-color:#ded2ef!important}
+:root[data-mode="light"] .hero-foot span,:root[data-mode="light"] .hero-foot b,:root[data-mode="light"] .hero .tiny,:root[data-mode="light"] .hero .money{color:#302744!important}
+:root[data-mode="light"] .topbtn{background:#fff!important;color:#68458a!important;border-color:#e5ddef!important}
+:root[data-mode="light"] .fieldrow input,:root[data-mode="light"] .fieldrow select,:root[data-mode="light"] input,:root[data-mode="light"] select,:root[data-mode="light"] textarea{color:#29213d!important;background:#fff!important;border-color:#ded5eb!important}
+:root[data-mode="light"] .secondary{background:#f5effc!important;color:#583578!important;border-color:#e2d5ef!important}
+:root[data-mode="light"] .pilltabs button{color:#716780!important}
+:root[data-mode="light"] .pilltabs button.active{color:#fff!important}
+:root[data-mode="light"] .bubble.user{background:#efe2ff!important;color:#39224f!important;border-color:#dfc8f5!important}
+:root[data-mode="light"] .orb{background:radial-gradient(circle,#fff,#e9d8ff)!important}
+:root[data-mode="light"] .progress,:root[data-mode="light"] .emi-track{background:#e6dfef!important}
+:root[data-mode="light"] .emi-meta strong,:root[data-mode="light"] .lineitem b,:root[data-mode="light"] .menurow .grow{color:#302744!important}
+:root[data-mode="light"] .bottom .navbtn{color:#776b89!important}
+:root[data-mode="light"] .bottom .navbtn.active{color:var(--purple)!important}
+@media(max-width:380px){.bottom{width:calc((100% - 18px)/var(--bos-ui-scale))!important}}
+`;
+document.head.appendChild(polishStyle);
+function buildSettingsGroups(){
+ const menu=$('settingsMenu');if(!menu||menu.dataset.organized==='1')return;
+ const rows=[...menu.querySelectorAll(':scope > .menurow')];
+ if(rows.length<6)return;
+ const groups=[
+  ['PERSONAL',[rows[0],rows[1]]],
+  ['PREFERENCES',[rows[2]]],
+  ['DATA & BACKUP',[rows[3],rows[4]]],
+  ['SECURITY',[rows[5]]],
+  ['INFORMATION',[rows[6]]]
+ ];
+ menu.innerHTML='';
+ groups.forEach(([title,items])=>{
+  const valid=items.filter(Boolean);if(!valid.length)return;
+  const section=document.createElement('div');section.className='bos-settings-group';
+  const heading=document.createElement('div');heading.className='bos-settings-heading';heading.textContent=title;section.appendChild(heading);
+  valid.forEach(row=>section.appendChild(row));menu.appendChild(section);
+ });
+ menu.dataset.organized='1';
+}
+function applyScale(){
+ const s=db.settings||{};
+ const ui=Math.min(1.15,Math.max(.85,Number(s.uiScale)||1));
+ const tx=Math.min(1.25,Math.max(.85,Number(s.textScale)||1));
+ document.documentElement.style.setProperty('--bos-ui-scale',String(ui));
+ document.documentElement.style.setProperty('--bos-text-scale',String(tx));
+ const uiInput=$('bosUiScale'),txInput=$('bosTextScale');
+ if(uiInput)uiInput.value=String(Math.round(ui*100));
+ if(txInput)txInput.value=String(Math.round(tx*100));
+ if($('bosUiScaleValue'))$('bosUiScaleValue').textContent=Math.round(ui*100)+'%';
+ if($('bosTextScaleValue'))$('bosTextScaleValue').textContent=Math.round(tx*100)+'%';
+}
+function saveScale(key,value){
+ db.settings=db.settings||{};
+ db.settings[key]=Math.min(key==='uiScale'?1.15:1.25,Math.max(.85,Number(value)/100));
+ applyScale();saveData();
+}
+function addScaleControls(){
+ const appearance=$('appearance');if(!appearance||$('bosScaleControls'))return;
+ const card=document.createElement('div');card.id='bosScaleControls';card.className='bos-scale-card';
+ card.innerHTML='<div class="row between"><b style="font-size:13px">Display Scaling</b><span class="tiny">Adjust to your comfort</span></div>'+
+ '<div class="bos-scale-row"><label for="bosUiScale" style="font-size:11px;font-weight:700">UI Size</label><span class="bos-scale-value" id="bosUiScaleValue">100%</span><input id="bosUiScale" type="range" min="85" max="115" step="5" value="100"></div>'+
+ '<div class="bos-scale-row"><label for="bosTextScale" style="font-size:11px;font-weight:700">Text Size</label><span class="bos-scale-value" id="bosTextScaleValue">100%</span><input id="bosTextScale" type="range" min="85" max="125" step="5" value="100"></div>'+
+ '<div class="bos-scale-help">UI Size adjusts screen layout and controls. Text Size adjusts the base text scale. Your choices are saved on this device.</div>';
+ const toggles=$('appearanceToggles');if(toggles)toggles.insertAdjacentElement('beforebegin',card);else appearance.appendChild(card);
+ card.querySelector('#bosUiScale').addEventListener('input',e=>saveScale('uiScale',e.target.value));
+ card.querySelector('#bosTextScale').addEventListener('input',e=>saveScale('textScale',e.target.value));
+}
+const originalRenderAppearance=window.renderAppearance;
+if(typeof originalRenderAppearance==='function'){
+ window.renderAppearance=function(){const result=originalRenderAppearance.apply(this,arguments);addScaleControls();applyScale();return result};
+}
+buildSettingsGroups();
+addScaleControls();
+applyScale();
+\nupdateHome();\n})();
