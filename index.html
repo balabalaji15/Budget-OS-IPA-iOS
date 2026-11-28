@@ -1287,7 +1287,7 @@ const defaultData=()=>{
     settings:{animations:true,glow:true,smooth:true},theme:'purple',
     profile:{name:'',monthlyIncome:0}
   };
-  return (
+  return ({
  income:50000,categories:[
  {id:'c1',name:'Housing',kind:'expense',budget:15000,icon:'🏠',group:'fixed'},
  {id:'c2',name:'Groceries',kind:'expense',budget:7000,icon:'🛒',group:'living'},
@@ -1300,7 +1300,7 @@ const defaultData=()=>{
  assets:[{name:'Savings Account',amount:75000,kind:'account'},{name:'Investments',amount:40000,kind:'investment'}],
  liabilities:[{name:'Sample Liability',amount:12000}],
  settings:{animations:true,glow:true,smooth:true},theme:'purple',profile:{name:'Demo User',monthlyIncome:50000}
-);
+});
 };
 const LOCAL_DB_KEY='budgetos-local-v1';
 let localSaveAvailable=true;
