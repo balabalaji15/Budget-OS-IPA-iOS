@@ -30,6 +30,8 @@ jobs:
           targets: aarch64-apple-ios
       - name: Install frontend dependencies
         run: npm install
+      - name: Validate iOS completion JavaScript
+        run: node --check ios-complete-acceptance.js
       - name: Build frontend
         run: npm run build
       - name: Generate Tauri app icons
