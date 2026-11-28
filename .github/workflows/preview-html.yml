@@ -4,9 +4,7 @@ on:
   push:
     branches: [main, ios-v0.3.0-reference-recreation]
     paths:
-      - 'BudgetOS-iOS-Preview.html
-          grep -q "reference-overview-list" BudgetOS-iOS-Preview.html
-          grep -q "referenceJarvisPrompts" BudgetOS-iOS-Preview.html'
+      - 'BudgetOS-iOS-Preview.html'
       - '.github/workflows/preview-html.yml'
   workflow_dispatch:
 
@@ -31,6 +29,8 @@ jobs:
           grep -q 'bosCategoryDetail' BudgetOS-iOS-Preview.html
           grep -q 'bosLoanDetail' BudgetOS-iOS-Preview.html
           grep -q 'bosxExportSpendingCSV' BudgetOS-iOS-Preview.html
+          grep -q 'reference-overview-list' BudgetOS-iOS-Preview.html
+          grep -q 'referenceJarvisPrompts' BudgetOS-iOS-Preview.html
       - name: Package standalone preview
         shell: bash
         run: |
