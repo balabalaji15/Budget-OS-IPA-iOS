@@ -1,0 +1,1938 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090817">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="BudgetOS personal finance app."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="BudgetOS">
+<meta name="referrer" content="no-referrer">
+
+
+
+<title>Budget OS — Local Edition</title>
+<style>
+:root{--bg:#080714;--panel:#111023;--panel2:#19162e;--stroke:#30294e;--text:#f6f2ff;--muted:#aaa3bf;--purple:#a21cff;--purple2:#d340ff;--cyan:#31c9f4;--green:#32e4a4;--red:#ff608c;--glow:0 0 24px #a21cff55;--radius:18px}
+*{box-sizing:border-box}html{background:var(--bg);color-scheme:dark}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#24113f 0%,#0b091a 44%,#080714 78%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding-bottom:calc(88px + env(safe-area-inset-bottom));}
+button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--purple2);outline-offset:2px}
+.app{width:min(100%,560px);min-height:100vh;margin:0 auto;padding:13px 15px 18px}
+.top{display:flex;align-items:center;gap:10px;padding:3px 1px 13px}.brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}.brandmark{width:39px;height:39px;border-radius:12px;display:grid;place-items:center;font-family:Georgia,serif;font-weight:900;font-size:25px;background:linear-gradient(145deg,#f7c6ff,#8d16f3 48%,#390078);box-shadow:0 0 22px #9c26ff77}.brandname{font-size:13px;font-weight:850;letter-spacing:.04em}.tagline{font-size:8px;letter-spacing:.17em;color:#9f96bb;margin-top:2px}.topbtn{width:38px;height:38px;border:1px solid #2c2645;border-radius:12px;background:linear-gradient(145deg,#1e1a34,#0f0d1d);font-size:17px;color:#c9bfff}
+.screen{display:none;animation:enter .22s ease}.screen.active{display:block}@keyframes enter{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:none}}
+h1{font-size:20px;line-height:1.2;margin:4px 0 3px;letter-spacing:-.025em}h2{font-size:15px;margin:0;font-weight:750}.sub{font-size:11px;color:var(--muted);margin:0 0 15px}.muted{color:var(--muted)}.tiny{font-size:10px;color:var(--muted)}.eyebrow{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#b8a5d7}.row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.grow{flex:1;min-width:0}.section{display:flex;align-items:center;justify-content:space-between;margin:17px 2px 10px}.link{color:#d6a7ff;font-size:11px;background:none;border:0;padding:5px}
+.card{background:linear-gradient(145deg,#18152b,#111020 70%);border:1px solid #30294a;border-radius:17px;padding:13px;box-shadow:0 8px 20px #0003}.card+.card{margin-top:9px}
+.monthbar{height:42px;border:1px solid #33264f;border-radius:24px;background:linear-gradient(100deg,#1a1630,#151226);display:flex;align-items:center;justify-content:space-between;padding:0 8px;margin:0 0 15px}.monthbar button{border:0;background:none;color:#ded2ff;font-size:23px;width:30px;height:32px}.monthlabel{font-size:12px;font-weight:700}
+.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#1d1538,#17112b 62%,#3b0a70);border:1px solid #5b2887;border-radius:20px;padding:16px;box-shadow:inset 0 0 22px #8e24c822,0 9px 25px #0004}.hero:after{content:"";position:absolute;right:-26px;bottom:-38px;width:160px;height:105px;background:radial-gradient(ellipse,#b51cffaa,transparent 68%);filter:blur(8px);pointer-events:none}.hero>*{position:relative;z-index:1}.money{font-size:30px;font-weight:850;letter-spacing:-.04em;margin:7px 0 2px}.hero-foot{display:flex;justify-content:space-between;margin-top:19px}.hero-foot span{display:block;font-size:10px;color:#b9b1ca}.hero-foot b{display:block;margin-top:4px;font-size:15px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}.metric small{color:var(--muted);font-size:10px}.metric strong{display:block;font-size:19px;margin:6px 0 3px}.green{color:var(--green)}.pink{color:#ff6eb3}.cyan{color:var(--cyan)}
+.progress{height:7px;border-radius:20px;background:#312b46;overflow:hidden;margin-top:8px}.progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#8d20ff,#e340ff);box-shadow:0 0 10px #a21cff}
+.lineitem{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #29243b}.lineitem:last-child{border-bottom:0;padding-bottom:0}.lineitem:first-child{padding-top:0}
+.ico{width:35px;height:35px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:linear-gradient(145deg,#382158,#1e1934);flex:none}.lineitem b{display:block;font-size:12px}.lineitem small{display:block;color:var(--muted);font-size:9px;margin-top:3px}.amt{font-size:12px;font-weight:750;white-space:nowrap}
+.pilltabs{display:flex;gap:4px;padding:4px;border-radius:24px;background:#171429;border:1px solid #2e2745;margin-bottom:13px}.pilltabs button{flex:1;border:0;border-radius:22px;background:transparent;color:#c5bdd7;font-size:10px;font-weight:700;padding:10px 5px;white-space:nowrap}.pilltabs button.active{background:linear-gradient(100deg,#8d16f6,#cb31fa);color:#fff;box-shadow:0 0 15px #ad25ff66}
+.entry-amount{font-size:35px;font-weight:850;text-align:center;margin:14px 0 13px}.entry-amount span{border-right:2px solid #df9cff;animation:blink 1s steps(2) infinite}@keyframes blink{50%{border-color:transparent}}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}.keypad button{border:1px solid #302a48;background:linear-gradient(145deg,#242039,#17152b);border-radius:20px;padding:10px 5px;font-size:15px;font-weight:700;box-shadow:inset 0 1px #ffffff0a}.fieldrow{display:flex;align-items:center;gap:9px;border:1px solid #332b49;background:#171429;border-radius:13px;padding:12px;margin:8px 0;font-size:11px}.fieldrow input,.fieldrow select{flex:1;min-width:0;background:transparent;color:var(--text);border:0;outline:none;font-size:11px}
+.primary{border:0;border-radius:26px;background:linear-gradient(100deg,#8d19f5,#c42bff);color:#fff;font-weight:800;padding:13px 18px;box-shadow:0 0 18px #a21cff65;width:100%}.secondary{border:1px solid #493565;border-radius:22px;background:#211934;color:#dfcaff;padding:9px 13px;font-size:11px}.danger{color:#ff8ca9}
+.bottom{position:fixed;z-index:10;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);padding:8px 11px calc(9px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d0b1bdf,#090816 40%);backdrop-filter:blur(18px);border-top:1px solid #2b2442;display:grid;grid-template-columns:1fr 1fr 1.15fr 1fr 1fr;align-items:end}.navbtn{border:0;background:none;color:#9d96b3;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9px;padding:4px 0}.navbtn .navico{font-size:18px;line-height:1.1}.navbtn.active{color:#e7caff}.navbtn.active .navico{color:#d457ff;text-shadow:0 0 12px #b12bff}.fab{height:48px;width:48px;justify-self:center;border-radius:50%;border:1px solid #e6a4ff;background:radial-gradient(circle at 35% 25%,#e163ff,#a316f7 56%,#6500c8);box-shadow:0 0 0 4px #a21cff22,0 0 24px #ad27ffb0;color:white;font-size:29px;line-height:1;margin-top:-17px}
+.chartrow{display:flex;align-items:center;gap:12px}.donut{width:145px;height:145px;border-radius:50%;background:conic-gradient(#d43dff 0 40%,#8064ff 40% 72%,#35bde9 72% 88%,#65d6c7 88% 100%);position:relative;flex:none;box-shadow:0 0 20px #a21cff33}.donut:after{content:"";position:absolute;inset:22px;background:#151326;border-radius:50%}.donutcenter{position:absolute;z-index:1;inset:0;display:grid;place-content:center;text-align:center}.donutcenter b{font-size:16px}.donutcenter small{font-size:9px;color:var(--muted)}.legend{flex:1}.legend div{display:flex;align-items:center;gap:6px;font-size:10px;margin:11px 0}.dot{width:8px;height:8px;border-radius:50%;display:inline-block}.bars{height:125px;display:flex;align-items:end;justify-content:space-around;gap:8px;padding:10px 3px 0}.barcol{height:100%;display:flex;flex:1;flex-direction:column;justify-content:end;align-items:center;gap:6px}.bar{width:70%;max-width:27px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,#e13cff,#7c22ed);box-shadow:0 0 12px #9d20ff55;min-height:8px}.barcol small{font-size:9px;color:var(--muted)}
+.assetgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.assetbox{padding:13px;border-radius:16px;background:linear-gradient(145deg,#1c1830,#121020);border:1px solid #302943}.assetbox b{display:block;font-size:16px;margin-top:6px}.menurow{display:flex;align-items:center;gap:10px;padding:13px 10px;border-radius:13px;background:linear-gradient(100deg,#1c1930,#121020);border:1px solid #29243c;margin:7px 0;font-size:11px}.menurow .ico{background:transparent;width:27px;height:27px}
+.loanhead{display:flex;align-items:center;justify-content:space-between}.ring{width:53px;height:53px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#d33bff var(--pct),#373047 0);position:relative}.ring:after{content:"";position:absolute;inset:6px;background:#19152b;border-radius:50%}.ring b{position:relative;z-index:1;font-size:11px}
+.orbwrap{height:250px;display:grid;place-items:center;position:relative}.orb{width:125px;height:125px;border:2px solid #d65cff;border-radius:50%;box-shadow:0 0 16px #bd20ff,0 0 44px #a21cff77,inset 0 0 22px #8b24ff66;animation:pulse 3s ease-in-out infinite;position:relative}.orb:before,.orb:after{content:"";position:absolute;left:-52px;right:-52px;height:44px;top:39px;border:1px solid #a83bff99;border-radius:50%;transform:rotate(-12deg);filter:drop-shadow(0 0 9px #ac20ff)}.orb:after{transform:rotate(12deg)}@keyframes pulse{50%{transform:scale(1.06);box-shadow:0 0 25px #ce45ff,0 0 60px #a21cffaa,inset 0 0 28px #8b24ff88}}
+.chatlog{display:flex;flex-direction:column;gap:8px;margin:10px 0}.bubble{max-width:88%;padding:11px 12px;border-radius:15px;background:#1b1730;border:1px solid #393052;font-size:11px;line-height:1.5}.bubble.user{align-self:flex-end;background:#35165a;border-color:#7436a4}.chatinput{display:flex;gap:8px;padding:8px;border-radius:25px;border:1px solid #573779;background:#201638}.chatinput input{flex:1;min-width:0;background:transparent;border:0;color:white;outline:none;padding:5px;font-size:11px}
+.settingtoggle{width:34px;height:19px;border-radius:20px;background:#484158;border:0;position:relative}.settingtoggle:after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:white;transition:.2s}.settingtoggle.on{background:linear-gradient(90deg,#8c19ef,#d13eff)}.settingtoggle.on:after{left:18px}
+.themegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.themechoice{border:1px solid #3a314d;border-radius:14px;padding:10px 4px;text-align:center;background:#151326;font-size:9px}.themechoice .swatch{height:39px;border-radius:9px;margin-bottom:8px}.themechoice.active{border-color:#df72ff;box-shadow:0 0 15px #ad20ff55}
+.modalback{display:none;position:fixed;z-index:30;inset:0;background:#000b;align-items:end;justify-content:center;padding:12px}.modalback.open{display:flex}.modal{width:min(540px,100%);max-height:88vh;overflow:auto;background:#171429;border:1px solid #543477;border-radius:22px;padding:17px;box-shadow:0 15px 60px #000b}.modal h3{margin:0 0 14px;font-size:16px}.modal label{display:block;color:#b6accb;font-size:10px;margin:10px 0 5px}.modal input,.modal select,.modal textarea{width:100%;padding:12px;border-radius:11px;border:1px solid #44365f;background:#0f0d1f;color:white;font-size:12px}.modalactions{display:flex;gap:8px;margin-top:15px}.modalactions>*{flex:1}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#291942;border:1px solid #7541a4;border-radius:20px;padding:10px 15px;font-size:11px;z-index:40;box-shadow:var(--glow);opacity:0;pointer-events:none;transition:.2s}.toast.show{opacity:1}
+html.no-anim *,html.no-anim *:before,html.no-anim *:after{animation:none!important;transition:none!important}html.no-glow .card,html.no-glow .hero,html.no-glow .primary,html.no-glow .orb,html.no-glow .donut{box-shadow:none!important}
+.hidden{display:none!important}.screenpad{padding-bottom:15px}
+@media(min-width:600px){.app{padding-top:20px}.bottom{border-radius:22px 22px 0 0}.card{padding:15px}}
+
+.spend-visual{display:flex;align-items:center;gap:20px}.screen#spending>.card{background:linear-gradient(135deg,#ffffff0a,#a76cff0a),linear-gradient(145deg,#18152bdf,#111020e8);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-color:#ffffff18;box-shadow:inset 0 1px #ffffff0c,0 8px 24px #0004}.donut-wrap{width:220px;max-width:45%;flex:none}.spend-visual .donut{width:100%;height:auto;aspect-ratio:1;border-radius:50%;position:relative;background:#aaa8c966;box-shadow:inset 0 0 22px #ffffff12,0 0 18px #b65aff18;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.spend-visual .donut:after{inset:15%;background:linear-gradient(145deg,#171429dd,#100e20ed);border:1px solid #ffffff12;box-shadow:inset 0 0 18px #ffffff08;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}.donut-overlay{position:absolute;inset:0;border-radius:50%;z-index:1;pointer-events:none;mask:radial-gradient(circle,transparent 0 56%,#000 57% 100%);-webkit-mask:radial-gradient(circle,transparent 0 56%,#000 57% 100%);filter:drop-shadow(0 0 5px #a21cff44)}.spend-visual .donutcenter{z-index:2}.spend-visual .legend div{font-size:11px;padding:9px 0;border-bottom:1px solid #29243b;margin:0}.spend-progress-card{display:flex;align-items:center;gap:12px;margin-top:10px;background:linear-gradient(135deg,#ffffff0b,#a36bff0a);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}.spend-progress-card>div:first-child{min-width:135px}.spend-progress-card b{font-size:17px}.spend-progress-card .progress-track{height:13px;flex:1;border-radius:20px;background:#4a465d;overflow:hidden}.spend-progress-card .progress-track i{display:block;height:100%;width:0;background:linear-gradient(90deg,#921aff,#d93cff);border-radius:20px}.spend-progress-card #spendProgressPct{font-size:12px}.txnrow{display:flex;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid #ffffff12}.txnrow:last-child{border-bottom:0}.txnrow .txnamount{margin-left:auto;color:#ff607f;font-weight:800;white-space:nowrap;font-size:13px}.netitem{display:flex;align-items:center;justify-content:space-between;padding:13px 4px;border-bottom:1px solid #ffffff14}.netitem:last-child{border-bottom:0}.quickback{display:none;position:fixed;inset:0;z-index:25;background:#05030bd9;align-items:flex-end;justify-content:center;padding:10px}.quickback.open{display:flex}.quickpanel{width:min(540px,100%);border:1px solid #8145a7;border-radius:25px 25px 18px 18px;background:linear-gradient(145deg,#281344,#141024 75%);padding:16px;box-shadow:0 -12px 45px #9c25ff44}.quickhandle{width:46px;height:4px;background:#e7c8ff;border-radius:9px;margin:0 auto 15px}.quickgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:15px 0}.quickitem{min-height:104px;border:1px solid #44335f;border-radius:16px;background:linear-gradient(145deg,#241b3d,#171326);padding:10px 5px;text-align:center}.quickitem .qico{font-size:23px;display:block;margin-bottom:7px}.quickitem b{font-size:11px;display:block}.quickitem small{display:block;color:#b6accb;font-size:9px;margin-top:4px;line-height:1.3}.quickitem:active{border-color:#d65cff;background:#32184d}.quickclose{width:100%;border:1px solid #9d40dd;background:transparent;border-radius:22px;padding:11px;color:white;font-weight:700}
+
+.net-expand{margin:-1px 0 9px;padding:14px;border-radius:0 0 17px 17px;border:1px solid #332a4b;border-top:0;background:linear-gradient(145deg,#171429f2,#100e20f2);animation:netExpand .2s ease;box-shadow:inset 0 1px #ffffff08}.net-expand.hidden{display:none}.net-chevron{font-size:18px;transition:transform .2s;color:#c8b8de}.net-toggle[aria-expanded="true"] .net-chevron{transform:rotate(90deg);color:#e7a3ff}.net-toggle[aria-expanded="true"]{border-color:#74429a;background:linear-gradient(100deg,#24133a,#171329)}
+.inline-emi-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.inline-emi-title h2{font-size:14px}.inline-emi-title p{font-size:10px;color:var(--muted);margin:3px 0 0}.emi-card{border:1px solid #37304d;border-radius:18px;background:linear-gradient(145deg,#1a172d,#121020 76%);padding:14px;margin:9px 0;box-shadow:0 7px 20px #0003,inset 0 1px #ffffff08}.emi-card:first-child{margin-top:0}.emi-head{display:flex;align-items:center;gap:10px}.emi-head .ico{width:42px;height:42px;font-size:20px}.emi-name{font-size:13px;font-weight:800}.emi-monthly{font-size:10px;color:var(--muted);margin-top:3px}.emi-circle{--progress:0;width:62px;height:62px;flex:none;border-radius:50%;display:grid;place-items:center;position:relative;background:conic-gradient(from -90deg,#d23cff calc(var(--progress)*1%),#39334c 0);box-shadow:0 0 15px #a21cff22}.emi-circle:before{content:"";position:absolute;inset:6px;border-radius:50%;background:#171429;border:1px solid #ffffff0b}.emi-circle b{position:relative;z-index:1;font-size:12px}.emi-track{height:8px;border-radius:20px;background:#39334c;overflow:hidden;margin:12px 0 11px}.emi-track i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#941cff,#df39ff);box-shadow:0 0 10px #ad26ff66}.emi-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;color:var(--muted);margin:4px 0}.emi-meta strong{color:#f3edff;font-size:10px}.emi-paid-btn{margin-top:12px;padding:12px 14px;font-size:14px;border-radius:28px}.emi-paid-btn:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}@keyframes netExpand{from{opacity:.3;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+.account-detail-card{padding:13px;margin:9px 0;border:1px solid #ffffff18;border-radius:16px;background:linear-gradient(135deg,#ffffff0b,#a96bff0a),#171326;box-shadow:inset 0 1px #ffffff0b}
+.account-meta{display:flex;flex-wrap:wrap;gap:7px 14px;margin:11px 0 0 42px;color:#aaa2bd;font-size:11px}
+.account-meta span{padding:4px 7px;border:1px solid #ffffff12;border-radius:8px;background:#ffffff05}
+
+/* Add Entry: fixed, non-scrolling composer matching the supplied reference. */
+body.add-screen-open{overflow:hidden;overscroll-behavior:none}
+.screen#add.active{
+  position:fixed;z-index:5;display:flex;flex-direction:column;
+  top:154px;left:50%;transform:translateX(-50%);
+  width:min(100% - 26px,534px);
+  height:calc(100dvh - 252px - env(safe-area-inset-bottom));
+  min-height:0;overflow:hidden;overscroll-behavior:contain;
+  padding:0 0 5px;gap:0;animation:none
+}
+.screen#add>h1,.screen#add>.sub{flex:none}
+.screen#add>#entryTypes{order:1;flex:none;margin:12px 0 15px}
+.screen#add>.fieldrow{order:2;flex:none;min-height:54px;margin:7px 0}
+.screen#add>#entryAmountView{order:3;flex:none;margin:auto 0 8px;text-align:center}
+.screen#add>#keypad{order:4;flex:none;margin:4px 0 0;gap:7px}
+.screen#add>#keypad button{min-height:clamp(43px,7.2dvh,58px)}
+.screen#add>button.primary{order:5;flex:none;margin-top:10px}
+@media(max-height:760px){
+ .screen#add.active{top:142px;height:calc(100dvh - 230px - env(safe-area-inset-bottom))}
+ .screen#add>.fieldrow{min-height:43px;padding:9px;margin:5px 0}
+ .screen#add>#entryTypes{margin:8px 0 10px}
+ .screen#add>#keypad button{min-height:42px}
+ .screen#add>#entryAmountView{margin-top:8px;font-size:30px}
+}
+.celebration-layer{position:fixed;inset:0;z-index:1000;pointer-events:none;overflow:hidden}
+.celebration-layer .burst{position:absolute;left:var(--x);top:var(--y);width:7px;height:7px;border-radius:50%;background:hsl(var(--h),100%,65%);box-shadow:0 0 12px currentColor;animation:firework 850ms ease-out forwards}
+@keyframes firework{0%{transform:translate(0,0) scale(.2);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1.15);opacity:0}}
+
+/* App-wide light theme */
+:root[data-mode="light"]{--bg:#f3f1fa;--panel:#ffffff;--panel2:#f4f0fb;--stroke:#ded6ec;--text:#211a30;--muted:#716a80;color-scheme:light}
+:root[data-mode="light"] body{background:radial-gradient(ellipse at 50% 0%,#f1e4ff 0%,#f7f5fc 48%,#eef0f8 100%);color:var(--text)}
+:root[data-mode="light"] .card,
+:root[data-mode="light"] .assetbox,
+:root[data-mode="light"] .menurow,
+:root[data-mode="light"] .fieldrow,
+:root[data-mode="light"] .monthbar,
+:root[data-mode="light"] .pilltabs,
+:root[data-mode="light"] .nav,
+:root[data-mode="light"] .navdock,
+:root[data-mode="light"] .topbtn,
+:root[data-mode="light"] .quickpanel,
+:root[data-mode="light"] .modal,
+:root[data-mode="light"] .net-expand,
+:root[data-mode="light"] .account-detail-card,
+:root[data-mode="light"] .emi-card,
+:root[data-mode="light"] .chatinput,
+:root[data-mode="light"] .bubble{background:linear-gradient(145deg,#ffffffed,#f3effa);border-color:#ded5eb;color:#241b35;box-shadow:0 5px 18px #6b4a8810,inset 0 1px #ffffff}
+:root[data-mode="light"] .sub,
+:root[data-mode="light"] .tiny,
+:root[data-mode="light"] .muted,
+:root[data-mode="light"] .tagline,
+:root[data-mode="light"] .account-meta{color:#746b82}
+:root[data-mode="light"] input,
+:root[data-mode="light"] select,
+:root[data-mode="light"] textarea{background:#fff;color:#241b35;border-color:#ded5eb}
+:root[data-mode="light"] .keypad button{background:linear-gradient(145deg,#ffffff,#eee9f6);border:1px solid #ddd3ed;color:#241b35;box-shadow:0 3px 9px #55416d12}
+:root[data-mode="light"] .navbtn{color:#716780}
+:root[data-mode="light"] .navbtn.active{color:var(--purple)}
+:root[data-mode="light"] .donut:after{background:#f5f1fa}
+:root[data-mode="light"] .quickback,
+:root[data-mode="light"] .modalback{background:#2a1a3a55}
+:root[data-mode="light"] .account-detail-card{background:linear-gradient(145deg,#fff,#f5f0fc)}
+:root[data-mode="light"] .entry-amount{color:#261638}
+:root[data-mode="light"] .legend div,
+:root[data-mode="light"] .txnrow,
+:root[data-mode="light"] .netitem{border-color:#e4ddec}
+:root[data-mode="light"] .topbtn{color:#5c3b79}
+
+/* Refined light theme: soft lilac canvas and readable translucent white surfaces */
+:root[data-mode="light"]{--bg:#f3f0fb;--panel:#ffffff;--panel2:#f7f4fd;--stroke:#e5def1;--text:#28213c;--muted:#89819a;color-scheme:light}
+:root[data-mode="light"] body{background:linear-gradient(115deg,#f2dcff 0%,#f7f2ff 45%,#dce8ff 100%)!important;color:#28213c}
+:root[data-mode="light"] .app{background:transparent}
+:root[data-mode="light"] h1,:root[data-mode="light"] h2,:root[data-mode="light"] h3,
+:root[data-mode="light"] .brandname,:root[data-mode="light"] .monthlabel,
+:root[data-mode="light"] .row b,:root[data-mode="light"] .section-title{color:#29213d}
+:root[data-mode="light"] .sub,:root[data-mode="light"] .tiny,
+:root[data-mode="light"] .muted,:root[data-mode="light"] .tagline,
+:root[data-mode="light"] .monthlabel small{color:#89819a!important}
+:root[data-mode="light"] .card,
+:root[data-mode="light"] .hero,
+:root[data-mode="light"] .menurow,
+:root[data-mode="light"] .fieldrow,
+:root[data-mode="light"] .monthbar,
+:root[data-mode="light"] .pilltabs,
+:root[data-mode="light"] .topbtn,
+:root[data-mode="light"] .quickpanel,
+:root[data-mode="light"] .modal,
+:root[data-mode="light"] .account-detail-card,
+:root[data-mode="light"] .chatinput,
+:root[data-mode="light"] .bubble,
+:root[data-mode="light"] .assetbox{
+ background:rgba(255,255,255,.78)!important;
+ border:1px solid rgba(255,255,255,.94)!important;
+ color:#29213d!important;
+ box-shadow:0 8px 24px rgba(86,61,130,.09),inset 0 1px rgba(255,255,255,.95)!important;
+ backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)
+}
+:root[data-mode="light"] .hero{background:linear-gradient(120deg,#ffffffed,#f0e8ff)!important}
+:root[data-mode="light"] .screen#spending>.card{
+ background:rgba(255,255,255,.82)!important;border:1px solid #fff!important;
+ box-shadow:0 8px 24px rgba(86,61,130,.09)!important
+}
+:root[data-mode="light"] .screen#spending>.card .tiny,
+:root[data-mode="light"] .screen#spending>.card span,
+:root[data-mode="light"] .screen#spending>.card h2,
+:root[data-mode="light"] .screen#spending>.card b,
+:root[data-mode="light"] .screen#spending>.card small{color:#302744}
+:root[data-mode="light"] .spend-visual .donut{box-shadow:inset 0 0 18px #ffffffaa,0 0 18px #9a74c522}
+:root[data-mode="light"] .spend-visual .donut:after{background:#fbf9ff!important;border:1px solid #ffffff;box-shadow:inset 0 0 12px #8e75b512}
+:root[data-mode="light"] .donutcenter b,:root[data-mode="light"] .donutcenter small{color:#302744!important}
+:root[data-mode="light"] .legend div{color:#4e4560!important;border-bottom-color:#e9e2f1!important}
+:root[data-mode="light"] .legend .tiny,:root[data-mode="light"] .legend span{color:#6f667e!important}
+:root[data-mode="light"] .progress-track{background:#e3deed!important}
+:root[data-mode="light"] .txnrow{border-bottom-color:#e8e1f0!important}
+:root[data-mode="light"] .txnrow .txnamount{color:#d83f70!important}
+:root[data-mode="light"] .pilltabs{background:rgba(255,255,255,.72)!important}
+:root[data-mode="light"] .pilltabs button{color:#716981!important}
+:root[data-mode="light"] .pilltabs button.active{background:linear-gradient(100deg,var(--purple),var(--purple2))!important;color:#fff!important}
+:root[data-mode="light"] .bottom{background:rgba(255,255,255,.9)!important;border:1px solid #fff!important;box-shadow:0 -8px 28px #6f57901a!important;backdrop-filter:blur(18px)}
+:root[data-mode="light"] .navbtn{color:#7d748e!important}
+:root[data-mode="light"] .navbtn.active,:root[data-mode="light"] .navbtn.active .navico{color:var(--purple)!important;text-shadow:none!important}
+:root[data-mode="light"] .fab{background:linear-gradient(135deg,var(--purple),var(--purple2))!important;color:#fff!important}
+:root[data-mode="light"] .keypad button{background:linear-gradient(145deg,#fff,#f1edf8)!important;border:1px solid #e5ddef!important;color:#302744!important}
+:root[data-mode="light"] input,:root[data-mode="light"] select,:root[data-mode="light"] textarea{background:#fff!important;color:#302744!important;border-color:#e4dced!important}
+:root[data-mode="light"] .primary{background:linear-gradient(100deg,var(--purple),var(--purple2))!important;color:#fff!important}
+:root[data-mode="light"] .secondary{background:#fff!important;color:var(--accent-ink)!important;border-color:#e3d8f1!important}
+:root[data-mode="light"] .topbtn{color:var(--accent-ink)!important}
+:root[data-mode="light"] .ring:after{background:#fff!important}
+:root[data-mode="light"] .quickback,:root[data-mode="light"] .modalback{background:rgba(49,35,72,.28)!important}
+
+/* Accent palette applies consistently in both modes */
+.primary,.pilltabs button.active{background:linear-gradient(100deg,var(--purple),var(--purple2))}
+.fab{background:radial-gradient(circle at 35% 25%,var(--purple2),var(--purple) 60%,#5200a8)}
+.spend-progress-card .progress-track i{background:linear-gradient(90deg,var(--purple),var(--purple2))}
+.navbtn.active .navico{color:var(--purple2)}
+:root[data-mode="light"] .themechoice.active{border-color:var(--purple)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--purple) 20%,transparent)!important}
+.jarvis-topbtn{font-weight:900;color:var(--purple2)}
+
+/* iPhone Safari / iOS Web App tuning */
+html{min-height:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:none}
+body{min-height:100svh;min-height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:calc(92px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain}
+.app{width:100%;max-width:560px;min-height:100svh;min-height:100dvh;padding-left:max(15px,env(safe-area-inset-left));padding-right:max(15px,env(safe-area-inset-right));padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+button,.navbtn,.fab,.menurow,.fieldrow,.themechoice,.quickitem{-webkit-appearance:none;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button{min-height:40px}
+input,select,textarea{font-size:16px!important;max-width:100%;-webkit-appearance:none;border-radius:inherit}
+input[type="date"],input[type="number"]{font-size:16px!important}
+.bottom{width:100%;max-width:560px;left:50%;bottom:0;padding-left:max(11px,env(safe-area-inset-left));padding-right:max(11px,env(safe-area-inset-right));padding-bottom:calc(9px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
+.quickback,.modalback{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.screen{scroll-margin-top:12px}
+@media (max-width:430px){
+ .app{padding-left:13px;padding-right:13px}
+ .top{gap:7px}
+ .topbtn{width:36px;height:38px;flex:none}
+ .brandname{font-size:12px}
+ .spend-visual{gap:12px}
+ .donut-wrap{width:min(42%,170px);max-width:42%}
+ .legend div{font-size:9px;gap:5px}
+ .screen#add .entry-amount{font-size:34px}
+ .keypad{gap:8px}
+ .keypad button{min-height:54px}
+ .bottom{grid-template-columns:1fr 1fr 1.1fr 1fr 1fr}
+ .navbtn{font-size:9px;min-width:0}
+ .fab{width:48px;height:48px}
+}
+@media (display-mode:standalone){
+ body{padding-top:env(safe-area-inset-top)}
+ .app{padding-top:calc(8px + env(safe-area-inset-top))}
+}
+
+/* iPhone 13 portrait fit: keep the Add Entry composer fully visible above the dock. */
+@media screen and (max-width: 430px) and (max-height: 900px) {
+  .screen#add.active {
+    top: calc(env(safe-area-inset-top) + 22px);
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 132px);
+    width: calc(100% - 26px);
+    max-width: 390px;
+    padding-bottom: 2px;
+  }
+  .screen#add > h1 { font-size: 20px; margin-top: 0; }
+  .screen#add > .sub { font-size: 11px; margin-bottom: 8px; }
+  .screen#add > #entryTypes { margin: 8px 0 9px; }
+  .screen#add > .fieldrow { min-height: 48px; padding: 9px 11px; margin: 5px 0; }
+  .screen#add > #entryAmountView { font-size: 32px; margin: auto 0 5px; }
+  .screen#add > #keypad { margin: 3px 0 0; gap: 6px; }
+  .screen#add > #keypad button { min-height: clamp(40px, 5.6dvh, 48px); padding: 5px; border-radius: 17px; }
+  .screen#add > button.primary { margin-top: 6px; padding: 10px 14px; min-height: 42px; }
+  .screen#add .fieldrow input#entryDate { width: 32px !important; max-width: 32px !important; min-width: 0; }
+}
+
+
+/* November 2026 compact iPhone layout refinement */
+html, body { min-height:100%; }
+body { min-height:100dvh; padding-bottom:calc(104px + env(safe-area-inset-bottom)); }
+.app { padding:7px 13px 20px; min-height:100dvh; }
+.top { gap:7px; padding:2px 0 8px; min-height:44px; }
+.brand { gap:7px; }
+.brandmark { width:34px; height:34px; border-radius:11px; font-size:22px; }
+.brandname { font-size:12px; }
+.tagline { font-size:7px; letter-spacing:.15em; }
+.topbtn { width:34px; height:34px; border-radius:11px; font-size:15px; flex:none; }
+.monthbar { height:38px; margin-bottom:11px; }
+.screen { animation:none !important; }
+.screen.active { animation:none !important; }
+.bottom {
+  position:fixed; z-index:50; bottom:0; left:50%; transform:translateX(-50%);
+  width:min(100%,560px); min-height:78px;
+  padding:7px 12px calc(5px + env(safe-area-inset-bottom));
+  grid-template-columns:1fr 1fr 1.2fr 1fr 1fr;
+  align-items:center;
+  background:linear-gradient(180deg,#100d20f2,#080714 55%);
+  border-top:1px solid #3a2a56;
+  box-shadow:0 -8px 24px #0005;
+}
+.navbtn { min-height:51px; gap:5px; padding:5px 0 2px; font-size:10px; justify-content:center; white-space:nowrap; }
+.navbtn .navico { font-size:21px; line-height:1.1; }
+.fab { width:55px; height:55px; font-size:32px; margin-top:-12px; align-self:center; }
+.toast { bottom:calc(100px + env(safe-area-inset-bottom)); }
+@media(max-width:380px) {
+  .app { padding-left:10px; padding-right:10px; }
+  .top { gap:5px; }
+  .topbtn { width:31px; height:32px; }
+  .brandname { font-size:11px; }
+  .tagline { font-size:6px; }
+  .bottom { padding-left:7px; padding-right:7px; }
+  .navbtn { font-size:9px; }
+}
+
+
+/* iPhone 13 portrait: final safe-area, no-overflow layout */
+:root { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+html, body { width:100%; max-width:100%; overflow-x:hidden; }
+body {
+  min-height:100dvh;
+  padding-top:env(safe-area-inset-top);
+  padding-bottom:calc(112px + env(safe-area-inset-bottom));
+  overflow-x:hidden;
+}
+.app {
+  width:100%;
+  max-width:560px;
+  min-height:100dvh;
+  margin:0 auto;
+  padding:7px max(12px, env(safe-area-inset-left)) 20px;
+  overflow-x:clip;
+}
+/* Remove the tall brand/action strip to reclaim the iPhone's first screenful. */
+.top { display:none !important; }
+.monthbar {
+  height:36px;
+  min-height:36px;
+  margin:0 0 10px;
+  padding:0 7px;
+  border-radius:20px;
+}
+.monthbar button { min-width:34px; min-height:34px; }
+.monthlabel { min-width:0; font-size:12px; text-align:center; }
+.screen, .screen.active {
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  animation:none !important;
+  transform:none;
+}
+.screen > *, .card, .hero, .assetbox, .menurow, .account-detail-card {
+  min-width:0;
+  max-width:100%;
+}
+.row, .between, .lineitem, .txnrow, .netitem, .account-meta {
+  min-width:0;
+}
+.row > *, .lineitem > *, .txnrow > *, .assetgrid > *, .grid2 > * {
+  min-width:0;
+}
+h1, h2, h3, p, .lineitem b, .menurow, .amt, .monthlabel {
+  overflow-wrap:anywhere;
+}
+img, canvas, video, svg { max-width:100%; }
+input, select, textarea { min-width:0; max-width:100%; }
+.grid2, .assetgrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.spend-visual { min-width:0; gap:clamp(8px,3vw,14px); }
+.donut-wrap { width:min(42%,170px); max-width:42%; min-width:0; }
+.legend { min-width:0; }
+.legend div { min-width:0; overflow-wrap:anywhere; }
+.bottom {
+  position:fixed;
+  z-index:50;
+  left:50%;
+  right:auto;
+  bottom:0;
+  transform:translateX(-50%);
+  width:100%;
+  max-width:560px;
+  min-height:92px;
+  padding:8px max(8px,env(safe-area-inset-left)) calc(9px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right));
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) 1.12fr minmax(0,1fr) minmax(0,1fr);
+  align-items:center;
+  gap:2px;
+  border-radius:21px 21px 0 0;
+}
+.navbtn {
+  min-width:0;
+  min-height:56px;
+  padding:5px 0 3px;
+  gap:5px;
+  justify-content:center;
+  align-items:center;
+  font-size:10px;
+  line-height:1.15;
+  white-space:nowrap;
+}
+.navbtn .navico { font-size:21px; line-height:1.1; }
+.fab {
+  width:54px;
+  height:54px;
+  min-height:54px;
+  justify-self:center;
+  align-self:center;
+  margin:0;
+  font-size:31px;
+}
+.toast { bottom:calc(104px + env(safe-area-inset-bottom)); }
+.modalback, .quickback {
+  padding-left:max(10px,env(safe-area-inset-left));
+  padding-right:max(10px,env(safe-area-inset-right));
+  padding-bottom:calc(10px + env(safe-area-inset-bottom));
+}
+.modal { width:min(540px,100%); max-height:calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.quickpanel { width:min(540px,100%); max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y:auto; }
+.screen#add.active {
+  position:fixed;
+  z-index:5;
+  top:calc(env(safe-area-inset-top) + 53px);
+  left:50%;
+  transform:translateX(-50%);
+  width:calc(100% - 24px);
+  max-width:534px;
+  height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 158px);
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  padding:0 0 5px;
+}
+@media screen and (max-width:430px) {
+  .app { padding-left:12px; padding-right:12px; }
+  .section { margin:14px 1px 8px; }
+  .card { padding:12px; }
+  .spend-visual .legend div { font-size:10px; padding:7px 0; }
+  .navbtn { font-size:9.5px; }
+}
+@media screen and (max-width:360px) {
+  .app { padding-left:9px; padding-right:9px; }
+  .bottom { padding-left:5px; padding-right:5px; }
+  .navbtn { font-size:8.5px; }
+  .navbtn .navico { font-size:19px; }
+  .fab { width:49px; height:49px; min-height:49px; }
+  .monthlabel { font-size:11px; }
+}
+@media (display-mode:standalone) {
+  .app { padding-top:7px; }
+}
+
+
+
+/* Responsive iPhone layout: natural document scroll with a fixed bottom dock */
+html, body {
+  width:100%; height:auto; min-height:100%;
+  overflow-x:hidden !important; overflow-y:auto !important;
+  position:static !important; inset:auto !important;
+  overscroll-behavior-y:contain;
+}
+body {
+  padding:env(safe-area-inset-top) 0 calc(82px + env(safe-area-inset-bottom)) !important;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-y;
+}
+.app {
+  width:100%; max-width:560px;
+  height:auto !important; min-height:100dvh !important;
+  margin:0 auto;
+  padding:calc(8px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-left)) 24px !important;
+  overflow:visible !important;
+  display:block !important;
+}
+.top { display:flex !important; height:auto !important; min-height:42px; }
+.monthbar { height:34px; min-height:34px; }
+.screen {
+  display:none;
+  height:auto !important; min-height:0 !important; max-height:none !important;
+  overflow:visible !important; position:relative !important;
+  flex:none !important;
+}
+.screen.active { display:block !important; overflow:visible !important; }
+.screen#add.active {
+  position:relative !important; inset:auto !important; transform:none !important;
+  width:auto !important; height:auto !important; max-height:none !important;
+  overflow:visible !important; display:block !important;
+}
+.bottom {
+  position:fixed !important; left:50% !important; right:auto !important;
+  bottom:0 !important; transform:translateX(-50%) !important;
+  width:min(100%,560px) !important; min-height:78px;
+  padding:7px 12px calc(2px + env(safe-area-inset-bottom)) !important;
+  border-radius:20px 20px 0 0; z-index:100;
+}
+.navbtn { min-height:56px; gap:5px; padding:5px 0 2px; font-size:10px; }
+.navbtn .navico { font-size:22px; }
+.fab { width:56px; height:56px; margin-top:-18px; font-size:31px; }
+@media(max-width:430px) {
+  .app { padding-left:14px !important; padding-right:14px !important; }
+  .bottom { bottom:0 !important; }
+}
+
+
+
+/* FINAL MOBILE SCROLL MODEL — app content scrolls; dock stays fixed */
+html, body {
+  width:100% !important; height:100% !important; min-height:100% !important;
+  margin:0 !important; overflow:hidden !important; position:static !important;
+}
+body {
+  padding:0 !important;
+  touch-action:pan-y !important;
+}
+.app {
+  display:block !important;
+  width:100% !important; max-width:560px !important;
+  height:100dvh !important; min-height:0 !important; max-height:100dvh !important;
+  margin:0 auto !important;
+  padding:calc(8px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-left)) calc(104px + env(safe-area-inset-bottom)) !important;
+  overflow-x:hidden !important; overflow-y:auto !important;
+  -webkit-overflow-scrolling:touch !important;
+  overscroll-behavior-y:contain !important;
+  touch-action:pan-y !important;
+}
+.top { display:flex !important; position:relative !important; }
+.monthbar { position:relative !important; }
+.screen, .screen.active {
+  position:relative !important; inset:auto !important;
+  width:100% !important; height:auto !important; min-height:0 !important;
+  max-height:none !important; flex:none !important;
+  overflow:visible !important; transform:none !important;
+  contain:none !important;
+}
+.screen.active { display:block !important; }
+.screen:not(.active) { display:none !important; }
+.screen#add.active {
+  position:relative !important; inset:auto !important; left:auto !important; top:auto !important;
+  width:100% !important; height:auto !important; min-height:0 !important; max-height:none !important;
+  transform:none !important; overflow:visible !important; display:block !important;
+}
+.bottom {
+  position:fixed !important; left:50% !important; right:auto !important; top:auto !important;
+  bottom:0 !important; transform:translateX(-50%) !important;
+  width:100% !important; max-width:560px !important;
+  height:auto !important; min-height:78px !important; max-height:none !important;
+  margin:0 !important;
+  padding:6px max(8px,env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right)) !important;
+  display:grid !important; z-index:999 !important; overflow:visible !important;
+}
+.navbtn { min-height:54px !important; }
+.fab { width:54px !important; height:54px !important; min-height:54px !important; }
+@media(max-width:430px) {
+  .app { padding-left:12px !important; padding-right:12px !important; }
+  .bottom { bottom:0 !important; }
+}
+
+
+/* Add Entry layout: details first, amount and keypad below */
+#add.active {
+  display:block !important;
+  position:relative !important;
+  inset:auto !important;
+  height:auto !important;
+  min-height:0 !important;
+  max-height:none !important;
+  overflow:visible !important;
+  padding-bottom:24px !important;
+}
+#add > h1 { margin-top:4px; }
+#add > .sub { margin-bottom:12px; }
+#add > #entryTypes { margin:8px 0 12px; }
+#add > .fieldrow { min-height:48px; margin:7px 0; padding:11px 13px; }
+#add > #entryAmountView { margin:18px 0 8px; font-size:34px; }
+#add > #keypad {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+  margin:8px 0 14px;
+}
+#add > #keypad button { min-height:58px; font-size:19px; border-radius:16px; }
+#add > button.primary { min-height:48px; margin:4px 0 16px; }
+
+
+/* Add Entry: keep the complete form inside the viewport; keypad anchored at bottom */
+#add.active {
+  position:fixed !important;
+  z-index:60 !important;
+  top:calc(env(safe-area-inset-top) + 58px) !important;
+  bottom:calc(82px + env(safe-area-inset-bottom)) !important;
+  left:50% !important;
+  transform:translateX(-50%) !important;
+  width:min(calc(100% - 24px),536px) !important;
+  height:auto !important;
+  min-height:0 !important;
+  max-height:none !important;
+  margin:0 !important;
+  padding:2px 2px 8px !important;
+  display:flex !important;
+  flex-direction:column !important;
+  overflow:hidden !important;
+  gap:0 !important;
+  animation:none !important;
+}
+#add.active > h1 { flex:0 0 auto; font-size:20px; margin:0 0 2px; }
+#add.active > .sub { flex:0 0 auto; font-size:11px; margin:0 0 8px; }
+#add.active > #entryTypes { flex:0 0 40px; height:40px; min-height:40px; margin:0 0 7px; }
+#add.active > .fieldrow {
+  flex:0 0 43px;
+  height:43px;
+  min-height:43px;
+  margin:3px 0;
+  padding:7px 11px;
+  border-radius:12px;
+}
+#add.active > #entryAmountView {
+  flex:0 0 42px;
+  height:42px;
+  line-height:42px;
+  margin:7px 0 3px;
+  font-size:30px;
+  text-align:center;
+}
+#add.active > #keypad {
+  flex:1 1 auto;
+  min-height:0;
+  max-height:208px;
+  margin:4px 0 7px;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-rows:repeat(4,minmax(0,1fr));
+  gap:6px;
+}
+#add.active > #keypad button {
+  min-height:0 !important;
+  height:100%;
+  padding:2px;
+  border-radius:14px;
+  font-size:18px;
+}
+#add.active > button.primary {
+  flex:0 0 43px;
+  height:43px;
+  min-height:43px;
+  margin:0;
+  padding:7px 12px;
+}
+@media(max-height:760px) {
+  #add.active { top:calc(env(safe-area-inset-top) + 52px) !important; bottom:calc(76px + env(safe-area-inset-bottom)) !important; }
+  #add.active > .fieldrow { flex-basis:37px; height:37px; min-height:37px; margin:2px 0; padding:5px 9px; }
+  #add.active > #entryTypes { flex-basis:36px; height:36px; min-height:36px; }
+  #add.active > #entryAmountView { flex-basis:36px; height:36px; line-height:36px; font-size:27px; }
+  #add.active > #keypad { max-height:176px; gap:4px; }
+  #add.active > button.primary { flex-basis:38px; height:38px; min-height:38px; }
+}
+
+
+/* Add Entry final correction from iPhone screenshot: date text stays inside its row,
+   keypad expands to use the available vertical space, and submit sits just above dock. */
+#add.active > .fieldrow:has(#entryDate){position:relative;overflow:hidden;padding-right:12px}
+#add.active > .fieldrow #entryDate{
+  position:absolute!important;inset:0!important;width:100%!important;max-width:none!important;
+  min-width:0!important;height:100%!important;opacity:0!important;margin:0!important;
+  padding:0!important;z-index:2!important;flex:none!important;
+}
+#add.active > #keypad{max-height:none!important;min-height:0!important;flex:1 1 0!important}
+#add.active > #keypad button{min-height:0!important;height:100%!important}
+#add.active > button.primary{margin-top:7px!important;flex:0 0 46px!important;height:46px!important;min-height:46px!important}
+@media(max-height:760px){
+ #add.active > #keypad{max-height:none!important}
+ #add.active > button.primary{flex-basis:40px!important;height:40px!important;min-height:40px!important}
+}
+
+
+/* AUTHORITATIVE ADD ENTRY + IOS DOCK LAYOUT */
+#add.active{
+ position:fixed!important;z-index:60!important;
+ top:calc(env(safe-area-inset-top) + 150px)!important;
+ bottom:calc(102px + env(safe-area-inset-bottom))!important;
+ left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+ width:calc(100% - 26px)!important;max-width:390px!important;
+ height:auto!important;min-height:0!important;max-height:none!important;
+ margin:0!important;padding:0 0 4px!important;
+ display:flex!important;flex-direction:column!important;
+ overflow:hidden!important;gap:0!important;animation:none!important;
+}
+#add.active>h1{flex:0 0 auto;font-size:20px;line-height:1.2;margin:0 0 3px}
+#add.active>.sub{flex:0 0 auto;font-size:11px;line-height:1.3;margin:0 0 9px}
+#add.active>#entryTypes{flex:0 0 42px;height:42px;min-height:42px;margin:0 0 8px}
+#add.active>.fieldrow{flex:0 0 46px;height:46px;min-height:46px;margin:3px 0;padding:8px 12px;overflow:hidden}
+#add.active>.entry-date-row{position:relative}
+#add.active>.entry-date-row #entryDate{position:absolute!important;right:10px!important;top:50%!important;transform:translateY(-50%)!important;width:2px!important;height:2px!important;opacity:0!important;padding:0!important;border:0!important;pointer-events:none!important}
+#add.active>#entryAmountView{flex:0 0 44px;height:44px;line-height:44px;margin:5px 0 3px;font-size:31px;text-align:center}
+#add.active>#keypad{flex:1 1 0;min-height:0;max-height:none!important;margin:4px 0 8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:6px}
+#add.active>#keypad button{height:100%;min-height:0!important;padding:2px;border-radius:15px;font-size:19px}
+#add.active>button.primary{flex:0 0 46px;height:46px;min-height:46px;margin:0;padding:8px 12px}
+.bottom{
+ position:fixed!important;z-index:999!important;left:50%!important;right:auto!important;
+ top:auto!important;bottom:0!important;transform:translateX(-50%)!important;
+ width:100%!important;max-width:560px!important;min-height:calc(88px + env(safe-area-inset-bottom))!important;
+ height:auto!important;box-sizing:border-box!important;
+ padding:7px max(10px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-right))!important;
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 1.12fr minmax(0,1fr) minmax(0,1fr)!important;
+ align-items:center!important;gap:2px!important;border-radius:22px 22px 0 0;
+ background:rgba(12,9,25,.97)!important;
+ border:1px solid #392750!important;border-bottom:0!important;
+ box-shadow:0 -8px 28px #0006!important;
+}
+.navbtn{min-width:0!important;min-height:54px!important;padding:4px 0!important;display:flex!important;justify-content:center!important;align-items:center!important;gap:4px!important;font-size:10px!important;white-space:nowrap!important}
+.navbtn .navico{font-size:21px!important;line-height:1.1!important}
+.fab{width:54px!important;height:54px!important;min-height:54px!important;margin:0!important;align-self:center!important;justify-self:center!important}
+.app{padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
+@media(max-height:760px){
+ #add.active{top:calc(env(safe-area-inset-top) + 135px)!important;bottom:calc(96px + env(safe-area-inset-bottom))!important}
+ #add.active>.fieldrow{flex-basis:39px;height:39px;min-height:39px;margin:2px 0;padding:6px 10px}
+ #add.active>#entryTypes{flex-basis:38px;height:38px;min-height:38px}
+ #add.active>#entryAmountView{flex-basis:38px;height:38px;line-height:38px;font-size:28px}
+ #add.active>button.primary{flex-basis:41px;height:41px;min-height:41px}
+}
+@media(max-width:380px){
+ #add.active{width:calc(100% - 20px)!important}
+ .navbtn{font-size:9px!important}
+ .navbtn .navico{font-size:19px!important}
+ .fab{width:49px!important;height:49px!important;min-height:49px!important}
+}
+@media(display-mode:standalone){
+ .bottom{padding-bottom:calc(8px + env(safe-area-inset-bottom))!important}
+}
+
+/* REFERENCE-MATCHED ADD ENTRY SCREEN — 711x1536 iPhone reference */
+#add.active{
+ position:fixed!important;z-index:60!important;
+ top:calc(env(safe-area-inset-top) + 128px)!important;
+ bottom:calc(102px + env(safe-area-inset-bottom))!important;
+ left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+ width:calc(100% - 30px)!important;max-width:390px!important;
+ height:auto!important;min-height:0!important;max-height:none!important;
+ margin:0!important;padding:0 0 2px!important;
+ display:flex!important;flex-direction:column!important;
+ overflow:hidden!important;gap:0!important;animation:none!important;
+}
+#add.active>h1{flex:0 0 auto;font-size:23px!important;line-height:1.18!important;margin:0 0 3px!important;letter-spacing:-.35px}
+#add.active>.sub{flex:0 0 auto;font-size:13px!important;line-height:1.35!important;margin:0 0 18px!important}
+#add.active>#entryTypes{flex:0 0 44px!important;height:44px!important;min-height:44px!important;margin:0 0 14px!important;padding:4px!important}
+#add.active>#entryTypes button{font-size:11px!important;padding:10px 5px!important}
+#add.active>.fieldrow{flex:0 0 41px!important;height:41px!important;min-height:41px!important;margin:5px 0!important;padding:8px 13px!important;border-radius:13px!important;font-size:13px!important;gap:10px!important}
+#add.active>.fieldrow input{font-size:13px!important}
+#add.active>.entry-date-row{position:relative!important}
+#add.active>.entry-date-row #entryDate{position:absolute!important;right:10px!important;top:50%!important;transform:translateY(-50%)!important;width:2px!important;height:2px!important;opacity:0!important;padding:0!important;border:0!important;pointer-events:none!important}
+#add.active>#entryAmountView{
+ flex:0 0 55px!important;height:55px!important;line-height:55px!important;
+ margin:10px 0 10px!important;font-size:35px!important;text-align:center!important;
+ border:1px solid #a32aff!important;border-radius:18px!important;
+ background:linear-gradient(145deg,#211433aa,#110d20dd)!important;
+ box-shadow:0 0 13px #a21cff22,inset 0 1px #ffffff0c!important;
+}
+#add.active>#keypad{
+ flex:1 1 0!important;min-height:0!important;max-height:none!important;
+ margin:4px 5px 14px!important;padding:0!important;
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ grid-template-rows:repeat(4,minmax(0,1fr))!important;gap:7px!important;
+}
+#add.active>#keypad button{
+ height:100%!important;min-height:0!important;padding:2px!important;
+ border-radius:18px!important;font-size:21px!important;
+}
+#add.active>button.primary{
+ flex:0 0 44px!important;height:44px!important;min-height:44px!important;
+ margin:0!important;padding:8px 12px!important;font-size:16px!important;
+}
+.bottom{
+ position:fixed!important;z-index:999!important;left:50%!important;right:auto!important;
+ top:auto!important;bottom:0!important;transform:translateX(-50%)!important;
+ width:100%!important;max-width:560px!important;
+ min-height:calc(88px + env(safe-area-inset-bottom))!important;
+ height:auto!important;box-sizing:border-box!important;
+ padding:7px max(10px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-right))!important;
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 1.12fr minmax(0,1fr) minmax(0,1fr)!important;
+ align-items:center!important;gap:2px!important;border-radius:22px 22px 0 0!important;
+ background:rgba(12,9,25,.97)!important;border:1px solid #392750!important;border-bottom:0!important;
+ box-shadow:0 -8px 28px #0006!important;
+}
+.navbtn{min-width:0!important;min-height:54px!important;padding:4px 0!important;display:flex!important;justify-content:center!important;align-items:center!important;gap:4px!important;font-size:10px!important;white-space:nowrap!important}
+.navbtn .navico{font-size:22px!important;line-height:1.1!important}
+.fab{width:56px!important;height:56px!important;min-height:56px!important;margin:0!important;align-self:center!important;justify-self:center!important}
+.app{padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
+@media(max-height:760px){
+ #add.active{top:calc(env(safe-area-inset-top) + 112px)!important;bottom:calc(96px + env(safe-area-inset-bottom))!important}
+ #add.active>.sub{margin-bottom:10px!important}
+ #add.active>#entryTypes{flex-basis:39px!important;height:39px!important;min-height:39px!important;margin-bottom:9px!important}
+ #add.active>.fieldrow{flex-basis:37px!important;height:37px!important;min-height:37px!important;margin:3px 0!important}
+ #add.active>#entryAmountView{flex-basis:45px!important;height:45px!important;line-height:45px!important;margin:6px 0!important}
+ #add.active>button.primary{flex-basis:40px!important;height:40px!important;min-height:40px!important}
+}
+@media(max-width:380px){
+ #add.active{width:calc(100% - 22px)!important}
+ #add.active>h1{font-size:21px!important}
+ .navbtn{font-size:9px!important}
+ .navbtn .navico{font-size:20px!important}
+ .fab{width:51px!important;height:51px!important;min-height:51px!important}
+}
+@media(display-mode:standalone){
+ .bottom{padding-bottom:calc(8px + env(safe-area-inset-bottom))!important}
+}
+
+
+/* Exact reference screenshot layout — Add Entry screen only */
+#add.active{
+ position:fixed!important;z-index:60!important;
+ top:128px!important;bottom:calc(106px + env(safe-area-inset-bottom))!important;
+ left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+ width:calc(100% - 30px)!important;max-width:390px!important;
+ height:auto!important;min-height:0!important;max-height:none!important;
+ margin:0!important;padding:0 0 2px!important;
+ display:flex!important;flex-direction:column!important;
+ overflow:hidden!important;gap:0!important;animation:none!important;
+}
+#add.active>h1{flex:0 0 auto;font-size:23px!important;line-height:1.18!important;margin:0 0 3px!important;letter-spacing:-.35px}
+#add.active>.sub{flex:0 0 auto;font-size:13px!important;line-height:1.35!important;margin:0 0 18px!important}
+#add.active>#entryTypes{flex:0 0 44px!important;height:44px!important;min-height:44px!important;margin:0 0 14px!important;padding:4px!important}
+#add.active>#entryTypes button{font-size:11px!important;padding:10px 5px!important}
+#add.active>.fieldrow{flex:0 0 41px!important;height:41px!important;min-height:41px!important;margin:5px 0!important;padding:8px 13px!important;border-radius:13px!important;font-size:13px!important;gap:10px!important}
+#add.active>.fieldrow input{font-size:13px!important}
+#add.active>.entry-date-row{position:relative!important}
+#add.active>.entry-date-row #entryDate{position:absolute!important;right:10px!important;top:50%!important;transform:translateY(-50%)!important;width:2px!important;height:2px!important;opacity:0!important;padding:0!important;border:0!important;pointer-events:none!important}
+#add.active>#entryAmountView{
+ flex:0 0 55px!important;height:55px!important;line-height:55px!important;
+ margin:10px 0 10px!important;font-size:35px!important;text-align:center!important;
+ border:1px solid #a32aff!important;border-radius:18px!important;
+ background:linear-gradient(145deg,#211433aa,#110d20dd)!important;
+ box-shadow:0 0 13px #a21cff22,inset 0 1px #ffffff0c!important;
+}
+#add.active>#keypad{
+ flex:1 1 0!important;min-height:0!important;max-height:none!important;
+ margin:4px 5px 14px!important;padding:0!important;
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ grid-template-rows:repeat(4,minmax(0,1fr))!important;gap:7px!important;
+}
+#add.active>#keypad button{height:100%!important;min-height:0!important;padding:2px!important;border-radius:18px!important;font-size:21px!important}
+#add.active>button.primary{flex:0 0 44px!important;height:44px!important;min-height:44px!important;margin:0!important;padding:8px 12px!important;font-size:16px!important}
+@media(max-height:760px){
+ #add.active{top:112px!important;bottom:calc(96px + env(safe-area-inset-bottom))!important}
+ #add.active>.sub{margin-bottom:10px!important}
+ #add.active>#entryTypes{flex-basis:39px!important;height:39px!important;min-height:39px!important;margin-bottom:9px!important}
+ #add.active>.fieldrow{flex-basis:37px!important;height:37px!important;min-height:37px!important;margin:3px 0!important}
+ #add.active>#entryAmountView{flex-basis:45px!important;height:45px!important;line-height:45px!important;margin:6px 0!important}
+ #add.active>button.primary{flex-basis:40px!important;height:40px!important;min-height:40px!important}
+}
+
+
+/* Bottom navigation: lower the dock contents to the maximum safe iOS position */
+.bottom{
+ bottom:0!important;
+ padding-top:5px!important;
+ padding-bottom:calc(1px + env(safe-area-inset-bottom))!important;
+ align-items:end!important;
+}
+.bottom .navbtn{transform:translateY(5px)!important}
+.bottom .fab{transform:translateY(3px)!important}
+@media(display-mode:standalone){
+ .bottom{padding-bottom:calc(1px + env(safe-area-inset-bottom))!important}
+}
+
+
+/* iPhone-style floating navigation dock — dock only */
+.bottom{
+ position:fixed!important;
+ z-index:999!important;
+ left:50%!important;right:auto!important;top:auto!important;
+ bottom:calc(7px + env(safe-area-inset-bottom))!important;
+ transform:translateX(-50%)!important;
+ width:calc(100% - 22px)!important;
+ max-width:536px!important;
+ height:76px!important;min-height:76px!important;max-height:76px!important;
+ box-sizing:border-box!important;
+ padding:7px 10px!important;
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr) minmax(0,1fr) 1.12fr minmax(0,1fr) minmax(0,1fr)!important;
+ align-items:center!important;gap:2px!important;
+ overflow:visible!important;
+ border:1px solid rgba(177,117,255,.48)!important;
+ border-radius:27px!important;
+ background:linear-gradient(180deg,rgba(42,27,69,.91),rgba(17,13,34,.96))!important;
+ -webkit-backdrop-filter:blur(24px) saturate(155%)!important;
+ backdrop-filter:blur(24px) saturate(155%)!important;
+ box-shadow:0 8px 30px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.12),0 0 22px rgba(139,40,255,.12)!important;
+}
+.bottom .navbtn{
+ min-width:0!important;width:100%!important;height:60px!important;min-height:60px!important;
+ padding:5px 0 2px!important;margin:0!important;
+ display:flex!important;flex-direction:column!important;
+ align-items:center!important;justify-content:center!important;
+ gap:4px!important;transform:none!important;
+ border:0!important;background:transparent!important;
+ color:#aaa1bd!important;font-size:10px!important;line-height:1.1!important;
+ white-space:nowrap!important;
+}
+.bottom .navbtn .navico{font-size:22px!important;line-height:1.05!important}
+.bottom .navbtn.active{color:#f0d9ff!important}
+.bottom .navbtn.active .navico{color:#e0a1ff!important;text-shadow:0 0 13px #c044ff!important}
+.bottom .fab{
+ width:58px!important;height:58px!important;min-height:58px!important;
+ justify-self:center!important;align-self:center!important;
+ margin:-13px 0 0!important;transform:none!important;
+ border-radius:50%!important;font-size:34px!important;
+ border:1px solid rgba(255,210,255,.9)!important;
+ box-shadow:0 0 0 5px rgba(170,54,255,.18),0 0 25px rgba(174,45,255,.7),inset 0 1px 5px rgba(255,255,255,.35)!important;
+}
+.app{padding-bottom:calc(118px + env(safe-area-inset-bottom))!important}
+.toast{bottom:calc(98px + env(safe-area-inset-bottom))!important}
+@media(max-width:380px){
+ .bottom{width:calc(100% - 14px)!important;padding-left:6px!important;padding-right:6px!important}
+ .bottom .navbtn{font-size:9px!important}
+ .bottom .navbtn .navico{font-size:20px!important}
+ .bottom .fab{width:53px!important;height:53px!important;min-height:53px!important}
+}
+@media(display-mode:standalone){
+ .bottom{bottom:calc(7px + env(safe-area-inset-bottom))!important}
+}
+
+
+/* Wide oval iPhone dock — full pill, contents centered, dock lowered */
+.bottom{
+ position:fixed!important;z-index:999!important;
+ left:50%!important;right:auto!important;top:auto!important;
+ bottom:0!important;
+ transform:translateX(-50%)!important;
+ width:calc(100% - 28px)!important;max-width:520px!important;
+ height:82px!important;min-height:82px!important;max-height:82px!important;
+ box-sizing:border-box!important;
+ padding:7px 12px!important;
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr) minmax(0,1fr) 1.08fr minmax(0,1fr) minmax(0,1fr)!important;
+ align-items:center!important;justify-items:stretch!important;gap:3px!important;
+ overflow:visible!important;
+ border:1px solid rgba(190,133,255,.55)!important;
+ border-radius:999px!important;
+ background:linear-gradient(180deg,rgba(43,28,72,.96),rgba(18,13,37,.98))!important;
+ -webkit-backdrop-filter:blur(26px) saturate(165%)!important;
+ backdrop-filter:blur(26px) saturate(165%)!important;
+ box-shadow:0 7px 28px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.14),0 0 22px rgba(150,55,255,.18)!important;
+}
+.bottom .navbtn{
+ width:100%!important;min-width:0!important;height:66px!important;min-height:66px!important;
+ margin:0!important;padding:5px 0!important;transform:none!important;
+ display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+ gap:5px!important;border:0!important;background:transparent!important;
+ color:#b8aecb!important;font-size:10px!important;line-height:1.1!important;white-space:nowrap!important;
+}
+.bottom .navbtn .navico{font-size:22px!important;line-height:1.05!important}
+.bottom .navbtn.active{color:#f2ddff!important}
+.bottom .navbtn.active .navico{color:#e2a3ff!important;text-shadow:0 0 13px #c044ff!important}
+.bottom .fab{
+ width:60px!important;height:60px!important;min-height:60px!important;
+ justify-self:center!important;align-self:center!important;margin:-7px 0 0!important;
+ transform:none!important;border-radius:50%!important;font-size:35px!important;
+ border:1px solid rgba(255,220,255,.95)!important;
+ box-shadow:0 0 0 5px rgba(170,54,255,.2),0 0 26px rgba(174,45,255,.75),inset 0 1px 5px rgba(255,255,255,.38)!important;
+}
+.app{padding-bottom:calc(125px + env(safe-area-inset-bottom))!important}
+.toast{bottom:calc(105px + env(safe-area-inset-bottom))!important}
+@media(max-width:380px){
+ .bottom{width:calc(100% - 18px)!important;padding-left:7px!important;padding-right:7px!important;height:76px!important;min-height:76px!important}
+ .bottom .navbtn{font-size:9px!important}
+ .bottom .navbtn .navico{font-size:20px!important}
+ .bottom .fab{width:54px!important;height:54px!important;min-height:54px!important}
+}
+@media(display-mode:standalone){
+ .bottom{bottom:0!important}
+}
+
+
+/* Screenshot follow-up: move the whole oval dock down to the screen edge */
+.bottom{bottom:-70px!important}
+@media(display-mode:standalone){.bottom{bottom:-70px!important}}
+
+
+/* Add Entry only: slightly larger controls and balanced lower positioning above dock */
+#add.active{
+ top:140px!important;
+ bottom:calc(92px + env(safe-area-inset-bottom))!important;
+}
+#add.active>h1{font-size:24px!important;margin-bottom:5px!important}
+#add.active>.sub{font-size:14px!important;margin-bottom:20px!important}
+#add.active>#entryTypes{flex-basis:48px!important;height:48px!important;min-height:48px!important;margin-bottom:16px!important}
+#add.active>#entryTypes button{font-size:12px!important}
+#add.active>.fieldrow{
+ flex-basis:46px!important;height:46px!important;min-height:46px!important;
+ margin:6px 0!important;padding:9px 14px!important;font-size:14px!important;
+}
+#add.active>.fieldrow input{font-size:14px!important}
+#add.active>#entryAmountView{
+ flex-basis:62px!important;height:62px!important;line-height:62px!important;
+ margin:12px 0 12px!important;font-size:39px!important;border-radius:20px!important;
+}
+#add.active>#keypad{margin:5px 6px 16px!important;gap:8px!important}
+#add.active>#keypad button{font-size:23px!important;border-radius:19px!important}
+#add.active>button.primary{
+ flex-basis:50px!important;height:50px!important;min-height:50px!important;
+ font-size:17px!important;
+}
+@media(max-height:760px){
+ #add.active{top:122px!important;bottom:calc(88px + env(safe-area-inset-bottom))!important}
+ #add.active>.sub{margin-bottom:12px!important}
+ #add.active>#entryTypes{flex-basis:42px!important;height:42px!important;min-height:42px!important;margin-bottom:10px!important}
+ #add.active>.fieldrow{flex-basis:40px!important;height:40px!important;min-height:40px!important;margin:3px 0!important}
+ #add.active>#entryAmountView{flex-basis:50px!important;height:50px!important;line-height:50px!important;margin:7px 0!important;font-size:31px!important}
+ #add.active>button.primary{flex-basis:43px!important;height:43px!important;min-height:43px!important}
+}
+
+
+/* Final dock visibility + keypad-only expansion */
+.bottom{
+ bottom:0!important;
+ height:calc(82px + env(safe-area-inset-bottom))!important;
+ min-height:calc(82px + env(safe-area-inset-bottom))!important;
+ max-height:calc(82px + env(safe-area-inset-bottom))!important;
+ padding:7px 12px calc(7px + env(safe-area-inset-bottom))!important;
+}
+@media(max-width:380px){
+ .bottom{
+  height:calc(76px + env(safe-area-inset-bottom))!important;
+  min-height:calc(76px + env(safe-area-inset-bottom))!important;
+  max-height:calc(76px + env(safe-area-inset-bottom))!important;
+  padding-bottom:calc(7px + env(safe-area-inset-bottom))!important;
+ }
+}
+@media(display-mode:standalone){.bottom{bottom:0!important}}
+#add.active{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+#add.active>#keypad{
+ flex:1 1 0!important;
+ margin:3px 5px 8px!important;
+ gap:7px!important;
+ grid-template-rows:repeat(4,minmax(42px,1fr))!important;
+}
+#add.active>#keypad button{
+ min-height:42px!important;
+}
+@media(max-height:760px){
+ #add.active>#keypad{grid-template-rows:repeat(4,minmax(34px,1fr))!important;margin-bottom:7px!important}
+ #add.active>#keypad button{min-height:34px!important}
+}
+
+
+/* Home dashboard: keep money values readable and prevent amount clipping */
+#home .lineitem{min-width:0;gap:9px}
+#home .lineitem .grow{min-width:0;overflow:hidden}
+#home .lineitem .grow b{overflow-wrap:anywhere}
+#home .lineitem .amt{
+ flex:0 1 auto;min-width:max-content;max-width:48%;
+ white-space:nowrap;text-align:right;font-size:clamp(10px,3.2vw,12px);
+ font-variant-numeric:tabular-nums;
+}
+#home .hero .money,#home .hero-foot b,#home #homeRemain2{font-variant-numeric:tabular-nums;white-space:nowrap}
+#home .hero .money{font-size:clamp(23px,6vw,29px)!important}
+#home .card{overflow:visible}
+#home .lineitem .amt{overflow:visible}
+/* Keep the complete oval dock visible above the iOS home-indicator safe area */
+.bottom{
+ bottom:calc(env(safe-area-inset-bottom) + 8px)!important;
+ width:calc(100% - 28px)!important;
+ max-width:520px!important;
+ height:82px!important;min-height:82px!important;max-height:82px!important;
+}
+@media(max-width:380px){
+ .bottom{bottom:calc(env(safe-area-inset-bottom) + 6px)!important;height:76px!important;min-height:76px!important;max-height:76px!important}
+}
+@media(display-mode:standalone){
+ .bottom{bottom:calc(env(safe-area-inset-bottom) + 8px)!important}
+}
+.app{padding-bottom:calc(120px + env(safe-area-inset-bottom))!important}
+
+
+/* FINAL DOCK POSITION: lowest safe visible position on iPhone */
+.bottom{
+ position:fixed!important;
+ left:50%!important;right:auto!important;top:auto!important;
+ bottom:env(safe-area-inset-bottom, 0px)!important;
+ transform:translateX(-50%)!important;
+ z-index:9999!important;
+}
+@media(display-mode:standalone){
+ .bottom{bottom:env(safe-area-inset-bottom, 0px)!important}
+}
+
+
+/* Global overlays must sit above the dock; sheets stop above its top edge */
+/* Keep the full dock at the bottom of the visible iOS viewport */
+.bottom{
+ position:fixed!important;left:50%!important;right:auto!important;top:auto!important;
+ bottom:0!important;transform:translateX(-50%)!important;z-index:9999!important;
+}
+/* Every popup/backdrop is layered above the dock; popup content cannot extend beneath it */
+.quickback,.modalback{
+ z-index:10020!important;
+ align-items:flex-end!important;
+ padding:12px 12px calc(94px + env(safe-area-inset-bottom))!important;
+ box-sizing:border-box!important;
+}
+.quickpanel,.modal{
+ max-height:calc(100dvh - 150px - env(safe-area-inset-top))!important;
+ margin:0 auto!important;
+ overflow-y:auto!important;
+ overscroll-behavior:contain!important;
+}
+.modalback .modal{width:min(540px,100%)!important}
+.quickback.open,.modalback.open{display:flex!important}
+.toast{z-index:10030!important;bottom:calc(94px + env(safe-area-inset-bottom))!important}
+
+
+/* Category picker: show per-category budget, spent and remaining balance */
+.category-picker-list{display:flex;flex-direction:column;gap:9px}
+.category-picker-row{
+ width:100%;min-height:78px;display:flex;align-items:center;gap:12px;
+ padding:11px 13px;text-align:left;border:1px solid #342b4a;border-radius:17px;
+ background:linear-gradient(145deg,#191528,#120f20);color:#f6f1ff;
+}
+.category-picker-icon{flex:0 0 34px;font-size:23px;text-align:center}
+.category-picker-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.category-picker-name{font-size:13px;font-weight:750}
+.category-picker-meta{font-size:10px;color:#aaa0bd;white-space:normal}
+.category-picker-remaining{font-size:11px;font-weight:800}
+.category-picker-arrow{font-size:21px;color:#d9c9ef}
+
+
+/* BudgetOS motion system: count-up values + smooth, staggered page/list entrances */
+@keyframes bosAmountPop{0%{opacity:.55;filter:brightness(1.45);transform:translateY(3px)}100%{opacity:1;filter:none;transform:none}}
+@keyframes bosPageSlide{0%{opacity:.35;transform:translate3d(22px,0,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes bosItemSlide{0%{opacity:0;transform:translate3d(14px,7px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+.screen.bos-page-enter{animation:bosPageSlide .38s cubic-bezier(.2,.75,.25,1) both}
+.bos-counting{animation:bosAmountPop .24s ease-out both}
+.bos-stagger-item{animation:bosItemSlide .38s cubic-bezier(.2,.75,.25,1) both;animation-delay:var(--bos-delay,0ms)}
+@media(prefers-reduced-motion:reduce){.screen.bos-page-enter,.bos-stagger-item,.bos-counting{animation:none!important}}
+
+</style>
+<style id="ios-touch-scroll-fixes">
+/* iOS: keep scrolling enabled while hiding only the visual scrollbar */
+html, body, * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+/* Preserve vertical touch scrolling in app screens and scrollable panels */
+html, body {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+body, .screen, .modal, .quickpanel, #chatLog {
+  touch-action: pan-y;
+}
+/* Avoid iOS double-tap zoom on interactive UI without blocking normal scroll */
+button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
+  touch-action: manipulation;
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+  <div class="brand"><div class="brandmark">b</div><div><div class="brandname">BUDGET OS</div><div class="tagline">PLAN · TRACK · GROW</div></div></div>
+  <button class="topbtn" onclick="toast('Your data is saved on this device')" aria-label="Sync status">♧</button>
+  <button class="topbtn jarvis-topbtn" onclick="navigate('jarvis')" aria-label="Open Jarvis assistant">✧</button>
+  <button class="topbtn" onclick="navigate('settings')" aria-label="Settings">⚙</button>
+  <button class="topbtn" onclick="openMore()" aria-label="More screens">▦</button>
+</header>
+
+<div class="monthbar" id="monthbar"><button onclick="moveMonth(-1)">‹</button><div class="monthlabel" id="monthText">▣ December 2026⌄</div><button onclick="moveMonth(1)">›</button></div>
+
+<!-- HOME -->
+<section class="screen active" id="home">
+  <div class="row between"><div><div class="eyebrow">YOUR MONEY AT A GLANCE</div><h1 style="font-size:14px">Good Morning, Buddy 👋</h1><div class="tiny">Here's your financial snapshot</div></div><div class="brandmark" style="width:34px;height:34px;border-radius:50%;font-size:15px">B</div></div>
+  <div class="hero" style="margin-top:12px"><div class="row"><div class="ico" style="font-size:22px;width:42px;height:42px">💰</div><div><div class="tiny">Monthly Income</div><div class="money" style="font-size:25px;margin:1px 0" id="homeIncome">₹50,000</div></div></div><div class="hero-foot"><div><span>Spent</span><b id="homeSpent">₹24,500</b></div><div style="text-align:right"><span>Remaining balance</span><b class="green" id="homeRemain">₹25,500</b></div></div></div>
+  <div class="section"><h2>Fixed Commitments</h2><span class="tiny">Monthly</span></div>
+  <div class="card" id="homeEmiSummary"></div>
+  <div class="section"><h2>Category Budgets</h2><a class="link" onclick="navigate('budget')">Manage</a></div>
+  <div class="card" id="homeLiving"></div>
+  <div class="card" style="margin-top:9px;background:linear-gradient(100deg,#123a2d,#09251f);border-color:#15583f"><div class="row between"><b style="font-size:11px">Remaining balance</b><b class="green" id="homeRemain2">₹25,500</b></div></div>
+</section>
+
+<!-- BUDGET -->
+<section class="screen" id="budget">
+  <div class="row between"><div><h1>Budget</h1><p class="sub">Manage your monthly categories</p></div><button class="secondary" onclick="addCategory()">＋ Add</button></div>
+  <div class="pilltabs" id="budgetFilters"><button class="active" onclick="setBudgetFilter('all',this)">All (6)</button><button onclick="setBudgetFilter('expense',this)">Expense (5)</button><button onclick="setBudgetFilter('saving',this)">Saving (1)</button></div>
+  <div id="budgetList"></div>
+</section>
+
+<!-- ADD ENTRY -->
+<section class="screen screenpad" id="add">
+  <h1>Add Entry</h1><p class="sub">Quickly add your income, expense or saving</p>
+  <div class="pilltabs" id="entryTypes"><button class="active" onclick="setEntryType('expense',this)">Expense</button><button onclick="setEntryType('income',this)">Income</button><button onclick="setEntryType('transaction',this)">Transaction</button></div>
+  <button class="fieldrow" style="width:100%;text-align:left" onclick="openCategoryPicker()"><span>◯</span><span class="grow" id="selectedCategory">Select Category</span><span>›</span></button>
+  <button class="fieldrow entry-date-row" style="width:100%;text-align:left;position:relative;overflow:hidden" onclick="openEntryDate()"><span>▣</span><span class="grow" id="selectedDateLabel">Dec 17, 2026</span><input id="entryDate" type="date" value="2026-12-17" aria-label="Choose entry date" onchange="dateChanged()" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);width:2px;height:2px;opacity:0;padding:0;border:0;pointer-events:none"></button>
+  <div class="fieldrow"><span>✎</span><input id="entryNote" placeholder="Add Note (optional)"></div>
+  <div class="entry-amount" id="entryAmountView">₹0<span>&nbsp;</span></div>
+  <div class="keypad" id="keypad">
+    <button onclick="key('7')">7</button><button onclick="key('8')">8</button><button onclick="key('9')">9</button>
+    <button onclick="key('4')">4</button><button onclick="key('5')">5</button><button onclick="key('6')">6</button>
+    <button onclick="key('1')">1</button><button onclick="key('2')">2</button><button onclick="key('3')">3</button>
+    <button onclick="key('00')">00</button><button onclick="key('0')">0</button><button onclick="key('del')">⌫</button>
+  </div>
+  <button class="primary" onclick="saveEntry()">Add Entry</button>
+</section>
+
+<!-- SPENDING -->
+<section class="screen" id="spending">
+  <h1>Spending</h1><p class="sub">Track and analyze your monthly spending</p>
+  <div class="monthbar"><button onclick="moveMonth(-1)">‹</button><div class="monthlabel" id="spendMonthText">▣ December 2026⌄</div><button onclick="moveMonth(1)">›</button></div>
+  <div class="card"><div class="row between" style="margin-bottom:10px"><span class="tiny">Category · available amount</span><span class="tiny">Spent fills the ring</span></div><div class="spend-visual"><div class="donut-wrap"><div class="donut" id="spendDonut"><div class="donutcenter"><b id="donutTotal">₹0</b><small>Total Spent</small><small id="donutPlan">(of Plan ₹0)</small></div><div class="donut-overlay" id="donutOverlay"></div></div></div><div class="legend" id="spendLegend"></div></div></div>
+  <div class="card spend-progress-card"><div><b id="spendProgressAmount">₹0</b> <span class="tiny">Spent</span><div class="tiny" id="spendProgressCaption">0% of ₹0 Plan</div></div><div class="progress-track"><i id="spendProgressFill"></i></div><b id="spendProgressPct">0%</b></div>
+  <div class="pilltabs" style="margin-top:12px"><button id="spendOverviewTab" class="active" onclick="setSpendingTab('overview',this)">Overview</button><button id="spendTrendsTab" onclick="setSpendingTab('trends',this)">Trends</button></div>
+  <div class="card" id="spendTransactions"><div class="row between" style="padding-bottom:10px;border-bottom:1px solid #302943"><h2>⇄　Transactions</h2><div class="tiny">This Month　 <b id="spendTxnTotal">₹0</b></div></div><div id="spendTxnList"></div></div>
+  <div class="card hidden" id="spendChartCard"><div class="bars" id="spendBars"></div><div class="section"><h2>Monthly trends</h2></div><div class="tiny">Actual transaction totals for the last six months</div></div>
+</section>
+
+<!-- NET WORTH -->
+<section class="screen" id="networth">
+  <h1>Net Worth</h1><p class="sub">Your overall financial position</p>
+  <div class="hero"><div class="tiny" style="color:white">Net Worth</div><div class="money" id="netWorthValue">₹2,85,000</div></div>
+  <div class="assetgrid" style="margin-top:10px"><div class="assetbox"><div class="tiny">🟢 Assets</div><b class="green" id="assetValue">₹3,25,000</b></div><div class="assetbox"><div class="tiny">🔻 Liabilities</div><b class="pink" id="liabilityValue">₹40,000</b></div></div>
+  <button class="menurow net-toggle" id="netToggleAccounts" style="width:100%;text-align:left" aria-expanded="false" onclick="toggleNetSection('Accounts')"><span class="ico">▣</span><span class="grow">Accounts</span><span class="net-chevron">›</span></button>
+  <div id="netPanelAccounts" class="net-expand hidden"></div>
+  <button class="menurow net-toggle" id="netToggleInvestments" style="width:100%;text-align:left" aria-expanded="false" onclick="toggleNetSection('Investments')"><span class="ico">▥</span><span class="grow">Investments</span><span class="net-chevron">›</span></button>
+  <div id="netPanelInvestments" class="net-expand hidden"></div>
+  <button class="menurow net-toggle" id="netToggleLoans" style="width:100%;text-align:left" aria-expanded="false" onclick="toggleNetSection('EMIs & Loans')"><span class="ico">▱</span><span class="grow">EMIs & Loans</span><span class="net-chevron">›</span></button>
+  <div id="netPanelLoans" class="net-expand hidden"></div>
+</section>
+
+<!-- EMI TRACKER -->
+<section class="screen" id="emi">
+  <div class="row between"><div><h1>EMI Tracker</h1><p class="sub">Track and manage your loan EMIs</p></div><button class="secondary" onclick="openLoanModal()">＋ Add</button></div>
+  <div id="loanCards"></div>
+</section>
+
+<!-- JARVIS -->
+<section class="screen" id="jarvis">
+  <h1>Jarvis</h1><p class="sub">Your personal finance assistant</p>
+  <div class="orbwrap"><div class="orb"></div></div>
+  <div style="text-align:center;margin-top:-5px"><div style="font-size:14px;font-weight:650">How can I help you</div><div style="font-size:14px">with your money today?</div></div>
+  <div class="chatlog" id="chatLog"><div class="bubble">Hi! I'm Jarvis. Ask me about your budget, spending, savings or EMIs.</div></div>
+  <form class="chatinput" onsubmit="askJarvis(event)"><input id="jarvisInput" placeholder="Ask Jarvis anything..." autocomplete="off"><button type="button" onclick="startVoiceInput()" style="border:0;background:linear-gradient(120deg,#a018f2,#d035ff);width:34px;height:34px;border-radius:50%">🎙</button></form>
+</section>
+
+<!-- INSIGHTS -->
+<section class="screen" id="insights">
+  <h1>Insights</h1><p class="sub">AI powered suggestions for your finances</p>
+  <div id="insightCards"></div>
+</section>
+
+<!-- SETTINGS -->
+<section class="screen" id="settings">
+  <h1>Settings</h1><p class="sub">Customize your Budget OS experience</p>
+  <div id="settingsMenu">
+    <button class="menurow" style="width:100%;text-align:left" onclick="openSettingsPanel('Profile')"><span class="ico">♙</span><span class="grow">Profile</span>›</button>
+    <button class="menurow" style="width:100%;text-align:left" onclick="navigate('appearance')"><span class="ico">◐</span><span class="grow">Themes</span><span class="tiny">Dark / Light</span>›</button>
+    <button class="menurow" style="width:100%;text-align:left" onclick="openSettingsPanel('Notifications')"><span class="ico">♧</span><span class="grow">Notifications</span>›</button>
+    <button class="menurow" style="width:100%;text-align:left" onclick="openSettingsPanel('Backup & Restore')"><span class="ico">⟳</span><span class="grow">Backup & Restore</span>›</button>
+    <button class="menurow" style="width:100%;text-align:left" onclick="openSettingsPanel('Manage Data')"><span class="ico">▤</span><span class="grow">Manage Data</span>›</button>
+    <button class="menurow" style="width:100%;text-align:left" onclick="openSettingsPanel('App Lock')"><span class="ico">♙</span><span class="grow">App Lock</span>›</button>
+    <button class="menurow" style="width:100%;text-align:left" onclick="openSettingsPanel('About')"><span class="ico">ⓘ</span><span class="grow">About</span>›</button>
+  </div><div id="settingsPanel" class="card hidden" style="margin-top:12px"></div>
+</section>
+
+<!-- APPEARANCE -->
+<section class="screen" id="appearance">
+  <h1>Appearance</h1><p class="sub">Personalize the look and feel</p>
+  <div class="section"><h2>Theme Mode</h2></div>
+  <div class="themegrid theme-mode-grid">
+    <button class="themechoice" data-mode-choice="dark" onclick="setThemeMode('dark')"><div class="swatch" style="background:linear-gradient(145deg,#090817,#34204f)"></div>Dark Theme</button>
+    <button class="themechoice" data-mode-choice="light" onclick="setThemeMode('light')"><div class="swatch" style="background:linear-gradient(145deg,#ffffff,#dce2f2)"></div>Light Theme</button>
+  </div>
+  <div class="section"><h2>Accent Colour</h2></div>
+  <div class="themegrid">
+    <button class="themechoice" data-theme="purple" onclick="setTheme('purple')"><div class="swatch" style="background:radial-gradient(circle,#af22ff,#250c4b)"></div>Neon Purple</button>
+    <button class="themechoice" data-theme="blue" onclick="setTheme('blue')"><div class="swatch" style="background:radial-gradient(circle,#18d5ff,#05264d)"></div>Neon Blue</button>
+    <button class="themechoice" data-theme="green" onclick="setTheme('green')"><div class="swatch" style="background:radial-gradient(circle,#16e68a,#073d25)"></div>Neon Green</button>
+  </div>
+  <div class="section"><h2>App Style</h2></div>
+  <div class="card" id="appearanceToggles"></div>
+</section>
+
+<!-- MORE -->
+<section class="screen" id="more">
+  <h1>More features</h1><p class="sub">Additional Budget OS screens</p>
+  <button class="menurow" style="width:100%;text-align:left" onclick="navigate('emi')"><span class="ico">▱</span><span class="grow">EMI Tracker</span>›</button>
+  <button class="menurow" style="width:100%;text-align:left" onclick="navigate('jarvis')"><span class="ico">✧</span><span class="grow">Jarvis Assistant</span>›</button>
+  <button class="menurow" style="width:100%;text-align:left" onclick="navigate('insights')"><span class="ico">⚡</span><span class="grow">Insights</span>›</button>
+  <button class="menurow" style="width:100%;text-align:left" onclick="navigate('settings')"><span class="ico">⚙</span><span class="grow">Settings</span>›</button>
+  <button class="menurow" style="width:100%;text-align:left" onclick="navigate('appearance')"><span class="ico">◐</span><span class="grow">Appearance</span>›</button>
+</section>
+</div>
+
+<nav class="bottom" aria-label="Main navigation">
+  <button class="navbtn active" data-nav="home" onclick="navigate('home')"><span class="navico">⌂</span>Home</button>
+  <button class="navbtn" data-nav="budget" onclick="navigate('budget')"><span class="navico">▦</span>Budget</button>
+  <button class="fab" onclick="openQuickAdd()" aria-label="Quick Add">＋</button>
+  <button class="navbtn" data-nav="spending" onclick="navigate('spending')"><span class="navico">◷</span>Spending</button>
+  <button class="navbtn" data-nav="networth" onclick="navigate('networth')"><span class="navico">◇</span>Net Worth</button>
+</nav>
+
+<div class="quickback" id="quickback" onclick="if(event.target===this)closeQuickAdd()"><div class="quickpanel"><div class="quickhandle"></div><div class="row between"><div class="row"><div class="ico" style="background:linear-gradient(140deg,#9c1cff,#d13cff);font-size:23px">ϟ</div><div><h2>Quick Add</h2><div class="tiny">Choose what you want to add to BudgetOS.</div></div></div><button class="secondary" onclick="closeQuickAdd()">✕</button></div><div class="quickgrid">
+<button class="quickitem" onclick="quickAction('transaction')"><span class="qico">➕</span><b>Add Transaction</b><small>Record an expense or income</small></button>
+<button class="quickitem" onclick="quickAction('income')"><span class="qico">📈</span><b>Add Income</b><small>Record money received</small></button>
+<button class="quickitem" onclick="quickAction('expense')"><span class="qico">↘️</span><b>Add Expense</b><small>Record money spent</small></button>
+<button class="quickitem" onclick="quickAction('category')"><span class="qico">▱</span><b>Add Category</b><small>Create or manage budget categories</small></button>
+<button class="quickitem" onclick="quickAction('loan')"><span class="qico">♾️</span><b>Add Loan</b><small>Track a loan or EMI</small></button>
+<button class="quickitem" onclick="quickAction('bill')"><span class="qico">▣</span><b>Add Fixed Bill</b><small>Schedule a monthly reminder</small></button>
+</div><button class="quickclose" onclick="closeQuickAdd()">Close</button></div></div>
+<div class="modalback" id="modalback" onclick="if(event.target===this)closeModal()"><div class="modal" id="modalContent"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id), money=n=>{const v=Number(n)||0;return (v<0?'-':'')+'₹'+Math.abs(v).toLocaleString('en-IN',{maximumFractionDigits:0})};
+const icons={ 'Bike EMI':'🏍️','Camera EMI':'📷','Petrol':'⛽','Bike Maintenance':'🛠️','Personal Use':'👤','Monthly Savings':'💰','Food & Meals':'🍽️','Household':'🏠','Subscriptions':'🎧' };
+const defaultData=()=>({
+ income:50000,categories:[
+ {id:'c1',name:'Housing',kind:'expense',budget:15000,icon:'🏠',group:'fixed'},
+ {id:'c2',name:'Groceries',kind:'expense',budget:7000,icon:'🛒',group:'living'},
+ {id:'c3',name:'Transport',kind:'expense',budget:4000,icon:'🚆',group:'living'},
+ {id:'c4',name:'Utilities',kind:'expense',budget:3000,icon:'💡',group:'fixed'},
+ {id:'c5',name:'Dining & Leisure',kind:'expense',budget:3500,icon:'🍽️',group:'living'},
+ {id:'c6',name:'Monthly Savings',kind:'saving',budget:8000,icon:'💰',group:'saving'}],
+ entries:[],
+ loans:[{id:'l1',name:'Sample Personal Loan',amount:60000,balance:30000,emi:3000,paid:10,total:20,start:'2026-01-10',end:'2027-09-10',icon:'💳'}],
+ assets:[{name:'Savings Account',amount:75000,kind:'account'},{name:'Investments',amount:40000,kind:'investment'}],
+ liabilities:[{name:'Sample Liability',amount:12000}],
+ settings:{animations:true,glow:true,smooth:true},theme:'purple',profile:{name:'Demo User',monthlyIncome:50000}
+});
+const LOCAL_DB_KEY='budgetos-local-v1';
+let localSaveAvailable=true;
+function normalizeData(d){
+  const base=defaultData();
+  d=(d&&typeof d==='object')?d:{};
+  const arr=(v,f)=>Array.isArray(v)?v:f;
+  d.categories=arr(d.categories,[]).filter(c=>c&&typeof c==='object');
+  d.entries=arr(d.entries,[]).filter(e=>e&&typeof e.date==='string');
+  d.loans=arr(d.loans,[]).filter(Boolean);
+  d.assets=arr(d.assets,[]).filter(Boolean);
+  d.liabilities=arr(d.liabilities,[]).filter(Boolean);
+  d.income=Number.isFinite(Number(d.income))?Number(d.income):base.income;
+  d.settings=Object.assign({},base.settings,d.settings&&typeof d.settings==='object'?d.settings:{});
+  d.profile=Object.assign({},base.profile,d.profile&&typeof d.profile==='object'?d.profile:{});
+  d.theme=d.theme||'purple';
+  d.categories.forEach(c=>{if(!c.id)c.id=uid();c.icon=c.icon||'•';c.group=c.group||'living';c.kind=c.kind||'expense';c.budget=Number(c.budget)||0});
+  d.loans.forEach(l=>{if(!l.id)l.id=uid()});
+  d.assets.forEach(a=>{if(!a.kind||a.kind==='asset')a.kind=/invest/i.test(a.name||'')?'investment':'account'});
+  return d;
+}
+function loadData(){
+  try{
+    // One-time carry-forward from the previous HTML preview, if the browser shares its local origin.
+    let raw=localStorage.getItem(LOCAL_DB_KEY);
+    if(!raw) raw=localStorage.getItem('budgetos-webview-v3');
+    let d=raw?JSON.parse(raw):null;
+    if(d&&Array.isArray(d.categories)&&Array.isArray(d.entries)) return normalizeData(d);
+  }catch(e){localSaveAvailable=false;}
+  return defaultData();
+}
+let db=loadData(),transactionMode=false,selectedType='expense',entryValue='0',selectedCat='',budgetFilter='all',spendingMode='overview',currentDate=new Date(),toastTimer;
+function saveData(){
+  try{
+    localStorage.setItem(LOCAL_DB_KEY,JSON.stringify(db));
+    localSaveAvailable=true;
+  }catch(e){
+    localSaveAvailable=false;
+    try{toast('Local save is blocked by this browser. Export a backup before closing.')}catch(_){}
+  }
+  renderAll();
+}
+function storageStatus(){return localSaveAvailable?'Saved on this device · No cloud sync':'Browser storage unavailable · Export a backup'}
+function total(arr,filter){return arr.filter(filter).reduce((s,x)=>s+Number(x.amount||0),0)}
+function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function monthEntries(){let m=dateKey(currentDate);return db.entries.filter(e=>e.date.slice(0,7)===m)}
+function spent(){return total(monthEntries(),e=>e.type==='expense')}
+function saved(){return total(monthEntries(),e=>e.type==='saving')}
+function income(){return db.income+total(monthEntries(),e=>e.type==='income')}
+function fmtMonth(){return currentDate.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}
+function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2200)}
+
+function openQuickAdd(){$('quickback').classList.add('open')}
+function closeQuickAdd(){$('quickback').classList.remove('open')}
+function quickAction(action){
+  closeQuickAdd();
+  if(action==='transaction'){selectedType='expense';navigate('add');transactionMode=true;document.querySelectorAll('#entryTypes button').forEach((b,i)=>b.classList.toggle('active',i===2));return}
+  if(action==='income'){selectedType='income';navigate('add');transactionMode=false;document.querySelectorAll('#entryTypes button').forEach((b,i)=>b.classList.toggle('active',i===1));return}
+  if(action==='expense'){selectedType='expense';navigate('add');transactionMode=false;document.querySelectorAll('#entryTypes button').forEach((b,i)=>b.classList.toggle('active',i===0));return}
+  if(action==='category'){addCategory();return}
+  if(action==='loan'){openLoanModal();return}
+  if(action==='bill'){showModal('Add Fixed Bill',`<form onsubmit="saveFixedBill(event)"><label>Bill name</label><input id="billName" required placeholder="Internet bill"><label>Monthly amount (₹)</label><input id="billAmount" type="number" min="0" required><label>Due day of month</label><input id="billDay" type="number" min="1" max="31" value="5" required><div class="modalactions"><button class="primary">Save Fixed Bill</button></div></form>`)}
+}
+function saveFixedBill(e){e.preventDefault();db.categories.push({id:uid(),name:$('billName').value,kind:'expense',budget:Number($('billAmount').value),icon:'🧾',group:'fixed',dueDay:Number($('billDay').value)});closeModal();saveData();toast('Fixed bill added')}
+
+function navigate(id){if(id!=='add')transactionMode=false;document.body.classList.toggle('add-screen-open',id==='add');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active',b.dataset.nav===id));$('monthbar').classList.toggle('hidden',id!=='home');if(id==='add'){entryValue='0';selectedCat='';$('entryNote').value='';document.querySelectorAll('#entryTypes button').forEach((b,i)=>b.classList.toggle('active',i===(transactionMode?2:selectedType==='income'?1:0)));$('selectedCategory').textContent='Select Category';$('entryDate').value=dateKey(currentDate)+'-'+String(currentDate.getDate()).padStart(2,'0');updateEntryView()}if(id==='spending')renderSpending();if(id==='insights')renderInsights();if(id==='appearance')renderAppearance();document.querySelector('.app')?.scrollTo({top:0,behavior:db.settings.smooth?'smooth':'auto'});window.scrollTo({top:0,behavior:'auto'});bosScheduleMotion($(id))}
+function moveMonth(delta){const day=currentDate.getDate();currentDate.setDate(1);currentDate.setMonth(currentDate.getMonth()+delta);currentDate.setDate(Math.min(day,new Date(currentDate.getFullYear(),currentDate.getMonth()+1,0).getDate()));$('monthText').textContent='▣ '+fmtMonth()+'⌄';$('spendMonthText').textContent='▣ '+fmtMonth()+'⌄';renderAll()}
+function openMore(){navigate('more')}
+function setBudgetFilter(f,b){budgetFilter=f;document.querySelectorAll('#budgetFilters button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderBudget();bosScheduleMotion($('budgetList'))}
+function renderAll(){let exp=spent(),inc=income(),remain=inc-exp;let catSpend=c=>total(monthEntries(),e=>e.category===c.name&&e.type==='expense');$('homeIncome').textContent=money(inc);$('homeSpent').textContent=money(exp);$('homeRemain').textContent=money(remain);$('homeRemain2').textContent=money(remain);
+const fixedCats=db.categories.filter(c=>c.fixedEnabled===true&&c.kind==='expense');
+const otherCats=db.categories.filter(c=>!(c.fixedEnabled===true&&c.kind==='expense'));
+$('homeEmiSummary').innerHTML=fixedCats.map(c=>line(c.icon,c.name,'✓ Fixed monthly commitment',money(c.budget))).join('')+`<div class="row between" style="padding-top:9px"><b style="font-size:10px">Total fixed commitments</b><b style="color:#df8aff;font-size:12px">${money(fixedCats.reduce((sum,c)=>sum+Number(c.budget||0),0))}</b></div>`||'<div class="tiny">No fixed commitments added yet.</div>';
+$('homeLiving').innerHTML=otherCats.map(c=>line(c.icon,c.name,c.kind==='saving'?'Savings':'Monthly budget',money(c.budget))).join('')+`<div class="row between" style="padding-top:8px"><b style="font-size:10px">Total category budgets</b><b>${money(otherCats.reduce((sum,c)=>sum+Number(c.budget||0),0))}</b></div>`;
+renderBudget();renderSpending();renderNetWorth();renderLoans();bosScheduleMotion(document);$('monthText').textContent='▣ '+fmtMonth()+'⌄';$('spendMonthText').textContent='▣ '+fmtMonth()+'⌄'}
+function line(icon,name,sub,right){return `<div class="lineitem"><div class="ico">${icon||'•'}</div><div class="grow"><b>${escapeHtml(name)}</b>${sub?`<small>${escapeHtml(sub)}</small>`:''}</div><div class="amt">${right}</div></div>`}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderBudget(){let cats=db.categories.filter(c=>budgetFilter==='all'||c.kind===budgetFilter);$('budgetList').innerHTML=cats.map(c=>{let spentHere=total(monthEntries(),e=>e.type==='expense'&&e.category===c.name);return `<button class="card" style="width:100%;display:flex;align-items:center;gap:10px;text-align:left;margin:7px 0;padding:10px" onclick="editCategory('${c.id}')"><div class="ico">${c.icon}</div><div class="grow"><b style="font-size:11px">${escapeHtml(c.name)}</b><small class="tiny" style="display:block;margin-top:3px">${c.kind==='saving'?'Saving':'Expense'} · ${c.fixedEnabled?'✓ Fixed commitment':'Monthly budget'}</small></div><div class="amt">${money(c.budget)}</div><span>›</span></button>`}).join('')||'<div class="card tiny">No categories in this filter.</div>';bosScheduleMotion($('budgetList'))}
+function setEntryType(type,b){transactionMode=type==='transaction';selectedType=transactionMode?'expense':type;document.querySelectorAll('#entryTypes button').forEach(x=>x.classList.remove('active'));b.classList.add('active');selectedCat='';$('selectedCategory').textContent='Select Category';updateEntryView()}
+function key(k){if(k==='del')entryValue=entryValue.length>1?entryValue.slice(0,-1):'0';else if(k==='00')entryValue=entryValue==='0'?'0':entryValue+'00';else entryValue=entryValue==='0'?k:entryValue+k;entryValue=entryValue.slice(0,10);updateEntryView()}
+function updateEntryView(){$('entryAmountView').innerHTML=money(Number(entryValue))+'<span>&nbsp;</span>'}
+function categoryMonthSpent(categoryName){
+ return monthEntries().filter(e=>e.type==='expense'&&e.category===categoryName).reduce((sum,e)=>sum+Number(e.amount||0),0);
+}
+function categoryRemaining(c){
+ return Math.max(0,Number(c.budget||0)-categoryMonthSpent(c.name));
+}
+function openCategoryPicker(){
+ if(selectedType==='income'){
+  showModal('Select Category',`<button class="menurow" style="width:100%;text-align:left" onclick="selectedCat='Other Income';$('selectedCategory').textContent='Other Income';closeModal()">💵　Other Income　›</button>`);
+  return;
+ }
+ let list=db.categories.filter(c=>c.kind==='expense');
+ showModal('Select Category',`<div class="category-picker-list">${list.map(c=>{
+  const budget=Number(c.budget||0),used=categoryMonthSpent(c.name),remaining=budget-used;
+  const remainingColor=remaining<0?'#ff7898':'#49dfb0';
+  return `<button class="category-picker-row" onclick="chooseCategory('${c.id}')">
+   <span class="category-picker-icon">${c.icon}</span>
+   <span class="category-picker-info"><span class="category-picker-name">${escapeHtml(c.name)}</span>
+    <span class="category-picker-meta">Budget ${money(budget)} · Spent ${money(used)}</span>
+    <span class="category-picker-remaining" style="color:${remainingColor}">Remaining ${money(remaining)}</span>
+   </span><span class="category-picker-arrow">›</span>
+  </button>`;
+ }).join('')}
+ <button class="secondary" style="width:100%;margin-top:9px" onclick="closeModal();navigate('budget')">＋ Create category</button></div>`);
+}
+function chooseCategory(id){
+ let c=db.categories.find(x=>x.id===id);
+ selectedCat=c.name;
+ $('selectedCategory').textContent=c.icon+' '+c.name;
+ closeModal();
+}
+function openEntryDate(){const el=$('entryDate');if(!el)return;try{if(typeof el.showPicker==='function')el.showPicker();else el.click()}catch(_){el.click()}}
+function dateChanged(){const v=$('entryDate').value,d=new Date(v+'T00:00:00');$('selectedDateLabel').textContent=(v&&!isNaN(d))?d.toLocaleDateString('en-IN',{month:'short',day:'numeric',year:'numeric'}):'Select date'}
+function saveEntry(){let amount=Number(entryValue);if(amount<=0){toast('Enter an amount first');return}if(!selectedCat){toast('Please select a category');return}if(transactionMode&&!confirm('Confirm and add this transaction?'))return;let date=$('entryDate').value||dateKey(currentDate)+'-'+String(currentDate.getDate()).padStart(2,'0');db.entries.unshift({id:uid(),name:selectedCat,category:selectedCat,type:selectedType,amount,date,note:$('entryNote').value});saveData();if(transactionMode){playTransactionFireworks();setTimeout(()=>{navigate('home')},1250)}else{toast('Entry added successfully');navigate('home')}} 
+function playTransactionFireworks(){const layer=document.createElement('div');layer.className='celebration-layer';document.body.appendChild(layer);for(let b=0;b<5;b++){const cx=12+Math.random()*76,cy=18+Math.random()*58;for(let i=0;i<24;i++){const a=(Math.PI*2*i)/24,dist=55+Math.random()*75;const dot=document.createElement('i');dot.className='burst';dot.style.setProperty('--x',cx+'%');dot.style.setProperty('--y',cy+'%');dot.style.setProperty('--dx',Math.cos(a)*dist+'px');dot.style.setProperty('--dy',Math.sin(a)*dist+'px');dot.style.setProperty('--h',Math.floor(Math.random()*360));layer.appendChild(dot)}}setTimeout(()=>layer.remove(),1050);toast('Transaction added!')}
+function uid(){return 'x'+Math.random().toString(36).slice(2,10)}
+function showModal(title,body){$('modalContent').innerHTML=`<h3>${title}</h3>${body}<div class="modalactions"><button class="secondary" onclick="closeModal()">Close</button></div>`;$('modalback').classList.add('open')}
+function closeModal(){$('modalback').classList.remove('open')}
+function toggleFixedCategoryFields(){const enabled=$('catFixedEnabled')?.checked;const fields=$('fixedCategorySchedule');if(fields)fields.classList.toggle('hidden',!enabled);const day=$('catDebitDay');if(day)day.required=!!enabled;const badge=$('fixedEnabledBadge');if(badge){badge.textContent=enabled?'✓ Enabled':'○ Off';badge.style.color=enabled?'#72e6b7':'#aaa3bf'}}
+function categoryFixedFields(c){const enabled=!!c?.fixedEnabled;return `<label style="display:flex;align-items:center;gap:10px;margin:14px 0 7px;padding:11px 12px;border:1px solid ${enabled?'#a84cff':'#44365f'};border-radius:12px;background:${enabled?'#32164c':'#0f0d1f'}"><input id="catFixedEnabled" type="checkbox" onchange="toggleFixedCategoryFields()" ${enabled?'checked':''} style="width:20px;height:20px;accent-color:#b52cff"><span class="grow">Fixed monthly amount</span><strong id="fixedEnabledBadge" style="color:#72e6b7;font-size:12px">${enabled?'✓ Enabled':'○ Off'}</strong></label><div id="fixedCategorySchedule" class="${enabled?'':'hidden'}"><p class="tiny" style="margin:0 0 8px">Automatically record this amount as an expense every month on the debit date.</p><label>Debit date (day of month)</label><input id="catDebitDay" type="number" min="1" max="31" value="${Number(c?.debitDay||c?.dueDay||1)}" ${enabled?'required':''}><p class="tiny">If a month has fewer days, the debit runs on that month's last day.</p></div>`}
+function editCategory(id){let c=db.categories.find(x=>x.id===id);showModal('Edit Category',`<form onsubmit="saveCategory(event,'${id}')"><label>Category name</label><input id="catName" value="${escapeHtml(c.name)}" required><label>Monthly amount (₹)</label><input id="catBudget" type="number" min="0" value="${c.budget}" required>${categoryFixedFields(c)}<label>Type</label><select id="catKind"><option value="expense" ${c.kind==='expense'?'selected':''}>Expense</option><option value="saving" ${c.kind==='saving'?'selected':''}>Saving</option></select><label>Icon</label><input id="catIcon" value="${escapeHtml(c.icon)}"><div class="modalactions"><button class="primary">Save Changes</button><button type="button" class="secondary" onclick="deleteCategory('${id}')">Delete</button></div></form>`)}
+function addCategory(){showModal('New Budget Category',`<form onsubmit="saveCategory(event,null)"><label>Category name</label><input id="catName" required placeholder="e.g. Groceries"><label>Monthly amount (₹)</label><input id="catBudget" type="number" min="0" required>${categoryFixedFields(null)}<label>Type</label><select id="catKind"><option value="expense">Expense</option><option value="saving">Saving</option></select><label>Icon</label><input id="catIcon" value="•"><div class="modalactions"><button class="primary">Create Category</button></div></form>`)}
+function saveCategory(e,id){e.preventDefault();let old=db.categories.find(c=>c.id===id),enabled=$('catFixedEnabled').checked,obj={id:id||uid(),name:$('catName').value.trim(),budget:Number($('catBudget').value),kind:$('catKind').value,icon:$('catIcon').value||'•',group:enabled?'fixed':'living',fixedEnabled:enabled,debitDay:Math.min(31,Math.max(1,Number($('catDebitDay').value)||1))};let i=db.categories.findIndex(c=>c.id===id);if(i>=0){obj.group=enabled?'fixed':'living';if(old.fixedEnabled&&enabled)obj.fixedSince=old.fixedSince||new Date().toISOString().slice(0,10);else if(enabled)obj.fixedSince=new Date().toISOString().slice(0,10);if(old.dueDay)obj.dueDay=old.dueDay;const oldName=old.name;if(oldName!==obj.name)db.entries.forEach(en=>{if(en.category===oldName){en.category=obj.name;if(en.name===oldName)en.name=obj.name}})}else if(enabled)obj.fixedSince=new Date().toISOString().slice(0,10);if(i>=0)db.categories[i]=obj;else db.categories.push(obj);closeModal();saveData();processFixedCategoryDebits();toast('Category saved') }
+function processFixedCategoryDebits(){if(!db||!Array.isArray(db.categories)||!Array.isArray(db.entries))return;const now=new Date(),todayKey=now.toISOString().slice(0,10);let changed=false;db.categories.filter(c=>c.fixedEnabled&&c.kind==='expense'&&Number(c.budget)>0).forEach(c=>{const since=c.fixedSince||todayKey,begin=new Date(since+'T12:00:00');let cursor=new Date(begin.getFullYear(),begin.getMonth(),1,12);for(let n=0;n<240;n++){const y=cursor.getFullYear(),m=cursor.getMonth(),day=Math.min(31,Math.max(1,Number(c.debitDay)||1)),actualDay=Math.min(day,new Date(y,m+1,0).getDate()),date=new Date(y,m,actualDay,12),dateKey=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(actualDay).padStart(2,'0');if(dateKey<since){cursor.setMonth(cursor.getMonth()+1);continue}if(dateKey>todayKey)break;const marker='fixed-'+c.id+'-'+dateKey.slice(0,7);if(!db.entries.some(e=>e.recurringKey===marker)){db.entries.unshift({id:marker,name:c.name,category:c.name,type:'expense',amount:Number(c.budget),date:dateKey,note:'Automatic fixed monthly debit',source:'fixed-category',recurringKey:marker});changed=true}cursor.setMonth(cursor.getMonth()+1)}});if(changed)saveData()}
+function deleteCategory(id){if(!confirm('Delete this category?'))return;db.categories=db.categories.filter(c=>c.id!==id);closeModal();saveData()}
+function renderSpending(){
+  const rows=monthEntries().filter(e=>e.type==='expense');
+  const cats=db.categories.filter(c=>c.kind==='expense'&&Number(c.budget)>0);
+  const plan=cats.reduce((n,c)=>n+Number(c.budget),0);
+  const actualByCat=cats.map(c=>({
+    cat:c,
+    actual:rows.filter(e=>e.category===c.name).reduce((n,e)=>n+Number(e.amount||0),0)
+  }));
+  const actual=actualByCat.reduce((n,x)=>n+x.actual,0);
+  const palette=[['#dca5ff','#a21cff'],['#91dfff','#168bc7'],['#9cebd9','#18a987'],['#c4b9f5','#6952b8'],['#ffd28e','#c77b22'],['#f4a8ca','#bb397d']];
+  let baseStops=[],overlayStops=[],cursor=0;
+  actualByCat.forEach((x,i)=>{
+    const share=plan?x.cat.budget/plan*100:0;
+    const end=cursor+share;
+    const spentShare=plan?Math.min(share,x.actual/plan*100):0;
+    const darkEnd=cursor+spentShare;
+    const [light,dark]=palette[i%palette.length];
+    if(share>0){
+      // The complete category budget arc stays visible as translucent glass.
+      baseStops.push(`${light}55 ${cursor}% ${end}%`);
+      // Actual spending overlays the same arc from its leading edge with no gaps.
+      if(spentShare>0){
+        overlayStops.push(`${dark} ${cursor}% ${darkEnd}%`);
+        overlayStops.push(`transparent ${darkEnd}% ${end}%`);
+      } else {
+        overlayStops.push(`transparent ${cursor}% ${end}%`);
+      }
+    }
+    cursor=end;
+  });
+  $('spendDonut').style.background=`conic-gradient(${baseStops.join(',')||'#aaa8c955 0 100%'})`;
+  // Transparent everywhere except the exact cumulative amount spent in each category.
+  $('donutOverlay').style.background=overlayStops.length
+    ? `conic-gradient(${overlayStops.join(',')})`
+    : 'conic-gradient(transparent 0 100%)';
+  $('donutTotal').textContent=money(actual);
+  $('donutPlan').textContent=`(of Plan ${money(plan)})`;
+  const pct=plan?Math.min(100,actual/plan*100):0;
+  $('spendProgressAmount').textContent=money(actual);
+  $('spendProgressCaption').textContent=`${Math.round(pct)}% of ${money(plan)} Plan`;
+  $('spendProgressFill').style.width=pct+'%';
+  $('spendProgressPct').textContent=Math.round(pct)+'%';
+  $('spendTxnTotal').textContent=money(actual);
+  $('spendLegend').innerHTML=actualByCat.map((x,i)=>{
+    const [light,dark]=palette[i%palette.length];
+    const share=plan?x.cat.budget/plan*100:0;
+    const remaining=Math.max(0,Number(x.cat.budget)-x.actual);
+    return `<div><i class="dot" style="background:${dark}"></i><span class="grow">${escapeHtml(x.cat.name)} <span class="muted">(${Math.round(share)}%)</span></span><b>${money(remaining)}</b></div>`;
+  }).join('')||'<div class="tiny">Add expense categories and monthly budgets to see the plan chart.</div>';
+  $('spendTxnList').innerHTML=rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{
+    const c=db.categories.find(c=>c.name===e.category),date=new Date(e.date+'T00:00:00');
+    return `<div class="txnrow"><div class="ico">${c?.icon||'•'}</div><div class="grow"><b style="font-size:12px">${escapeHtml(e.category)}</b><small class="tiny" style="display:block;margin-top:4px">${date.toLocaleDateString('en-IN',{month:'short',day:'2-digit'})}${e.note?' · '+escapeHtml(e.note):''}</small></div><div class="txnamount">-${money(e.amount)}</div></div>`;
+  }).join('')||'<div class="tiny" style="text-align:center;padding:22px">No transactions yet</div>';
+  let months=[];for(let i=5;i>=0;i--){let d=new Date(currentDate.getFullYear(),currentDate.getMonth()-i,1),key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');let v=total(db.entries.filter(e=>e.date.slice(0,7)===key),e=>e.type==='expense');months.push({label:d.toLocaleDateString('en-IN',{month:'short'}),value:v})}
+  let peak=Math.max(1,...months.map(x=>x.value));$('spendBars').innerHTML=months.map(m=>`<div class="barcol"><div class="bar" style="height:${Math.max(8,Math.round(m.value/peak*100))}%"></div><small>${m.label}</small></div>`).join('');
+  $('spendTransactions').classList.toggle('hidden',spendingMode==='trends');
+  $('spendChartCard').classList.toggle('hidden',spendingMode!=='trends');
+  bosScheduleMotion($('spending'));
+}
+function setSpendingTab(mode,b){spendingMode=mode;document.querySelectorAll('#spending .pilltabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderSpending();toast(mode==='trends'?'Monthly trend view':'Spending overview')}
+function renderNetWorth(){let a=db.assets.reduce((s,x)=>s+(Number(x.amount)||0),0),l=db.liabilities.reduce((s,x)=>s+(Number(x.amount)||0),0)+db.loans.reduce((s,x)=>s+Math.max(0,Number(x.balance)||0),0);$('assetValue').textContent=money(a);$('liabilityValue').textContent=money(l);$('netWorthValue').textContent=money(a-l);if(activeNetSection&&netSections[activeNetSection]&&!$(netSections[activeNetSection].panel).classList.contains('hidden'))renderNetSection(activeNetSection)}
+let activeNetSection=null;
+const netSections={
+  'Accounts':{panel:'netPanelAccounts',toggle:'netToggleAccounts'},
+  'Investments':{panel:'netPanelInvestments',toggle:'netToggleInvestments'},
+  'EMIs & Loans':{panel:'netPanelLoans',toggle:'netToggleLoans'}
+};
+function toggleNetSection(name){
+  const cfg=netSections[name];
+  if(!cfg)return;
+  const target=$(cfg.panel),isOpen=!target.classList.contains('hidden');
+  target.classList.toggle('hidden',isOpen);
+  $(cfg.toggle).setAttribute('aria-expanded',String(!isOpen));
+  if(!isOpen){activeNetSection=name;renderNetSection(name)}
+  else{target.innerHTML='';if(activeNetSection===name)activeNetSection=null}
+}
+function renderNetSection(name){
+  const cfg=netSections[name],target=$(cfg.panel);
+  if(name==='EMIs & Loans'){
+    target.innerHTML=`<div class="inline-emi-title"><div><h2>EMI Tracker</h2><p>Track and manage your loan EMIs</p></div><button class="secondary" onclick="openLoanModal()">＋ Add</button></div><div id="inlineLoanCards"></div>`;
+    renderLoans('inlineLoanCards');
+    return;
+  }
+  const rows=name==='Accounts'
+    ?db.assets.filter(x=>x.kind!=='investment')
+    :db.assets.filter(x=>x.kind==='investment'||x.name==='Investments');
+  const heading=`<div class="row between" style="margin-bottom:12px"><b>${name}</b><button class="secondary" onclick="addNetItem('${name}')">＋ Add</button></div>`;
+  if(name==='Accounts'){
+    target.innerHTML=heading+(rows.map(x=>`<article class="account-detail-card"><div class="row between"><div class="row"><div class="ico">▣</div><div><b>${escapeHtml(x.accountName||x.name||'Account')}</b><small class="tiny" style="display:block">${escapeHtml(x.institution||'Financial institution not specified')}</small></div></div><b>${money(x.amount)}</b></div><div class="account-meta"><span>Type: ${escapeHtml(x.accountType||'Account')}</span><span>Holder: ${escapeHtml(x.holder||'—')}</span>${x.last4?`<span>Ending ···· ${escapeHtml(x.last4)}</span>`:''}</div></article>`).join('')||'<p class="tiny">No accounts added yet. Tap Add to enter account details.</p>');
+    return;
+  }
+  target.innerHTML=heading+(rows.map(x=>`<article class="account-detail-card"><div class="row between"><div><b>${escapeHtml(x.name||'Investment')}</b><small class="tiny" style="display:block">Investment</small></div><b>${money(x.amount)}</b></div></article>`).join('')||'<p class="tiny">No investments added yet.</p>');
+}
+function openNetSection(name){const cfg=netSections[name];if(cfg&&!$(cfg.panel).classList.contains('hidden'))renderNetSection(name)}
+function addNetItem(name){
+  if(name==='Accounts'){
+    showModal('Add Account',`<form onsubmit="saveNetItem(event,'Accounts')">
+      <label>Account Name</label><input id="accountName" required placeholder="e.g. Savings Account">
+      <label>Bank / Institution</label><input id="accountInstitution" required placeholder="e.g. Bank name">
+      <label>Account Type</label><select id="accountType"><option>Savings</option><option>Current</option><option>Cash</option><option>Wallet</option><option>Other</option></select>
+      <label>Account Holder</label><input id="accountHolder" placeholder="Optional">
+      <label>Last 4 digits (optional)</label><input id="accountLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{0,4}" placeholder="Only last 4 digits">
+      <label>Current Balance (₹)</label><input id="netAmount" type="number" min="0" step="0.01" required placeholder="0">
+      <div class="modalactions"><button class="primary">Save Account</button></div></form>`);
+    return;
+  }
+  showModal('Add '+name,`<form onsubmit="saveNetItem(event,'${name}')"><label>Name</label><input id="netName" required><label>Value (₹)</label><input id="netAmount" type="number" min="0" step="0.01" required><div class="modalactions"><button class="primary">Save</button></div></form>`);
+}
+function saveNetItem(e,name){
+  e.preventDefault();
+  if(name==='Accounts'){
+    db.assets.push({id:uid(),name:$('accountName').value,accountName:$('accountName').value,institution:$('accountInstitution').value,accountType:$('accountType').value,holder:$('accountHolder').value,last4:$('accountLast4').value,amount:Number($('netAmount').value),kind:'account'});
+  }else{
+    db.assets.push({id:uid(),name:$('netName').value,amount:Number($('netAmount').value),kind:'investment'});
+  }
+  closeModal();saveData();openNetSection(name);
+}
+function renderLoans(targetId='loanCards'){
+  const target=$(targetId);if(!target)return;
+  target.innerHTML=db.loans.map(l=>{
+    const totalEmis=Math.max(1,Number(l.total)||1),paid=Math.min(totalEmis,Math.max(0,Number(l.paid)||0));
+    const pct=Math.round(paid/totalEmis*100),balance=Math.max(0,Number(l.balance)||0),complete=paid>=totalEmis||balance<=0;
+    const start=l.start||'—',end=l.end||'—';
+    return `<article class="emi-card">
+      <div class="emi-head"><div class="ico">${l.icon||'💳'}</div><div class="grow"><div class="emi-name">${escapeHtml(l.name)}</div><div class="emi-monthly">${money(l.emi)} / month</div></div><div class="emi-circle" style="--progress:${pct}"><b>${pct}%</b></div></div>
+      <div class="emi-track"><i style="width:${pct}%"></i></div>
+      <div class="emi-meta"><span>Start: ${escapeHtml(start)}</span><span>${paid} of ${totalEmis} paid</span></div>
+      <div class="emi-meta"><span>End: ${escapeHtml(end)}</span><strong>${money(balance)} left</strong></div>
+      <button class="primary emi-paid-btn" onclick="payEmi('${l.id}')" ${complete?'disabled':''}>${complete?'EMI Completed':'Mark EMI Paid'}</button>
+    </article>`;
+  }).join('')||'<div class="card tiny">No loans yet. Add an EMI to start tracking.</div>';
+}
+function openLoanModal(){showModal('Add Loan / EMI',`<form onsubmit="saveLoan(event)"><label>Loan name</label><input id="loanName" required placeholder="Bike EMI"><label>Original loan amount (₹)</label><input id="loanAmount" type="number" required><label>Outstanding balance (₹)</label><input id="loanBalance" type="number" required><label>Monthly EMI (₹)</label><input id="loanEmi" type="number" required><label>EMIs paid</label><input id="loanPaid" type="number" value="0"><label>Total EMIs</label><input id="loanTotal" type="number" value="12"><label>Start date</label><input id="loanStart" type="date" required><label>End date</label><input id="loanEnd" type="date" required><div class="modalactions"><button class="primary">Save Loan</button></div></form>`)}
+function saveLoan(e){e.preventDefault();db.loans.push({id:uid(),name:$('loanName').value,amount:Number($('loanAmount').value),balance:Number($('loanBalance').value),emi:Number($('loanEmi').value),paid:Number($('loanPaid').value),total:Number($('loanTotal').value),start:$('loanStart').value,end:$('loanEnd').value,icon:'💳'});closeModal();saveData();if(activeNetSection==='EMIs & Loans')renderNetSection(activeNetSection);toast('Loan added')}
+function payEmi(id){let l=db.loans.find(x=>x.id===id);if(!l||l.paid>=l.total||l.balance<=0)return;if(!confirm('Record one EMI payment of '+money(l.emi)+'?'))return;l.paid=Math.min(l.total,l.paid+1);l.balance=Math.max(0,l.balance-l.emi);saveData();if(activeNetSection==='EMIs & Loans')renderNetSection(activeNetSection);toast('EMI payment updated')}
+function askJarvis(e){e.preventDefault();let q=$('jarvisInput').value.trim();if(!q)return;let log=$('chatLog');let u=document.createElement('div');u.className='bubble user';u.textContent=q;log.appendChild(u);let a=document.createElement('div');a.className='bubble';a.textContent=jarvisReply(q);log.appendChild(a);$('jarvisInput').value='';log.scrollTop=log.scrollHeight}
+function jarvisReply(q){q=q.toLowerCase();if(/spend|expense/.test(q))return 'Your recorded expenses this month are '+money(spent())+'.';if(/income|earn/.test(q))return 'Your monthly income is '+money(db.income)+'. Additional income entries are included in this month’s activity.';if(/saving/.test(q))return 'Your recorded savings this month are '+money(saved())+'.';if(/emi|loan/.test(q))return 'You have '+db.loans.length+' loan trackers. Combined monthly EMI is '+money(db.loans.reduce((s,l)=>s+l.emi,0))+'.';if(/net worth|wealth/.test(q))return 'Your current net worth is '+$('netWorthValue').textContent+'.';return 'I can help summarize your current app data. Ask about spending, income, savings, EMI or net worth.'}
+function renderInsights(){let exp=spent(),sug=[['⚡','Save More','You can review recurring expenses and set a monthly savings target.'],['▥','Reduce Spending','Your largest recorded expense category is '+topCategory()+'.'],['◎','EMI Progress','You have '+db.loans.length+' active EMI trackers.'],['▦','Monthly Plan','Review your category limits and adjust them to match your plans.']];$('insightCards').innerHTML=sug.map((x,i)=>`<button class="menurow" style="width:100%;text-align:left;padding:14px" onclick="insightAction(${i})"><span class="ico" style="font-size:22px;color:#e05cff">${x[0]}</span><span class="grow"><b>${x[1]}</b><small>${x[2]}</small></span>›</button>`).join('')}
+function topCategory(){let a=db.categories.map(c=>({n:c.name,v:total(monthEntries(),e=>e.category===c.name&&e.type==='expense')})).sort((x,y)=>y.v-x.v);return a[0]?.n||'no recorded category'}
+function insightAction(i){if(i===0)navigate('budget');if(i===1)navigate('spending');if(i===2)navigate('emi');if(i===3)navigate('budget')}
+function openSettingsPanel(name){$('settingsPanel').classList.remove('hidden');let body='';if(name==='Profile')body=`<label>Name</label><input id="profileName" value="${escapeHtml(db.profile.name)}"><label>Monthly income (₹)</label><input id="profileIncome" type="number" value="${db.income}"><button class="primary" style="margin-top:12px" onclick="saveProfile()">Save Profile</button>`;else if(name==='Backup & Restore'||name==='Manage Data')body=`<button class="menurow" onclick="exportBackup()">⇩ Export Backup</button><label>Import JSON backup</label><input type="file" id="importFile" accept="application/json" onchange="importBackup(event)"><button class="menurow danger" onclick="clearData()">Clear all local data</button>`;else if(name==='Notifications')body=`<p class="tiny">Notifications are not available in a standalone browser preview. You can test the screen layout here.</p>`;else if(name==='App Lock')body=`<p class="tiny">App lock requires native Android device APIs and is not enabled in this HTML preview.</p>`;else body=`<p class="tiny">Budget OS Local Edition. Your changes are saved in this browser on this device using local storage. No account or cloud sync is used; the app can be installed to the Home Screen and works offline.</p><p class="tiny" style="margin-top:10px">${storageStatus()}</p><button class="secondary" style="width:100%;margin-top:10px" onclick="exportBackup()">Export a local backup</button>`;$('settingsPanel').innerHTML=`<div class="row between"><b>${name}</b><button class="link" onclick="$('settingsPanel').classList.add('hidden')">Close</button></div>${body}`}
+function saveProfile(){db.profile.name=$('profileName').value;db.income=Number($('profileIncome').value);saveData();toast('Profile saved')}
+function exportBackup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='budgetos-backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(a.href)},1500)}
+function exportData(){exportBackup();toast('Backup exported')}
+function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!d||!Array.isArray(d.categories)||!Array.isArray(d.entries))throw Error();db=normalizeData(d);saveData();toast('Backup restored')}catch(_){toast('Invalid backup file')}};r.onerror=()=>toast('Could not read that file');r.readAsText(f);e.target.value=''}
+function clearData(){if(!confirm('Clear all Budget OS preview data from this browser?'))return;db={...defaultData(),entries:[],categories:[],loans:[],assets:[],liabilities:[]};saveData();toast('Local data cleared')}
+function renderAppearance(){let s=db.settings;$('appearanceToggles').innerHTML=[['animations','Animations'],['glow','Card Glow'],['smooth','Smooth Transitions']].map(([k,n])=>`<div class="row between" style="padding:9px 0"><b style="font-size:11px">${n}</b><button class="settingtoggle ${s[k]?'on':''}" onclick="toggleSetting('${k}',this)"></button></div>`).join('');document.querySelectorAll('.themechoice[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===db.theme));document.querySelectorAll('[data-mode-choice]').forEach(b=>b.classList.toggle('active',b.dataset.modeChoice===(db.themeMode||'dark')))}
+function toggleSetting(k,b){db.settings[k]=!db.settings[k];b.classList.toggle('on',db.settings[k]);applyEffects();saveData()}
+function applyEffects(){const r=document.documentElement,s=db.settings||{};r.classList.toggle('no-anim',s.animations===false);r.classList.toggle('no-glow',s.glow===false)}
+function applyThemeMode(){applyEffects();document.documentElement.dataset.mode=db.themeMode||'dark';document.documentElement.style.colorScheme=(db.themeMode||'dark');applyAccent()}
+function applyAccent(){let root=document.documentElement;let a=db.theme||'purple';if(a==='blue'){root.style.setProperty('--purple','#087ddd');root.style.setProperty('--purple2','#25bfe8');root.style.setProperty('--accent-soft','#dff7ff');root.style.setProperty('--accent-ink','#075b86')}else if(a==='green'){root.style.setProperty('--purple','#00a967');root.style.setProperty('--purple2','#35d995');root.style.setProperty('--accent-soft','#dcf9ec');root.style.setProperty('--accent-ink','#08754b')}else{root.style.setProperty('--purple','#8b35ee');root.style.setProperty('--purple2','#b44cf4');root.style.setProperty('--accent-soft','#efe1ff');root.style.setProperty('--accent-ink','#6422ad')}}
+function setThemeMode(mode){db.themeMode=mode;applyThemeMode();saveData();renderAppearance();toast(mode==='light'?'Light theme enabled':'Dark theme enabled')}
+function setTheme(t){db.theme=t;applyAccent();saveData();renderAppearance();toast('Accent colour updated')}
+function startVoiceInput(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice input is not supported in this browser');return}const r=new SR();r.lang='en-IN';r.onresult=e=>{$('jarvisInput').value=e.results[0][0].transcript};r.onerror=()=>toast('Could not capture voice input');r.start()}
+function openSettings(){navigate('settings')}
+
+/* Motion engine: animate displayed currency values from their previous values. */
+const bosAmountMemory=new Map();
+let bosMotionFrame=0;
+function bosAmountKey(el){
+  if(el.id)return 'id:'+el.id;
+  const host=el.closest('#budgetList>*,.lineitem,.txnrow,.netitem,.emi-card,.hero,.metric,.assetbox,.account-detail-card,.card,.menurow,.spend-progress-card,.legend>div');
+  const box=host||el.parentElement||el;
+  const label=(box.textContent||'').replace(/-?₹[\d,]+(?:\.\d+)?/g,'').replace(/\s+/g,' ').trim().slice(0,90);
+  return (host?.className||el.parentElement?.className||'amount')+':'+label+':'+Array.from(box.parentElement?.children||[]).indexOf(box);
+}
+function bosFormatAmount(n,template){
+  const sign=n<0?'-':'';
+  const match=template.match(/-?₹/);
+  const prefix=match?match[0].replace('-',''):'₹';
+  return sign+prefix+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:0});
+}
+function bosAnimateAmounts(root=document){
+  if(!db.settings||db.settings.animations===false)return;
+  root.querySelectorAll('*').forEach(el=>{
+    if(el.children.length||el.dataset.bosAnimating==='1')return;
+    const raw=el.textContent?.trim()||'';
+    if(!/^-?₹[\d,]+(?:\.\d+)?$/.test(raw))return;
+    const target=Number(raw.replace(/[₹,]/g,''));
+    const key=bosAmountKey(el),prior=bosAmountMemory.has(key)?bosAmountMemory.get(key):0;
+    bosAmountMemory.set(key,target);
+    if(Math.abs(target-prior)<0.5)return;
+    const start=performance.now(),duration=620;
+    el.dataset.bosAnimating='1';el.classList.add('bos-counting');
+    const tick=now=>{
+      const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);
+      el.textContent=bosFormatAmount(prior+(target-prior)*ease,raw);
+      if(t<1)requestAnimationFrame(tick);
+      else{el.textContent=raw;delete el.dataset.bosAnimating;setTimeout(()=>el.classList.remove('bos-counting'),260)}
+    };
+    requestAnimationFrame(tick);
+  });
+}
+function bosStagger(root=document){
+  if(!db.settings||db.settings.animations===false)return;
+  const screen=root.matches?.('.screen')?root:root.querySelector?.('.screen.active');
+  if(screen){
+    screen.classList.remove('bos-page-enter');void screen.offsetWidth;screen.classList.add('bos-page-enter');
+    const selectors='.card,.lineitem,#budgetList>button,.txnrow,.netitem,.emi-card,.menurow,.assetbox,.account-detail-card,.metric';
+    screen.querySelectorAll(selectors).forEach((el,i)=>{
+      el.classList.remove('bos-stagger-item');el.style.setProperty('--bos-delay',Math.min(i,12)*48+'ms');
+      void el.offsetWidth;el.classList.add('bos-stagger-item');
+    });
+  }
+}
+function bosScheduleMotion(root=document){
+  cancelAnimationFrame(bosMotionFrame);
+  bosMotionFrame=requestAnimationFrame(()=>{bosAnimateAmounts(root);bosStagger(root)});
+}
+
+function init(){applyThemeMode();processFixedCategoryDebits();renderAll();$('entryDate').value=dateKey(currentDate)+'-'+String(currentDate.getDate()).padStart(2,'0');dateChanged();updateEntryView();renderAppearance()}
+init();
+</script>
+<script>
+/* BudgetOS iOS feature migration pack — adapted from the Android APK web feature set.
+   Keeps the iOS screen system and local-first storage; Android-native-only APIs are guarded. */
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid2=()=>('ios-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8));
+const today=()=>new Date().toISOString().slice(0,10);
+const money2=n=>'₹'+(Number(n)||0).toLocaleString('en-IN',{maximumFractionDigits:0});
+const ensure=()=>{
+ db.goals=Array.isArray(db.goals)?db.goals:[];
+ db.recurringPayments=Array.isArray(db.recurringPayments)?db.recurringPayments:[];
+ db.paymentCards=Array.isArray(db.paymentCards)?db.paymentCards:[];
+ db.bankAccounts=Array.isArray(db.bankAccounts)?db.bankAccounts:[];
+ db.chatHistory=Array.isArray(db.chatHistory)?db.chatHistory:[];
+ db.jarvisMemory=Array.isArray(db.jarvisMemory)?db.jarvisMemory:[];
+ db.onboarding=db.onboarding&&typeof db.onboarding==='object'?db.onboarding:{completed:!!db.profile?.onboardingCompleted};
+};
+ensure();
+const style=document.createElement('style');
+style.textContent=`
+.bosx-backdrop{position:fixed;inset:0;z-index:100;background:#080514f2;display:none;align-items:flex-end;justify-content:center;padding:12px}
+.bosx-backdrop.open{display:flex}.bosx-sheet{width:min(540px,100%);max-height:92dvh;overflow:auto;border:1px solid #6d3997;border-radius:25px;background:linear-gradient(145deg,#211438,#111020 80%);padding:20px;box-shadow:0 20px 80px #000b}
+.bosx-progress{height:5px;border-radius:8px;background:#393047;margin:12px 0 20px;overflow:hidden}.bosx-progress i{display:block;height:100%;background:linear-gradient(90deg,#9220ff,#e047ff);transition:width .2s}
+.bosx-field{display:block;width:100%;padding:13px;border:1px solid #48365f;border-radius:12px;background:#0e0c1c;color:#fff;margin:7px 0 13px}
+.bosx-chiprow{display:flex;flex-wrap:wrap;gap:7px}.bosx-chip{border:1px solid #57406f;background:#201833;color:#e8d8ff;padding:9px 12px;border-radius:22px;font-size:11px}
+.bosx-chip.selected{background:#7625b4;border-color:#df9aff}.bosx-budget-list{display:grid;gap:7px;margin-top:14px}.bosx-budget-item{display:flex!important;align-items:center;justify-content:space-between;gap:10px;margin:0!important;padding:9px 10px;border:1px solid #403253;border-radius:12px;background:#171326;color:#eee!important;font-size:11px!important}.bosx-budget-input{display:flex;align-items:center;gap:5px;width:48%;min-width:120px;padding:0 8px;border:1px solid #49365f;border-radius:9px;background:#0e0c1c}.bosx-budget-input b{color:#cda5f4}.bosx-budget-input input{width:100%;min-width:0;border:0;background:transparent;color:#fff;padding:9px 0;font-size:12px;outline:none}.bosx-row{display:flex;align-items:center;gap:9px;padding:11px 0;border-bottom:1px solid #ffffff13}.bosx-row:last-child{border:0}
+.bosx-stat{display:grid;grid-template-columns:1fr 1fr;gap:8px}.bosx-stat .card{margin:0}
+`;
+document.head.appendChild(style);
+/* Keep every screen's last row clear of the fixed bottom dock on iPhone. */
+const dockFix=document.createElement('style');dockFix.textContent='body{padding-bottom:calc(124px + env(safe-area-inset-bottom))!important}.app{padding-bottom:calc(132px + env(safe-area-inset-bottom))!important}.screen{scroll-margin-bottom:132px}.bottom{padding-bottom:calc(12px + env(safe-area-inset-bottom));z-index:20}';document.head.appendChild(dockFix);
+const more=document.getElementById('more');
+if(more&&!document.getElementById('bosxTools')){
+ const host=document.createElement('div');host.id='bosxTools';
+ host.innerHTML=`
+ <div class="section"><h2>Android feature migration</h2></div>
+ <button class="menurow" style="width:100%;text-align:left" onclick="bosxOpen('goals')"><span class="ico">🎯</span><span class="grow">Savings Goals</span>›</button>
+ <button class="menurow" style="width:100%;text-align:left" onclick="bosxOpen('recurring')"><span class="ico">🗓</span><span class="grow">Recurring Payments & Calendar</span>›</button>
+ <button class="menurow" style="width:100%;text-align:left" onclick="bosxOpen('cards')"><span class="ico">💳</span><span class="grow">Payment Cards</span>›</button>
+ <button class="menurow" style="width:100%;text-align:left" onclick="bosxExportCSV()"><span class="ico">⇩</span><span class="grow">Export Transactions CSV</span>›</button>
+ <button class="menurow" style="width:100%;text-align:left" onclick="bosxImportAndroid()"><span class="ico">⤒</span><span class="grow">Import Android Full Backup</span>›</button>
+ <button class="menurow" style="width:100%;text-align:left" onclick="bosxOpen('coach')"><span class="ico">✧</span><span class="grow">Budget Coach & Monthly Report</span>›</button>
+ <div id="bosxPanel" class="card hidden" style="margin-top:10px"></div>`;
+ more.appendChild(host);
+}
+const overlay=document.createElement('div');overlay.className='bosx-backdrop';overlay.id='bosxOnboarding';
+overlay.innerHTML='<div class="bosx-sheet" role="dialog" aria-modal="true" aria-label="BudgetOS setup"><div class="eyebrow">BUDGETOS · FIRST-TIME SETUP</div><div class="row between"><h2 id="bosxTitle">Let’s set up your budget</h2><span class="tiny" id="bosxStep">1 / 4</span></div><div class="bosx-progress"><i id="bosxProgress" style="width:25%"></i></div><div id="bosxBody"></div><div class="row" style="margin-top:15px"><button class="secondary" id="bosxBack" style="flex:1">Back</button><button class="primary" id="bosxNext" style="flex:2">Continue</button></div><button class="link" id="bosxSkip" style="width:100%;margin-top:8px">Set up later</button></div>';
+document.body.appendChild(overlay);
+let step=0,setup={name:'',income:'',priority:'debt',categories:['Housing','Food & Groceries','Transport','Bills & Utilities','Personal','Savings'],categoryBudgets:{}};
+const steps=[
+ ()=>'<p class="sub">Create your local profile. Nothing is uploaded to a server.</p><label class="tiny">What should we call you?</label><input class="bosx-field" id="bosxName" autocomplete="name" placeholder="Your name" value="'+esc(setup.name)+'">',
+ ()=>'<p class="sub">Set your regular take-home monthly income.</p><label class="tiny">Monthly income (₹)</label><input class="bosx-field" id="bosxIncome" type="number" min="0" inputmode="decimal" placeholder="Enter amount" value="'+esc(setup.income)+'">',
+ ()=>'<p class="sub">Select the categories you need, then enter a monthly budget amount for each one.</p><div class="bosx-chiprow">'+['Housing','Food & Groceries','Transport','Bills & Utilities','Subscriptions','Health','Personal','Education','Savings','Debt / EMI'].map(x=>'<button type="button" class="bosx-chip '+(setup.categories.includes(x)?'selected':'')+'" data-bosx-cat="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div><div class="bosx-budget-list">'+setup.categories.map(x=>'<label class="bosx-budget-item"><span>'+esc(x)+'</span><span class="bosx-budget-input"><b>₹</b><input type="number" min="0" inputmode="decimal" data-bosx-budget="'+esc(x)+'" placeholder="Monthly value" value="'+esc(setup.categoryBudgets[x]??'')+'"></span></label>').join('')+'</div>',
+ ()=>'<p class="sub">What should your BudgetOS coach prioritize?</p><div class="bosx-chiprow">'+[['debt','Debt first'],['balance','Balanced budget'],['savings','Build savings'],['goals','Reach a goal']].map(([v,n])=>'<button type="button" class="bosx-chip '+(setup.priority===v?'selected':'')+'" data-bosx-priority="'+v+'">'+n+'</button>').join('')+'</div><p class="tiny" style="margin-top:14px">You can change your categories and priorities anytime in the app.</p>'
+];
+function drawStep(){
+ $('bosxTitle').textContent=['Your profile','Monthly income','Choose your categories','Set your priority'][step];
+ $('bosxStep').textContent=(step+1)+' / 4';$('bosxProgress').style.width=((step+1)*25)+'%';
+ $('bosxBody').innerHTML=steps[step]();
+ $('bosxBack').style.visibility=step===0?'hidden':'visible';$('bosxNext').textContent=step===3?'Finish setup':'Continue';
+ document.querySelectorAll('[data-bosx-cat]').forEach(b=>b.onclick=()=>{const x=b.dataset.bosxCat;setup.categories=setup.categories.includes(x)?setup.categories.filter(v=>v!==x):setup.categories.concat(x);drawStep()});
+ document.querySelectorAll('[data-bosx-budget]').forEach(input=>input.oninput=()=>{setup.categoryBudgets[input.dataset.bosxBudget]=input.value});
+ document.querySelectorAll('[data-bosx-priority]').forEach(b=>b.onclick=()=>{setup.priority=b.dataset.bosxPriority;document.querySelectorAll('[data-bosx-priority]').forEach(x=>x.classList.toggle('selected',x===b))});
+}
+function startOnboarding(force=false){
+ ensure();if(!force&&db.onboarding.completed)return;
+ step=0;setup.name=db.profile?.name||'';setup.income=String(db.income||'');setup.categories=['Housing','Food & Groceries','Transport','Bills & Utilities','Personal','Savings'];setup.categoryBudgets={};(db.categories||[]).forEach(c=>{if(setup.categories.includes(c.name))setup.categoryBudgets[c.name]=String(c.budget||'')});drawStep();overlay.classList.add('open');
+}
+$('bosxBack').onclick=()=>{if(step>0){step--;drawStep()}};
+$('bosxNext').onclick=()=>{
+ if(step===0){setup.name=$('bosxName').value.trim();if(!setup.name){$('bosxName').focus();return toast('Please enter your name')}}
+ if(step===1){setup.income=$('bosxIncome').value;if(!setup.income||Number(setup.income)<0)return toast('Enter a valid monthly income')}
+ if(step===2){document.querySelectorAll('[data-bosx-budget]').forEach(input=>setup.categoryBudgets[input.dataset.bosxBudget]=input.value)}
+ if(step<3){step++;drawStep();return}
+ const old=db.categories||[];const iconMap={'Housing':'🏠','Food & Groceries':'🛒','Transport':'🚗','Bills & Utilities':'💡','Subscriptions':'🎧','Health':'🩺','Personal':'👤','Education':'📚','Savings':'💰','Debt / EMI':'💳'};
+ db.profile={...(db.profile||{}),name:setup.name,onboardingCompleted:true};
+ db.income=Number(setup.income)||0;
+ db.categories=setup.categories.map((name,i)=>({id:uid2(),name,kind:name==='Savings'?'saving':'expense',budget:Number(setup.categoryBudgets[name]??old.find(c=>c.name===name)?.budget??0)||0,icon:iconMap[name]||'•',group:name==='Savings'?'saving':name==='Debt / EMI'?'fixed':'living'}));
+ db.onboarding={completed:true,priority:setup.priority,completedAt:new Date().toISOString()};
+ saveData();overlay.classList.remove('open');toast('Your BudgetOS setup is complete');
+};
+$('bosxSkip').onclick=()=>{db.onboarding={completed:true,skipped:true};db.profile={...(db.profile||{}),onboardingCompleted:true};saveData();overlay.classList.remove('open');toast('You can complete your profile in Settings')};
+window.bosxStartSetup=()=>startOnboarding(true);
+function fullAndroidBackup(raw){return !!raw&&typeof raw==='object'&&raw.months&&typeof raw.months==='object'&&!Array.isArray(raw.months)&&Object.keys(raw.months).length>0}
+function convertAndroidBackup(raw){
+ if(!fullAndroidBackup(raw))throw Error('This is not a full Android BudgetOS backup (months data is missing).');
+ const monthKeys=Object.keys(raw.months).filter(k=>/^\d{4}-\d{2}$/.test(k)).sort();
+ if(!monthKeys.length)throw Error('No valid monthly records found.');
+ const latest=raw.months[monthKeys[monthKeys.length-1]]||{};
+ const allCats=new Map(),entries=[];
+ monthKeys.forEach(k=>{
+  const m=raw.months[k]||{},cats=Array.isArray(m.categories)?m.categories:[];
+  cats.forEach(c=>{const id=String(c.id||c.name||uid2());allCats.set(id,{id,name:String(c.name||'Category'),kind:c.type==='saving'?'saving':'expense',budget:Number(c.budget)||0,icon:c.icon||'•',group:c.type==='saving'?'saving':'living'})});
+  (m.transactions||[]).forEach(t=>{
+   const cat=cats.find(c=>String(c.id)===String(t.categoryId))||cats.find(c=>c.name===t.category);
+   entries.push({id:String(t.id||uid2()),type:t.kind==='income'?'income':(cat?.type==='saving'?'saving':'expense'),amount:Number(t.amount)||0,category:cat?.name||t.category||'Uncategorised',date:/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')?t.date:k+'-01',note:t.note||'',paymentMethod:t.paymentMethod||'upi',source:'android-migration'});
+  });
+ });
+ const categories=[...allCats.values()];
+ const loans=(raw.netWorthLoans||[]).map(l=>({id:String(l.id||uid2()),name:l.name||'Loan',amount:Number(l.borrowedAmount)||0,balance:Number(l.currentOutstandingPrincipal??l.borrowedAmount)||0,emi:Number(l.emiAmount)||0,paid:Number(l.paidInstallments)||0,total:Math.max(1,Number(l.paidInstallments||0)+12),start:l.loanDate||today(),end:l.lastEmiDate||'',icon:'💳',interestRate:Number(l.interestRate)||0,lender:l.lender||''}));
+ const assets=(raw.bankAccounts||[]).map(a=>({id:String(a.id||uid2()),name:a.name||'Bank account',accountName:a.name||'Bank account',institution:a.bank||'',accountType:'Bank account',amount:Number(a.opening||0)+Number(a.adjustments||0)+(a.transactions||[]).reduce((n,t)=>n+(t.kind==='credit'?1:-1)*(Number(t.amount)||0),0),kind:'account'}));
+ (raw.otherAssets||[]).forEach(a=>assets.push({...a,id:String(a.id||uid2()),kind:'asset'}));
+ const liabilities=(raw.otherLiabilities||[]).map(x=>({id:String(x.id||uid2()),name:x.name||'Liability',amount:Number(x.amount)||0}));
+ const goalMap=new Map();monthKeys.forEach(k=>(raw.months[k]?.goals||[]).forEach(g=>goalMap.set(String(g.id||g.name),{id:String(g.id||uid2()),name:g.name||'Savings goal',target:Number(g.target)||0,saved:Number(g.saved)||0})));
+ const current=raw.months[monthKeys[monthKeys.length-1]]||{};
+ db={...db,income:Number(current.income??raw.defaultIncome)||0,categories:categories.length?categories:db.categories,entries,loans,assets,liabilities,
+  goals:[...goalMap.values()],paymentCards:Array.isArray(raw.paymentCards)?raw.paymentCards.map(c=>{const z={...c};['number','pan','fullNumber','cardNumber','primaryAccountNumber','cvv','cvc','securityCode','pin'].forEach(k=>delete z[k]);return z}):[],
+  recurringPayments:Array.isArray(raw.recurringPayments)?raw.recurringPayments:[],bankAccounts:Array.isArray(raw.bankAccounts)?raw.bankAccounts:[],
+  chatHistory:Array.isArray(raw.chatHistory)?raw.chatHistory:[],researchMemory:Array.isArray(raw.researchMemory)?raw.researchMemory:[],
+  androidDefaultIncome:Number(raw.defaultIncome)||0,planDrafts:raw.planDrafts||{},widgetPrefs:raw.widgetPrefs||{},jarvisBudgetMemory:raw.jarvisBudgetMemory||{},budgetHistory:raw.budgetHistory||[],budgetBrainFeedback:raw.budgetBrainFeedback||[],jarvisSession:raw.jarvisSession||null,jarvisProfile:raw.jarvisProfile||{},dashboardWidgetOrder:raw.dashboardWidgetOrder||[],
+  profile:{...(db.profile||{}),name:raw.jarvisProfile?.preferredName||db.profile?.name||'',onboardingCompleted:true},
+  onboarding:{completed:true,importedAndroidBackup:true,importedAt:new Date().toISOString()}};
+ saveData();toast('Android backup imported · '+monthKeys.length+' months · '+entries.length+' transactions');
+}
+window.bosxImportAndroid=()=>{
+ const input=document.createElement('input');input.type='file';input.accept='application/json,.json';
+ input.onchange=()=>{const file=input.files?.[0];if(!file)return;const r=new FileReader();r.onload=()=>{try{const raw=JSON.parse(r.result);if(!confirm('Import this Android backup? Current iOS data will be replaced. Export a backup first if needed.'))return;convertAndroidBackup(raw)}catch(e){toast('Import failed: '+(e.message||'Invalid backup'))}};r.readAsText(file)};input.click();
+};
+window.bosxOpen=(section)=>{
+ const p=$('bosxPanel');if(!p)return;p.classList.remove('hidden');
+ if(section==='goals'){
+  const rows=db.goals.map(g=>{const pct=g.target?Math.min(100,Number(g.saved)/Number(g.target)*100):0;return '<div class="bosx-row"><div class="grow"><b>'+esc(g.name)+'</b><div class="tiny">Saved '+money2(g.saved)+' of '+money2(g.target)+'</div><div class="progress"><i style="width:'+pct+'%"></i></div></div><button class="secondary" onclick="bosxEditGoal(\''+esc(g.id)+'\')">Edit</button></div>'}).join('');
+  p.innerHTML='<div class="row between"><h2>Savings Goals</h2><button class="secondary" onclick="bosxAddGoal()">＋ Add</button></div>'+ (rows||'<p class="tiny">No goals yet. Create a savings goal to track progress.</p>');
+ }else if(section==='recurring'){
+  const rows=db.recurringPayments.map(x=>'<div class="bosx-row"><div class="grow"><b>'+esc(x.name)+'</b><div class="tiny">'+money2(x.amount)+' · due day '+esc(x.day||1)+' · '+(x.active===false?'Paused':'Active')+'</div></div><button class="secondary" onclick="bosxToggleRecurring(\''+esc(x.id)+'\')">'+(x.active===false?'Resume':'Pause')+'</button></div>').join('');
+  p.innerHTML='<div class="row between"><h2>Recurring Payments</h2><button class="secondary" onclick="bosxAddRecurring()">＋ Add</button></div>'+ (rows||'<p class="tiny">No recurring rules yet.</p>')+'<p class="tiny">iOS web notifications depend on browser permission and may not run reliably while the app is closed.</p>';
+ }else if(section==='cards'){
+  const rows=db.paymentCards.map(c=>'<div class="bosx-row"><div class="grow"><b>'+esc(c.name)+'</b><div class="tiny">'+esc(c.issuer||'')+' · •••• '+esc(c.last4||'----')+' · '+money2(c.used)+' / '+money2(c.limit)+'</div></div><button class="secondary" onclick="bosxDeleteCard(\''+esc(c.id)+'\')">Remove</button></div>').join('');
+  p.innerHTML='<div class="row between"><h2>Payment Cards</h2><button class="secondary" onclick="bosxAddCard()">＋ Add</button></div>'+ (rows||'<p class="tiny">No payment cards saved.</p>')+'<p class="tiny">For safety, only save the card nickname and last four digits. Never store a full number, CVV or PIN.</p>';
+ }else if(section==='coach'){
+  const totalSpent=spent(),largest=[...db.categories].map(c=>({name:c.name,amount:monthEntries().filter(e=>e.category===c.name&&e.type==='expense').reduce((n,e)=>n+Number(e.amount||0),0)})).sort((a,b)=>b.amount-a.amount)[0];
+  const fixed=db.categories.filter(c=>c.group==='fixed').reduce((n,c)=>n+Number(c.budget||0),0);
+  p.innerHTML='<h2>Budget Coach</h2><div class="bosx-stat" style="margin-top:12px"><div class="card"><small class="tiny">Monthly income</small><h2>'+money2(db.income)+'</h2></div><div class="card"><small class="tiny">Recorded spending</small><h2>'+money2(totalSpent)+'</h2></div><div class="card"><small class="tiny">Fixed category plan</small><h2>'+money2(fixed)+'</h2></div><div class="card"><small class="tiny">Top category</small><h2>'+esc(largest?.name||'—')+'</h2></div></div><p class="tiny" style="margin-top:12px">This local report uses the transactions and budgets stored on this device. It does not invent missing records.</p><button class="secondary" style="width:100%" onclick="bosxMonthlyReport()">Generate monthly report</button>';
+ }
+};
+window.bosxAddGoal=()=>showModal('Add Savings Goal','<form onsubmit="bosxSaveGoal(event)"><label>Goal name</label><input id="bxGoalName" required><label>Target amount (₹)</label><input id="bxGoalTarget" type="number" min="1" required><label>Already saved (₹)</label><input id="bxGoalSaved" type="number" min="0" value="0"><div class="modalactions"><button class="primary">Save Goal</button></div></form>');
+window.bosxSaveGoal=e=>{e.preventDefault();db.goals.push({id:uid2(),name:$('bxGoalName').value.trim(),target:Number($('bxGoalTarget').value),saved:Number($('bxGoalSaved').value)||0});saveData();closeModal();bosxOpen('goals')};
+window.bosxEditGoal=id=>{const g=db.goals.find(x=>x.id===id);if(!g)return;showModal('Edit Savings Goal','<form onsubmit="bosxUpdateGoal(event,\''+esc(id)+'\')"><label>Goal name</label><input id="bxGoalName" value="'+esc(g.name)+'" required><label>Target (₹)</label><input id="bxGoalTarget" type="number" min="1" value="'+Number(g.target)+'" required><label>Saved (₹)</label><input id="bxGoalSaved" type="number" min="0" value="'+Number(g.saved)+'"><div class="modalactions"><button class="primary">Update</button><button type="button" class="secondary" onclick="bosxRemoveGoal(\''+esc(id)+'\')">Delete</button></div></form>')};
+window.bosxUpdateGoal=(e,id)=>{e.preventDefault();const g=db.goals.find(x=>x.id===id);if(!g)return;Object.assign(g,{name:$('bxGoalName').value.trim(),target:Number($('bxGoalTarget').value),saved:Number($('bxGoalSaved').value)||0});saveData();closeModal();bosxOpen('goals')};
+window.bosxRemoveGoal=id=>{db.goals=db.goals.filter(g=>g.id!==id);saveData();closeModal();bosxOpen('goals')};
+window.bosxAddRecurring=()=>showModal('Add Recurring Payment','<form onsubmit="bosxSaveRecurring(event)"><label>Payment name</label><input id="bxRecName" required placeholder="Rent, subscription, EMI"><label>Amount (₹)</label><input id="bxRecAmount" type="number" min="1" required><label>Due day of month</label><input id="bxRecDay" type="number" min="1" max="31" value="5" required><label>Frequency</label><select id="bxRecFreq"><option>monthly</option><option>weekly</option><option>yearly</option></select><div class="modalactions"><button class="primary">Save Payment</button></div></form>');
+window.bosxSaveRecurring=e=>{e.preventDefault();db.recurringPayments.push({id:uid2(),name:$('bxRecName').value.trim(),amount:Number($('bxRecAmount').value),day:Number($('bxRecDay').value),frequency:$('bxRecFreq').value,active:true,createdAt:new Date().toISOString()});saveData();closeModal();bosxOpen('recurring')};
+window.bosxToggleRecurring=id=>{const x=db.recurringPayments.find(x=>x.id===id);if(x)x.active=x.active===false;saveData();bosxOpen('recurring')};
+window.bosxAddCard=()=>showModal('Add Payment Card','<form onsubmit="bosxSaveCard(event)"><label>Card name</label><input id="bxCardName" required placeholder="Everyday card"><label>Issuer</label><input id="bxCardIssuer"><label>Card type</label><select id="bxCardType"><option>Debit</option><option>Credit</option><option>RuPay</option><option>Visa</option><option>Mastercard</option></select><label>Last four digits only</label><input id="bxCardLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{0,4}"><label>Limit (₹)</label><input id="bxCardLimit" type="number" min="0" value="0"><label>Tracked use (₹)</label><input id="bxCardUsed" type="number" min="0" value="0"><div class="modalactions"><button class="primary">Save Card</button></div></form>');
+window.bosxSaveCard=e=>{e.preventDefault();db.paymentCards.push({id:uid2(),name:$('bxCardName').value,issuer:$('bxCardIssuer').value,network:$('bxCardType').value,last4:$('bxCardLast4').value.replace(/\D/g,'').slice(-4),limit:Number($('bxCardLimit').value)||0,used:Number($('bxCardUsed').value)||0});saveData();closeModal();bosxOpen('cards')};
+window.bosxDeleteCard=id=>{db.paymentCards=db.paymentCards.filter(c=>c.id!==id);saveData();bosxOpen('cards')};
+window.bosxExportCSV=()=>{
+ const rows=[['Date','Type','Category','Amount','Note','Payment method'],...db.entries.map(x=>[x.date,x.type,x.category,x.amount,x.note||'',x.paymentMethod||''])];
+ const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='budgetos-transactions.csv';a.click();URL.revokeObjectURL(url);
+};
+window.bosxMonthlyReport=()=>{
+ const rows=monthEntries(),inc=income(),out=rows.filter(x=>x.type==='expense').reduce((n,x)=>n+Number(x.amount||0),0),save=rows.filter(x=>x.type==='saving').reduce((n,x)=>n+Number(x.amount||0),0);
+ showModal('Monthly Financial Report','<p class="tiny">'+esc(fmtMonth())+'</p><div class="bosx-stat"><div class="card"><small class="tiny">Income</small><h2>'+money2(inc)+'</h2></div><div class="card"><small class="tiny">Expenses</small><h2>'+money2(out)+'</h2></div><div class="card"><small class="tiny">Savings recorded</small><h2>'+money2(save)+'</h2></div><div class="card"><small class="tiny">Net cash flow</small><h2>'+money2(inc-out)+'</h2></div></div><p class="tiny">Based only on records available for this month.</p><div class="modalactions"><button class="primary" onclick="closeModal()">Close</button></div>');
+};
+const oldImport=window.importBackup;
+window.importBackup=function(e){
+ const file=e.target.files?.[0];if(!file)return;const r=new FileReader();
+ r.onload=()=>{try{const d=JSON.parse(r.result);if(fullAndroidBackup(d)){if(!confirm('Import the full Android BudgetOS backup? This replaces the current local iOS data. Export a backup first.'))return;convertAndroidBackup(d);return}
+ if(!d||!Array.isArray(d.categories)||!Array.isArray(d.entries))throw Error('Unsupported backup format');
+ db=normalizeData(d);saveData();toast('Backup restored');
+ }catch(err){toast('Invalid backup: '+(err.message||''))}};r.onerror=()=>toast('Could not read backup');r.readAsText(file);e.target.value='';
+};
+const oldJarvis=window.jarvisReply;
+window.jarvisReply=function(q){
+ const text=String(q||'').trim(),low=text.toLowerCase();
+ if(/^remember\s+/i.test(text)){db.jarvisMemory.push({text:text.replace(/^remember\s+/i,''),date:new Date().toISOString()});db.jarvisMemory=db.jarvisMemory.slice(-50);saveData();return 'Saved that note in local JARVIS memory on this device.'}
+ if(/show.*goal|savings goal/.test(low))return 'You have '+db.goals.length+' savings goals. Open More → Savings Goals to review them.';
+ if(/recurring|fixed payment|upcoming bill/.test(low))return 'You have '+db.recurringPayments.filter(x=>x.active!==false).length+' active recurring payment rules. Open More → Recurring Payments to manage them.';
+ if(/card|credit card|debit card/.test(low))return 'You have '+db.paymentCards.length+' saved card references. Only last-four digits are stored.';
+ if(/report|monthly summary/.test(low))return 'This month: income '+money2(income())+', expenses '+money2(spent())+', savings '+money2(saved())+'.';
+ if(/export.*csv/.test(low)){bosxExportCSV();return 'I started exporting your transaction CSV.'}
+ return oldJarvis?oldJarvis(q):'I can summarize your BudgetOS records and help with goals, recurring payments, cards and monthly reports.';
+};
+window.addEventListener('load',()=>{ensure();if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)});
+})();
+
+</script>
+<script>
+/* BudgetOS iOS reference alignment layer.
+   Additive presentation and interaction layer; keeps the existing local-first data model. */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const style=document.createElement('style');
+style.textContent=`
+:root{--bg:#090414;--panel:#170d2a;--panel2:#211239;--stroke:#58317c;--purple:#823cff;--purple2:#a04bff;--lavender:#d7b9ff;--glow:0 0 22px #9b4dff55}
+html,body{background:#090414!important}
+body{background:radial-gradient(ellipse at 50% -5%,#351052 0%,#130a22 42%,#090414 78%)!important}
+.app{max-width:560px}
+.top{padding:7px 2px 14px}
+.brandmark{background:linear-gradient(145deg,#f0caff,#823cff 52%,#3a0873)!important;box-shadow:0 0 23px #a04bff88!important}
+.topbtn,.card,.monthbar,.pilltabs,.menurow,.fieldrow{border-color:#553078!important}
+.card,.menurow{box-shadow:inset 0 1px #ffffff0b,0 9px 25px #0005,0 0 14px #813cff12!important}
+.hero{border-color:#9a53d4!important;background:linear-gradient(125deg,#2c1748,#190f2d 65%,#40105e)!important;box-shadow:inset 0 0 25px #a04bff2c,0 0 22px #923bff22!important}
+.primary,.pilltabs button.active,.fab{background:linear-gradient(105deg,#823cff,#a04bff 60%,#d34cff)!important;box-shadow:0 0 18px #a04bff66!important}
+.bottom{background:#120b20eF!important;border:1px solid #75449a!important;box-shadow:0 -5px 30px #a04bff24,0 0 18px #a04bff22!important;backdrop-filter:blur(24px)}
+.navbtn.active{color:#e7cfff!important;text-shadow:0 0 10px #bd73ff}
+.fab{border:2px solid #e1baff!important;box-shadow:0 0 22px #a04bffbb!important}
+.bos-ref-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}
+.bos-ref-quick button{min-width:0;border:1px solid #553078;border-radius:13px;padding:10px 5px;background:linear-gradient(145deg,#211437,#130d20);color:#e8d7ff;font-size:10px;font-weight:700}
+.bos-ref-quick button span{display:block;font-size:17px;margin-bottom:4px}
+.bos-ref-usage{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;margin-top:10px}
+.bos-ref-ring{width:66px;height:66px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#a04bff var(--p),#38264e 0);position:relative}
+.bos-ref-ring:before{content:"";position:absolute;inset:7px;border-radius:50%;background:#1a102b}
+.bos-ref-ring b{position:relative;font-size:13px}
+.bos-ref-meter{height:6px;background:#3a2a4d;border-radius:9px;overflow:hidden;margin-top:7px}
+.bos-ref-meter i{display:block;height:100%;background:linear-gradient(90deg,#823cff,#d34cff);border-radius:9px}
+.bos-ref-section{margin-top:12px}
+.bos-ref-tabs{display:flex;gap:6px;overflow:auto;margin:10px 0}
+.bos-ref-tabs button{white-space:nowrap;border:1px solid #50306c;background:#1b1229;color:#d8c4ef;border-radius:18px;padding:8px 12px;font-size:10px}
+.bos-ref-tabs button.active{background:linear-gradient(100deg,#823cff,#a04bff);color:white}
+.bos-ref-category-progress{height:5px;background:#3b2a4d;border-radius:9px;overflow:hidden;margin-top:7px}
+.bos-ref-category-progress i{display:block;height:100%;background:linear-gradient(90deg,#823cff,#df63ff)}
+.bos-ref-statgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.bos-ref-stat{border:1px solid #573477;border-radius:14px;padding:12px;background:linear-gradient(145deg,#211437,#120c20)}
+.bos-ref-stat small{display:block;color:#bba9d0;font-size:9px}
+.bos-ref-stat b{display:block;margin-top:6px;font-size:16px}
+.orb{box-shadow:0 0 30px #9e43ff88,0 0 70px #7b29c955!important}
+.screen.active{animation:bosRefPage .34s cubic-bezier(.2,.7,.2,1)}
+@keyframes bosRefPage{from{opacity:.4;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.screen.active{animation:none}}
+`;
+document.head.appendChild(style);
+const top=document.querySelector('.top');
+if(top&&!document.getElementById('bosRefTopActions')){
+ const box=document.createElement('div');box.id='bosRefTopActions';box.className='row';box.style.gap='5px';
+ box.innerHTML='<button class="topbtn" aria-label="EMIs and Loans" title="EMIs & Loans" onclick="navigate(\'emi\')">▤</button><button class="topbtn" aria-label="JARVIS" title="JARVIS" onclick="navigate(\'jarvis\')">✧</button><button class="topbtn" aria-label="Settings" title="Settings" onclick="navigate(\'settings\')">⚙</button>';
+ top.appendChild(box);
+}
+const home=$('home');
+if(home&&!$('bosRefHomeUsage')){
+ const card=document.createElement('div');card.id='bosRefHomeUsage';card.className='card bos-ref-section';
+ card.innerHTML='<div class="row between"><b style="font-size:11px">This Month Overview</b><small class="tiny">Budget health</small></div><div class="bos-ref-usage"><div><div class="row between"><small class="tiny">Budget usage</small><b id="bosRefUsageLabel" style="font-size:12px">0%</b></div><div class="bos-ref-meter"><i id="bosRefUsageBar" style="width:0%"></i></div><div class="row between" style="margin-top:10px"><small class="tiny">Savings progress</small><b id="bosRefSavingsLabel" style="font-size:11px">—</b></div><div class="bos-ref-meter"><i id="bosRefSavingsBar" style="width:0%"></i></div></div><div class="bos-ref-ring" id="bosRefRing" style="--p:0%"><b id="bosRefRingLabel">0%</b></div></div><div class="bos-ref-statgrid"><div class="bos-ref-stat"><small>Active EMIs</small><b id="bosRefEmiCount">0</b></div><div class="bos-ref-stat"><small>Upcoming bills</small><b id="bosRefBillCount">0</b></div></div>';
+ const anchor=home.querySelector('.hero');if(anchor)anchor.insertAdjacentElement('afterend',card);
+}
+const budget=$('budget');
+if(budget&&!$('bosRefBudgetHint')){
+ const hint=document.createElement('div');hint.id='bosRefBudgetHint';hint.className='tiny';hint.textContent='Tap any category to view its budget, spending and edit options.';hint.style.margin='-4px 2px 10px';$('budgetFilters').insertAdjacentElement('afterend',hint);
+}
+const spending=$('spending');
+if(spending&&!$('bosRefCompareTab')){
+ const tabs=spending.querySelector('.pilltabs');
+ if(tabs){const b=document.createElement('button');b.id='bosRefCompareTab';b.textContent='Compare';b.onclick=()=>window.bosRefSpendingMode('compare',b);tabs.appendChild(b)}
+ const panel=document.createElement('div');panel.id='bosRefComparePanel';panel.className='card hidden';panel.innerHTML='<div class="row between"><h2>Month Comparison</h2><small class="tiny">Current vs previous</small></div><div id="bosRefCompareRows"></div>';spending.appendChild(panel);
+}
+window.bosRefSpendingMode=(mode,button)=>{
+ const overview=$('spendTransactions'),trend=$('spendChartCard'),compare=$('bosRefComparePanel');
+ ['spendOverviewTab','spendTrendsTab','bosRefCompareTab'].forEach(id=>$(id)?.classList.remove('active'));
+ button?.classList.add('active');
+ overview?.classList.toggle('hidden',mode!=='overview');
+ trend?.classList.toggle('hidden',mode!=='trends');
+ compare?.classList.toggle('hidden',mode!=='compare');
+ if(mode==='compare')window.bosRefRenderCompare();
+};
+window.bosRefRenderCompare=()=>{
+ const host=$('bosRefCompareRows');if(!host)return;
+ const now=new Date(currentDate.getFullYear(),currentDate.getMonth(),1),prev=new Date(now.getFullYear(),now.getMonth()-1,1);
+ const sum=d=>db.entries.filter(e=>e.type==='expense'&&String(e.date||'').slice(0,7)===d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')).reduce((n,e)=>n+Number(e.amount||0),0);
+ const a=sum(now),b=sum(prev),diff=a-b,pct=b?Math.round(diff/b*100):0;
+ host.innerHTML='<div class="bos-ref-statgrid"><div class="bos-ref-stat"><small>'+now.toLocaleDateString('en-IN',{month:'short',year:'numeric'})+'</small><b>'+money(a)+'</b></div><div class="bos-ref-stat"><small>'+prev.toLocaleDateString('en-IN',{month:'short',year:'numeric'})+'</small><b>'+money(b)+'</b></div></div><p class="tiny">'+(diff>0?'Spending increased by ':diff<0?'Spending decreased by ':'Spending is unchanged by ')+money(Math.abs(diff))+(b?' ('+Math.abs(pct)+'%)':' · no previous-month records')+'</p>';
+};
+const emi=$('emi');
+if(emi&&!$('bosRefEmiFilters')){
+ const filter=document.createElement('div');filter.id='bosRefEmiFilters';filter.className='bos-ref-tabs';filter.innerHTML='<button class="active" data-emi-filter="all">All</button><button data-emi-filter="active">Active</button><button data-emi-filter="closed">Closed</button>';
+ const list=$('loanCards');if(list)list.insertAdjacentElement('beforebegin',filter);
+ filter.addEventListener('click',e=>{const b=e.target.closest('button[data-emi-filter]');if(!b)return;filter.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const f=b.dataset.emiFilter;list?.querySelectorAll('.emi-card').forEach((card,i)=>{const loan=db.loans[i];const closed=loan&&(Number(loan.paid)>=Number(loan.total)||Number(loan.balance)<=0);card.classList.toggle('hidden',f==='active'&&closed||f==='closed'&&!closed)})});
+}
+const jarvis=$('jarvis');
+if(jarvis&&!$('bosRefJarvisQuick')){
+ const quick=document.createElement('div');quick.id='bosRefJarvisQuick';quick.className='bos-ref-quick';
+ const prompts=['Plan next month','How can I save more?','Analyze my spending','Check EMI status','Create savings plan','Review my budget'];
+ quick.innerHTML=prompts.map((p,i)=>'<button type="button" data-jarvis-prompt="'+p.replace(/"/g,'&quot;')+'"><span>'+['✦','♡','◉','▤','◎','▦'][i]+'</span>'+p+'</button>').join('');
+ const log=$('chatLog');if(log)log.insertAdjacentElement('beforebegin',quick);
+ quick.addEventListener('click',e=>{const b=e.target.closest('[data-jarvis-prompt]');if(!b)return;$('jarvisInput').value=b.dataset.jarvisPrompt;$('jarvisInput').focus()});
+}
+const settings=$('settings');
+if(settings){const labels=[['Profile','Profile & Account'],['Themes','Appearance & Themes'],['Notifications','Notifications & Alerts'],['Backup & Restore','Backup & Restore'],['Manage Data','Manage Data'],['App Lock','App Lock'],['About','Security, Privacy & About']];const menu=$('settingsMenu');if(menu)menu.querySelectorAll('.menurow').forEach((b,i)=>{if(labels[i]){const text=b.querySelector('.grow');if(text)text.textContent=labels[i][1]}})}
+function updateHome(){
+ if(!$('bosRefHomeUsage'))return;
+ const expenseCats=db.categories.filter(c=>c.kind==='expense'),plan=expenseCats.reduce((n,c)=>n+Number(c.budget||0),0),actual=typeof spent==='function'?spent():0;
+ const pct=plan?Math.min(100,Math.round(actual/plan*100)):0;
+ $('bosRefUsageLabel').textContent=pct+'%';$('bosRefUsageBar').style.width=pct+'%';$('bosRefRing').style.setProperty('--p',pct+'%');$('bosRefRingLabel').textContent=pct+'%';
+ const savings=monthEntries().filter(e=>e.type==='saving').reduce((n,e)=>n+Number(e.amount||0),0),target=db.categories.filter(c=>c.kind==='saving').reduce((n,c)=>n+Number(c.budget||0),0),sp=target?Math.min(100,Math.round(savings/target*100)):0;
+ $('bosRefSavingsLabel').textContent=target?sp+'%':'Not set';$('bosRefSavingsBar').style.width=sp+'%';
+ $('bosRefEmiCount').textContent=db.loans.filter(l=>Number(l.balance)>0&&Number(l.paid)<Number(l.total)).length;
+ $('bosRefBillCount').textContent=db.categories.filter(c=>c.fixedEnabled||c.dueDay).length;
+}
+const oldRenderAll=window.renderAll;
+if(typeof oldRenderAll==='function'){window.renderAll=function(){const r=oldRenderAll.apply(this,arguments);updateHome();return r}}
+const oldNavigate=window.navigate;
+if(typeof oldNavigate==='function'){window.navigate=function(id){const r=oldNavigate.apply(this,arguments);if(id==='emi')window.renderLoans?.();if(id==='home')updateHome();return r}}
+const oldRenderBudget=window.renderBudget;
+if(typeof oldRenderBudget==='function'){window.renderBudget=function(){const r=oldRenderBudget.apply(this,arguments);const list=$('budgetList');list?.querySelectorAll(':scope > button.card').forEach((el,i)=>{const c=db.categories.filter(x=>budgetFilter==='all'||x.kind===budgetFilter)[i];if(!c)return;const used=monthEntries().filter(e=>e.type==='expense'&&e.category===c.name).reduce((n,e)=>n+Number(e.amount||0),0),pct=c.budget?Math.min(100,used/Number(c.budget)*100):0;let bar=el.querySelector('.bos-ref-category-progress');if(!bar){bar=document.createElement('div');bar.className='bos-ref-category-progress';const grow=el.querySelector('.grow');grow?.appendChild(bar)}bar.innerHTML='<i style="width:'+pct+'%"></i>';});return r}}
+const oldRenderSpending=window.renderSpending;
+if(typeof oldRenderSpending==='function'){window.renderSpending=function(){const r=oldRenderSpending.apply(this,arguments);if($('spendOverviewTab')?.classList.contains('active'))window.bosRefSpendingMode('overview',$('spendOverviewTab'));return r}}
+const oldRenderLoans=window.renderLoans;
+if(typeof oldRenderLoans==='function'){window.renderLoans=function(){const r=oldRenderLoans.apply(this,arguments);return r}}
+updateHome();
+})();
+</script>
+</body>
+</html>
