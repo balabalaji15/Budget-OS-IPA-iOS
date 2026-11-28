@@ -2,41 +2,47 @@ name: BudgetOS HTML Preview (Exact iOS Source)
 
 on:
   push:
-    branches: [main]
+    branches: [main, ios-v0.3.0-reference-recreation]
     paths:
+      - 'BudgetOS-iOS-Preview.html'
       - '.github/workflows/preview-html.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: budgetos-html-preview-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   package-preview:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble exact iOS web source preview
+      - name: Validate standalone preview
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p preview/icons
-          cp index.html preview/index.html
-          cp ios-feature-pack.js preview/ios-feature-pack.js
-          cp public/manifest.webmanifest preview/manifest.webmanifest
-          cp public/icons/icon-192.png preview/icons/icon-192.png
-          cp public/icons/icon-512.png preview/icons/icon-512.png
-          # Verify the preview copies are byte-for-byte identical to the iOS source files.
-          cmp index.html preview/index.html
-          cmp ios-feature-pack.js preview/ios-feature-pack.js
-          cmp public/manifest.webmanifest preview/manifest.webmanifest
-          cmp public/icons/icon-192.png preview/icons/icon-192.png
-          cmp public/icons/icon-512.png preview/icons/icon-512.png
+          test -s BudgetOS-iOS-Preview.html
+          ! grep -Eiq '<script[^>]+src=' BudgetOS-iOS-Preview.html
+          grep -q 'bosCategoryDetail' BudgetOS-iOS-Preview.html
+          grep -q 'bosLoanDetail' BudgetOS-iOS-Preview.html
+          grep -q 'bosxExportSpendingCSV' BudgetOS-iOS-Preview.html
+      - name: Package standalone preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p preview
+          cp BudgetOS-iOS-Preview.html preview/index.html
+          cp README.md preview/README.txt
           cd preview
           zip -qry ../BudgetOS-iOS-HTML-Preview.zip .
+          test -s ../BudgetOS-iOS-HTML-Preview.zip
       - name: Upload HTML preview artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BudgetOS-iOS-HTML-Preview
+          name: BudgetOS-iOS-HTML-Preview-${{ github.run_number }}
           path: BudgetOS-iOS-HTML-Preview.zip
           if-no-files-found: error
           retention-days: 30
@@ -47,5 +53,3 @@ jobs:
           name: BudgetOS iOS HTML Preview ${{ github.run_number }}
           prerelease: true
           files: BudgetOS-iOS-HTML-Preview.zip
-
-# Preview package only; application source remains untouched.
