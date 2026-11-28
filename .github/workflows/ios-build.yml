@@ -67,6 +67,10 @@ jobs:
             IPA_NAME="BudgetOS-Development-signed.ipa"
           else
             echo "::notice::Apple signing secrets are incomplete. Creating the unsigned SideStore IPA instead."
+            # Tauri's iOS certificate helper checks whether these variables exist,
+            # even when they are empty. Remove them entirely before the --no-sign build.
+            unset IOS_CERTIFICATE IOS_CERTIFICATE_PASSWORD IOS_MOBILE_PROVISION
+            export APPLE_DEVELOPMENT_TEAM="0000000000"
             npx tauri ios build --no-sign --ci --target aarch64
             BUILD_LABEL="SideStore-unsigned"
             IPA_NAME="BudgetOS-SideStore-unsigned.ipa"
