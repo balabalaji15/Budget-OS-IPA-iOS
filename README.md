@@ -1,20 +1,24 @@
-# BudgetOS — iOS IPA workspace
+# BudgetOS — iOS / SideStore IPA workspace
 
-This private repository is the isolated iOS/IPA build workspace for BudgetOS.
+This private repository is the isolated iOS build workspace for BudgetOS.
 
 ## Source
 The app is sourced from [balabalaji15/Budget-OS-for-IOS](https://github.com/balabalaji15/Budget-OS-for-IOS):
 - App UI and iOS feature layer: `index.html`, `ios-feature-pack.js`, `manifest.webmanifest`, and icons from its `main` branch.
-- Tauri v2 iOS scaffold and original iOS workflow from its `ios-tauri-build` branch.
+- Tauri v2 iOS scaffold from its `ios-tauri-build` branch.
 - The Android `Budget-planner` repository is not used.
 
-## Build
-GitHub Actions runs on `macos-15`, builds the frontend, initializes the Tauri iOS project and exports an Ad Hoc IPA when signing secrets are configured.
+## SideStore build
+Every push to `main` (and manual workflow run) builds the frontend, generates the Tauri Xcode project, compiles an **unsigned device .app**, packages it as an IPA, uploads the IPA as a GitHub Actions artifact, and publishes a GitHub prerelease.
 
-Required Actions secrets:
-- `IOS_CERTIFICATE`: base64-encoded Apple signing certificate (.p12)
-- `IOS_CERTIFICATE_PASSWORD`: password for that .p12
-- `IOS_MOBILE_PROVISION`: base64-encoded Ad Hoc provisioning profile matching the Bundle ID and registered iPhone UDID(s)
-- `APPLE_DEVELOPMENT_TEAM`: Apple Developer Team ID, if required
+Workflow: [BudgetOS iOS IPA (SideStore)](../../actions/workflows/ios-build.yml)
 
-Keep all signing material in GitHub Actions secrets. Never commit certificates, profiles, private keys, or passwords. A simulator build is not an installable iPhone IPA.
+### Signing and Team ID
+This workflow deliberately does not sign the app with an Apple Developer certificate. Tauri's project generator currently requires a non-empty team field, so the workflow supplies a fake placeholder only during project generation. Xcode compilation explicitly disables code signing. The resulting IPA is intended to be imported into SideStore, which signs it with the user's Apple Account.
+
+No Apple Developer Team ID, paid membership, certificate, provisioning profile, or signing secrets are required for this unsigned build. SideStore/free Apple Account limits and device compatibility still apply. If SideStore rejects the generated IPA, inspect its import/signing error before changing the build pipeline.
+
+## Important
+- This is a SideStore sideloading build, not an App Store/TestFlight release.
+- The IPA is unsigned at build time; SideStore is expected to re-sign it on-device.
+- Keep the source repository and Android repository untouched.
