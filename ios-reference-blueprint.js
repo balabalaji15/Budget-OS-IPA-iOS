@@ -49,7 +49,7 @@ function showCompare(){
  const old=(data.entries||[]).filter(x=>x.type==='expense'&&String(x.date||'').slice(0,7)===prev).reduce((a,x)=>a+Number(x.amount||0),0);
  if($('refCurrentSpend'))$('refCurrentSpend').textContent=cash(cur);
  if($('refPreviousSpend'))$('refPreviousSpend').textContent=cash(old);
- if($('refSpendDelta'))$('refSpendDelta').textContent=old?((cur-old)>=0?'Spending increased by ':'Spending decreased by ')+cash(Math.abs(cur-old))+' compared with last month.':'No previous-month transactions are available yet.');
+ if($('refSpendDelta'))$('refSpendDelta').textContent=old?(((cur-old)>=0?'Spending increased by ':'Spending decreased by ')+cash(Math.abs(cur-old))+' compared with last month.'):'No previous-month transactions are available yet.';
 }
 function buildLoans(){
  const s=$('emi');if(!s||$('referenceLoanFilters'))return;
