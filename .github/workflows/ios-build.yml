@@ -41,8 +41,8 @@ jobs:
           from pathlib import Path
           import re
           html = Path("index.html").read_text()
-          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", html, flags=re.I)
-          Path("/tmp/budgetos-inline.js").write_text("\\n".join(s for s in scripts if s.strip()))
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.S|re.I)
+          Path("/tmp/budgetos-inline.js").write_text(chr(10).join(s for s in scripts if s.strip()))
           PY
           node --check /tmp/budgetos-inline.js
       - name: Build frontend
