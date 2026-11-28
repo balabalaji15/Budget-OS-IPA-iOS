@@ -30,8 +30,21 @@ jobs:
           targets: aarch64-apple-ios
       - name: Install frontend dependencies
         run: npm install
-      - name: Validate iOS completion JavaScript
-        run: node --check ios-complete-acceptance.js
+      - name: Validate iOS JavaScript sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check ios-feature-pack.js
+          node --check ios-reference-layer.js
+          node --check ios-complete-acceptance.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("index.html").read_text()
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", html, flags=re.I)
+          Path("/tmp/budgetos-inline.js").write_text("\\n".join(s for s in scripts if s.strip()))
+          PY
+          node --check /tmp/budgetos-inline.js
       - name: Build frontend
         run: npm run build
       - name: Generate Tauri app icons
