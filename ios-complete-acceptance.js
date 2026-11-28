@@ -15,7 +15,7 @@ const style=document.createElement('style');style.textContent=css;document.head.
 window.bosCategoryDetail=id=>{
  const c=db.categories.find(x=>x.id===id);if(!c)return;
  const tx=db.entries.filter(e=>e.category===c.name).slice().sort((a,b)=>b.date.localeCompare(a.date));
- const active=tx.filter(e=>e.date.slice(0,7)===dateKey(currentDate)&&e.type==='expense');
+ const active=tx.filter(e=>e.date.slice(0,7)===dateKey(currentDate)&&e.type===(c.kind==='saving'?'saving':'expense'));
  const used=active.reduce((n,e)=>n+Number(e.amount||0),0),left=Math.max(0,Number(c.budget||0)-used),pct=c.budget?Math.min(100,Math.round(used/Number(c.budget)*100)):0;
  const days={};active.forEach(e=>days[e.date]=(days[e.date]||0)+Number(e.amount||0));
  const daily=Object.entries(days).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7);
@@ -94,7 +94,7 @@ if(net&&!$('bosxNetExtra')){
  const box=document.createElement('div');box.id='bosxNetExtra';box.innerHTML='<div class="section"><h2>Other Assets & Liabilities</h2><span class="tiny">Included in net worth</span></div><div class="bosx-actions"><button onclick="bosxToggleNet(\'assets\')">Assets</button><button onclick="bosxToggleNet(\'liabilities\')">Liabilities</button><button onclick="bosxNetForm(\'asset\')">＋ Add asset</button><button onclick="bosxNetForm(\'liability\')">＋ Add liability</button></div><div id="bosxNetAssets" class="bosx-net hidden"></div><div id="bosxNetLiabilities" class="bosx-net hidden"></div>';
  $('netPanelLoans')?.insertAdjacentElement('afterend',box);
 }
-window.bosxToggleNet=kind=>{const p=$(kind==='asset'?'bosxNetAssets':'bosxNetLiabilities');if(!p)return;p.classList.toggle('hidden');if(!p.classList.contains('hidden'))window.bosxRenderNet(kind)};
+window.bosxToggleNet=kind=>{const k=String(kind).startsWith('asset')?'asset':'liability';const p=$(k==='asset'?'bosxNetAssets':'bosxNetLiabilities');if(!p)return;p.classList.toggle('hidden');if(!p.classList.contains('hidden'))window.bosxRenderNet(k)};
 window.bosxRenderNet=kind=>{
  const p=$(kind==='asset'?'bosxNetAssets':'bosxNetLiabilities');if(!p)return;const rows=kind==='asset'?db.assets.filter(x=>x.kind==='asset'):db.liabilities;
  p.innerHTML='<div class="row between"><b>'+(kind==='asset'?'Other assets':'Liabilities')+'</b><button class="secondary" onclick="bosxNetForm(\''+kind+'\')">＋ Add</button></div>'+(rows.map(x=>'<div class="bosx-netrow"><div class="grow"><b>'+esc(x.name||'Record')+'</b><div class="bosx-muted">'+(kind==='asset'?'Asset':'Liability')+'</div></div><b>'+cash(x.amount)+'</b><button class="bosx-mini" onclick="bosxNetForm(\''+kind+'\',\''+esc(x.id)+'\')">Edit</button><button class="bosx-mini" onclick="bosxDeleteNet(\''+kind+'\',\''+esc(x.id)+'\')">×</button></div>').join('')||'<p class="bosx-muted">No records added yet.</p>');
