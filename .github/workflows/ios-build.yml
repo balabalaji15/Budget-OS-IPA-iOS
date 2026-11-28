@@ -30,6 +30,13 @@ jobs:
           targets: aarch64-apple-ios
       - name: Install frontend dependencies
         run: npm install
+      - name: Sync BudgetOS icon for web and in-app branding
+        run: |
+          set -euo pipefail
+          test -s icon-512.png
+          mkdir -p public/icons
+          cp icon-512.png public/icons/icon-512.png
+          sips -z 192 192 icon-512.png --out public/icons/icon-192.png
       - name: Build frontend
         run: npm run build
       - name: Initialize Tauri iOS project
