@@ -1,0 +1,76 @@
+name: BudgetOS iOS IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: budgetos-ios-ipa
+  cancel-in-progress: false
+jobs:
+  build-ios:
+    runs-on: macos-15
+    env:
+      IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Build frontend
+        run: npm run build
+      - name: Generate Tauri app icons
+        run: npx tauri icon icon-512.png
+      - name: Initialize Tauri iOS project
+        run: npx tauri ios init
+      - name: Build iOS simulator app
+        run: npx tauri ios build --target aarch64-apple-ios-sim
+      - name: Check device signing secrets
+        id: signing
+        shell: bash
+        run: |
+          if [[ -n "$IOS_CERTIFICATE" && -n "$IOS_CERTIFICATE_PASSWORD" && -n "$IOS_MOBILE_PROVISION" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Apple signing secrets are not configured; IPA export will be skipped."
+          fi
+      - name: Build signed Ad Hoc IPA for SideStore
+        if: steps.signing.outputs.ready == 'true'
+        run: npx tauri ios build --export-method ad-hoc
+      - name: Collect IPA
+        if: steps.signing.outputs.ready == 'true'
+        shell: bash
+        run: |
+          mkdir -p release
+          IPA="$(find src-tauri/gen/apple/build -type f -name '*.ipa' -print -quit)"
+          if [[ -z "$IPA" ]]; then
+            echo "Tauri completed without producing an IPA. Check signing/profile configuration."
+            exit 1
+          fi
+          cp "$IPA" release/BudgetOS.ipa
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BudgetOS-iOS-${{ github.run_number }}
+          path: release/*.ipa
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Publish signed IPA prerelease
+        if: steps.signing.outputs.ready == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-ipa-${{ github.run_number }}
+          name: BudgetOS iOS IPA ${{ github.run_number }}
+          prerelease: true
+          files: release/BudgetOS.ipa
