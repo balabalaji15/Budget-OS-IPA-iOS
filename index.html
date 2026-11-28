@@ -1280,7 +1280,14 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
 <script>
 const $=id=>document.getElementById(id), money=n=>{const v=Number(n)||0;return (v<0?'-':'')+'₹'+Math.abs(v).toLocaleString('en-IN',{maximumFractionDigits:0})};
 const icons={ 'Bike EMI':'🏍️','Camera EMI':'📷','Petrol':'⛽','Bike Maintenance':'🛠️','Personal Use':'👤','Monthly Savings':'💰','Food & Meals':'🍽️','Household':'🏠','Subscriptions':'🎧' };
-const defaultData=()=>({
+const defaultData=()=>{
+  const productionShell=!!window.__TAURI_INTERNALS__||location.protocol==='tauri:'||/tauri/i.test(navigator.userAgent);
+  if(productionShell)return {
+    income:0,categories:[],entries:[],loans:[],assets:[],liabilities:[],
+    settings:{animations:true,glow:true,smooth:true},theme:'purple',
+    profile:{name:'',monthlyIncome:0}
+  };
+  return (
  income:50000,categories:[
  {id:'c1',name:'Housing',kind:'expense',budget:15000,icon:'🏠',group:'fixed'},
  {id:'c2',name:'Groceries',kind:'expense',budget:7000,icon:'🛒',group:'living'},
@@ -1293,7 +1300,8 @@ const defaultData=()=>({
  assets:[{name:'Savings Account',amount:75000,kind:'account'},{name:'Investments',amount:40000,kind:'investment'}],
  liabilities:[{name:'Sample Liability',amount:12000}],
  settings:{animations:true,glow:true,smooth:true},theme:'purple',profile:{name:'Demo User',monthlyIncome:50000}
-});
+);
+};
 const LOCAL_DB_KEY='budgetos-local-v1';
 let localSaveAvailable=true;
 function normalizeData(d){
