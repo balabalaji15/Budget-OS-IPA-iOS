@@ -1097,6 +1097,63 @@ body {
 .bos-stagger-item{animation:bosItemSlide .38s cubic-bezier(.2,.75,.25,1) both;animation-delay:var(--bos-delay,0ms)}
 @media(prefers-reduced-motion:reduce){.screen.bos-page-enter,.bos-stagger-item,.bos-counting{animation:none!important}}
 
+
+/* BudgetOS Reference Blueprint — visual reconstruction layer */
+:root{
+ --bg:#090515;--panel:#17102a;--panel2:#211437;--stroke:#714b91;
+ --text:#fffaff;--muted:#c5b3d8;--purple:#a52cff;--purple2:#e45cff;
+ --violet:#7425cf;--glow:0 0 22px #c44cff70;--radius:18px;
+}
+html,body{background:#090515!important;color:var(--text)}
+body{background:radial-gradient(ellipse at 50% 0%,#38205c 0%,#160d29 36%,#090515 78%)!important;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.app{width:min(100%,560px);padding:12px 13px 20px}
+.top{gap:7px;padding:2px 1px 12px}
+.brandmark{background:linear-gradient(145deg,#f1caff,#a329ff 55%,#5300a7)!important;box-shadow:0 0 18px #c451ff88!important;border:1px solid #e8b8ff}
+.brandname{font-size:14px;letter-spacing:0;text-transform:none}.tagline{font-size:8px;letter-spacing:.13em;color:#d0b4e9}
+.topbtn{width:34px;height:34px;border-radius:50%;border-color:#b87bea88;background:linear-gradient(145deg,#39204f,#150d25);box-shadow:0 0 10px #a738e944;color:#f5ddff}
+.monthbar,.pilltabs,.card,.hero,.assetbox,.menurow,.fieldrow,.quickpanel,.modal{
+ border-color:#8c5bb2!important;box-shadow:inset 0 1px #ffffff18,0 7px 22px #05020d66
+}
+.monthbar{height:36px;background:linear-gradient(100deg,#2c1945,#160d28);margin-bottom:13px}
+.monthlabel{font-size:11px}
+h1{font-size:18px}h2{font-size:13px}.sub{font-size:10px;color:#c7b3dc;margin-bottom:12px}
+.eyebrow{color:#d5b6ef}.tiny,.muted{color:#c2b2d3}
+.card{background:linear-gradient(145deg,#291842eF,#150d25F2)!important;border-radius:17px}
+.hero{background:linear-gradient(115deg,#3b1d61,#211139 60%,#5b1686)!important;border-color:#c17be9!important;box-shadow:inset 0 0 24px #d35cff22,0 0 20px #9c38d655!important}
+.money{font-size:27px}
+.section{margin:14px 2px 8px}
+.pilltabs{background:#211431;padding:3px}.pilltabs button{padding:8px 4px;font-size:10px}.pilltabs button.active{background:linear-gradient(100deg,#8c25dc,#df54ff);box-shadow:0 0 13px #ce50ff77}
+.progress{background:#514064}.progress i{background:linear-gradient(90deg,#a42bff,#ed72ff)}
+.lineitem{border-color:#ffffff1c}.ico{background:linear-gradient(145deg,#67318b,#2b1741);border:1px solid #a76bd055}
+.navbtn{color:#c1b0d2}.navbtn.active{color:#f6dcff}.navbtn.active .navico{color:#ee9aff;text-shadow:0 0 13px #d34cff}
+.bottom{width:min(100%,560px);background:linear-gradient(180deg,#201133ee,#0d0719f8)!important;border-top:1px solid #8655aa;backdrop-filter:blur(20px)}
+.fab{background:radial-gradient(circle at 35% 25%,#f08aff,#b12cff 56%,#6800c4);border:1px solid #f0baff;box-shadow:0 0 0 4px #b13cff2a,0 0 25px #c13cffbb}
+.primary{background:linear-gradient(100deg,#8d22e8,#df4cff);box-shadow:0 0 18px #b33cff77}
+.secondary{background:linear-gradient(100deg,#38204f,#211332);border-color:#9d67c3;color:#f4dcff}
+.assetbox{background:linear-gradient(145deg,#301b4a,#170e29)}
+.menurow{background:linear-gradient(100deg,#301b49,#190f2a);border-radius:14px}
+.orb{border-color:#f1b2ff;box-shadow:0 0 18px #d15cff,0 0 48px #a21cff88,inset 0 0 25px #bd55ff77}
+.chatinput{background:#29183e;border-color:#a86bd0}
+.keypad button{background:linear-gradient(145deg,#34204b,#1d1230);border-color:#8656a6;border-radius:17px}
+.entry-amount{font-size:37px}
+.modal{background:linear-gradient(145deg,#291842,#130b23)!important}
+.reference-overview{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}
+.reference-metric{padding:10px 11px;border-radius:13px;background:linear-gradient(145deg,#301a4a,#1a102c);border:1px solid #8657a7;box-shadow:inset 0 1px #ffffff14}
+.reference-metric .rm-label{font-size:9px;color:#d2bfe4}.reference-metric b{display:block;font-size:13px;margin-top:4px}
+.reference-metric .rm-bar{height:5px;background:#514064;border-radius:9px;margin-top:7px;overflow:hidden}.reference-metric .rm-bar i{display:block;height:100%;background:linear-gradient(90deg,#a52cff,#ef79ff)}
+.reference-ring{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#e45cff var(--pct),#59456b 0);position:relative;flex:none}
+.reference-ring:before{content:"";position:absolute;inset:6px;border-radius:50%;background:#26163b}.reference-ring b{z-index:1;font-size:11px}
+.reference-overview-list{padding:10px 12px}.reference-overview-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffffff16;font-size:10px}.reference-overview-row:last-child{border:0}.reference-overview-row strong{margin-left:auto}
+.reference-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.reference-actions button{border:1px solid #8d5eae;border-radius:18px;padding:7px 10px;background:#2c1942;color:#f7eaff;font-size:10px}
+.reference-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px}.reference-compare .card{margin:0;padding:11px}
+.loan-filter{display:flex;gap:5px;padding:4px;background:#211431;border:1px solid #8054a0;border-radius:22px;margin:8px 0 12px}
+.loan-filter button{flex:1;border:0;border-radius:18px;background:transparent;color:#d9c5e8;padding:8px 3px;font-size:10px}.loan-filter button.active{background:linear-gradient(100deg,#8c25dc,#df54ff);color:#fff}
+.jarvis-prompts{display:grid;gap:7px;margin:12px 0}.jarvis-prompt{border:1px solid #8054a0;border-radius:22px;background:linear-gradient(100deg,#2b1942,#190f2b);padding:10px 12px;text-align:left;color:#f5e6ff;font-size:11px}
+.jarvis-voicebar{display:flex;align-items:center;justify-content:center;gap:5px;height:38px;color:#d77aff}.jarvis-voicebar i{display:block;width:3px;border-radius:4px;background:#d65cff;height:var(--h);box-shadow:0 0 7px #d65cff}
+.settings-ref .menurow{padding:12px 10px}
+@media(max-width:380px){.app{padding-left:10px;padding-right:10px}.reference-metric{padding:8px}.topbtn{width:31px;height:31px}}
+@media(min-width:600px){.app{max-width:560px}}
+
 </style>
 <style id="ios-touch-scroll-fixes">
 /* iOS: keep scrolling enabled while hiding only the visual scrollbar */
@@ -1995,7 +2052,97 @@ window.bosxPrintSpending=()=>{
  const rows=monthEntries().filter(e=>e.type==='expense').slice().sort((a,b)=>a.date.localeCompare(b.date));
  const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print this report');return}
  const body=rows.map(e=>'<tr><td>'+esc(e.date)+'</td><td>'+esc(e.category)+'</td><td style="text-align:right">'+cash(e.amount)+'</td><td>'+esc(e.note||'')+'</td></tr>').join('');
- w.document.write('<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>BudgetOS Spending Report</title><style>body{font:14px Arial;padding:24px;color:#17132d}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}th{background:#f1eaff}</style></head><body><h1>BudgetOS · Spending Report</h1><p>'+esc(fmtMonth())+'</p><h2>Total expenses: '+cash(rows.reduce((n,e)=>n+Number(e.amount||0),0))+'</h2><table><thead><tr><th>Date</th><th>Category</th><th>Amount</th><th>Note</th></tr></thead><tbody>'+body+'</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>');w.document.close();
+ w.document.write('<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>BudgetOS Spending Report</title><style>body{font:14px Arial;padding:24px;color:#17132d}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}th{background:#f1eaff}</style></head><body><h1>BudgetOS · Spending Report</h1><p>'+esc(fmtMonth())+'</p><h2>Total expenses: '+cash(rows.reduce((n,e)=>n+Number(e.amount||0),0))+'</h2><table><thead><tr><th>Date</th><th>Category</th><th>Amount</th><th>Note</th></tr></thead><tbody>'+body+'</tbody></table><script>window.onload=()=>window.print()<\/script><script>
+/* BudgetOS Reference Blueprint — reference-driven screen completion */
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const cash=n=>'₹'+Math.round(Number(n)||0).toLocaleString('en-IN');
+const getDB=()=>{try{return db}catch(_){return {loans:[],categories:[],entries:[]}}};
+const getNum=id=>Number(String($(id)?.textContent||'').replace(/[^0-9.-]/g,''))||0;
+const insertAfter=(node,html)=>{if(node&&!document.getElementById('referenceOverview'))node.insertAdjacentHTML('afterend',html)};
+function buildHome(){
+ const home=$('home');if(!home||$('referenceOverview'))return;
+ const hero=home.querySelector('.hero');
+ const html='<div class="section"><h2>This Month Overview</h2><span class="tiny">Monthly snapshot</span></div><div class="card reference-overview-list" id="referenceOverview"><div class="reference-overview-row"><span>🟣</span><span>Budget Usage</span><strong id="refBudgetUsage">0%</strong></div><div class="reference-overview-row"><span>🟢</span><span>Savings Progress</span><strong id="refSavingsProgress">0%</strong></div><div class="reference-overview-row"><span>🟣</span><span>EMIs & Loans</span><strong id="refEmiCount">0 Active</strong></div><div class="reference-overview-row"><span>🟣</span><span>Upcoming Bills</span><strong id="refBillsCount">0 Bills</strong></div></div>';
+ insertAfter(hero,html);
+ const ring=document.createElement('div');ring.className='reference-ring';ring.id='referenceIncomeRing';ring.innerHTML='<b id="referenceIncomePct">0%</b>';
+ const head=hero?.querySelector('.row');if(head&&!hero.querySelector('.reference-ring'))head.appendChild(ring);
+ const catSection=[...home.querySelectorAll('.section')].find(x=>x.textContent.includes('Category Budgets'));
+ if(catSection)catSection.querySelector('h2').textContent='Category Budgets';
+}
+function updateHome(){
+ const income=getNum('homeIncome'),spent=getNum('homeSpent'),pct=income?Math.min(100,Math.round(spent/income*100)):0;
+ const ring=$('referenceIncomeRing');if(ring)ring.style.setProperty('--pct',pct+'%');
+ if($('referenceIncomePct'))$('referenceIncomePct').textContent=pct+'%';
+ if($('refBudgetUsage'))$('refBudgetUsage').textContent=pct+'%';
+ const savings=income?Math.max(0,Math.round((income-spent)/income*100)):0;
+ if($('refSavingsProgress'))$('refSavingsProgress').textContent=savings+'%';
+ const loans=getDB().loans||[];
+ if($('refEmiCount'))$('refEmiCount').textContent=loans.filter(x=>x.status!=='closed'&&Number(x.balance)>0).length+' Active';
+ const bills=getDB().categories||[];
+ if($('refBillsCount'))$('refBillsCount').textContent=bills.filter(x=>x.fixedEnabled).length+' Bills';
+}
+function buildSpending(){
+ const s=$('spending');if(!s||$('referenceSpendCompare'))return;
+ const tabs=s.querySelector('.pilltabs');
+ if(tabs){
+  const b=document.createElement('button');b.type='button';b.textContent='Compare';b.id='referenceCompareTab';b.onclick=()=>showCompare();
+  tabs.appendChild(b);
+ }
+ const card=document.createElement('div');card.id='referenceSpendCompare';card.className='card hidden';
+ card.innerHTML='<div class="row between"><h2>Month Comparison</h2><span class="tiny">This month vs previous</span></div><div class="reference-compare" style="margin-top:10px"><div class="card"><span class="tiny">This month</span><b id="refCurrentSpend" style="display:block;font-size:18px;margin-top:5px">₹0</b></div><div class="card"><span class="tiny">Previous month</span><b id="refPreviousSpend" style="display:block;font-size:18px;margin-top:5px">₹0</b></div></div><p class="tiny" id="refSpendDelta" style="margin:10px 0 0">Comparison of recorded expenses.</p>';
+ s.appendChild(card);
+}
+function showCompare(){
+ const panel=$('referenceSpendCompare');if(!panel)return;
+ document.querySelectorAll('#spending .pilltabs button').forEach(x=>x.classList.toggle('active',x.id==='referenceCompareTab'));
+ ['spendTransactions','spendChartCard'].forEach(id=>$(id)?.classList.add('hidden'));
+ panel.classList.remove('hidden');
+ const data=getDB(),now=new Date(),cur=(data.entries||[]).filter(x=>x.type==='expense'&&String(x.date||'').slice(0,7)===now.toISOString().slice(0,7)).reduce((a,x)=>a+Number(x.amount||0),0);
+ const prev=new Date(now.getFullYear(),now.getMonth()-1,1).toISOString().slice(0,7);
+ const old=(data.entries||[]).filter(x=>x.type==='expense'&&String(x.date||'').slice(0,7)===prev).reduce((a,x)=>a+Number(x.amount||0),0);
+ if($('refCurrentSpend'))$('refCurrentSpend').textContent=cash(cur);
+ if($('refPreviousSpend'))$('refPreviousSpend').textContent=cash(old);
+ if($('refSpendDelta'))$('refSpendDelta').textContent=old?((cur-old)>=0?'Spending increased by ':'Spending decreased by ')+cash(Math.abs(cur-old))+' compared with last month.':'No previous-month transactions are available yet.');
+}
+function buildLoans(){
+ const s=$('emi');if(!s||$('referenceLoanFilters'))return;
+ const filters=document.createElement('div');filters.id='referenceLoanFilters';filters.className='loan-filter';
+ filters.innerHTML='<button class="active" data-loan-filter="all">All</button><button data-loan-filter="active">Active</button><button data-loan-filter="closed">Closed</button>';
+ s.querySelector('#loanCards')?.insertAdjacentElement('beforebegin',filters);
+ filters.addEventListener('click',e=>{const b=e.target.closest('button[data-loan-filter]');if(!b)return;filters.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const mode=b.dataset.loanFilter;document.querySelectorAll('#loanCards .emi-card').forEach(card=>{const status=card.textContent.includes('EMI Completed')?'closed':'active';card.classList.toggle('hidden',mode!=='all'&&status!==mode)})});
+}
+function buildJarvis(){
+ const s=$('jarvis');if(!s||$('referenceJarvisPrompts'))return;
+ const prompts=document.createElement('div');prompts.id='referenceJarvisPrompts';prompts.className='jarvis-prompts';
+ prompts.innerHTML=['Plan next month’s budget','How can I save more?','Analyze my spending','Suggest investments','Check EMI status','Create a savings plan'].map((p,i)=>'<button class="jarvis-prompt" type="button" data-prompt="'+i+'">✧　'+p+'</button>').join('');
+ const orb=s.querySelector('.orbwrap');orb?.insertAdjacentElement('afterend',prompts);
+ prompts.addEventListener('click',e=>{const b=e.target.closest('[data-prompt]');if(!b)return;const input=$('jarvisInput');if(input){input.value=b.textContent.replace('✧','').trim();input.closest('form')?.requestSubmit()}});
+ const voice=s.querySelector('.chatinput');if(voice&&!$('referenceVoiceBars'))voice.insertAdjacentHTML('beforebegin','<div class="jarvis-voicebar" id="referenceVoiceBars">'+[12,20,29,16,34,23,13,27,18,32,14,22,11].map(h=>'<i style="--h:'+h+'px"></i>').join('')+'</div>');
+}
+function buildSettings(){
+ const s=$('settings');if(!s)return;s.querySelector('#settingsMenu')?.classList.add('settings-ref');
+ const labels=[['Profile & Account','Profile'],['Appearance & Themes','Appearance'],['Notifications & Alerts','Notifications'],['Backup & Restore','Backup & Restore'],['Manage Data','Manage Data'],['App Lock','App Lock'],['Security & Privacy','Security & Privacy'],['About','About']];
+ const menu=$('settingsMenu');if(menu&&!menu.dataset.referenceComplete){
+  menu.dataset.referenceComplete='1';
+  const existing=[...menu.querySelectorAll('button')];
+  const names=existing.map(x=>x.textContent.trim().toLowerCase());
+  labels.forEach(([label,target])=>{if(names.some(n=>n.includes(label.toLowerCase().split(' ')[0])))return;const b=document.createElement('button');b.className='menurow';b.style='width:100%;text-align:left';b.innerHTML='<span class="ico">✧</span><span class="grow">'+label+'</span>›';b.onclick=()=>target==='Appearance'?navigate('appearance'):openSettingsPanel(target);menu.appendChild(b)});
+ }
+}
+function decorate(){
+ buildHome();buildSpending();buildLoans();buildJarvis();buildSettings();updateHome();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',decorate);else decorate();
+const watch=new MutationObserver(()=>{updateHome()});
+['homeIncome','homeSpent','homeRemain','homeLiving','homeEmiSummary'].forEach(id=>{const n=$(id);if(n)watch.observe(n,{childList:true,subtree:true,characterData:true})});
+const originalNav=window.navigate;
+if(typeof originalNav==='function'&&!originalNav.__referenceWrapped){window.navigate=function(id){const r=originalNav.apply(this,arguments);if(id==='emi')window.renderLoans?.();if(id==='home')updateHome();return r};window.navigate.__referenceWrapped=true}
+})();
+
+</script>
+</body></html>');w.document.close();
 };
 
 /* Loan detail, edit form and payment ledger. */
