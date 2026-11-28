@@ -97,7 +97,7 @@ if(jarvis&&!$('bosRefJarvisQuick')){
 const settings=$('settings');
 if(settings){const labels=[['Profile','Profile & Account'],['Themes','Appearance & Themes'],['Notifications','Notifications & Alerts'],['Backup & Restore','Backup & Restore'],['Manage Data','Manage Data'],['App Lock','App Lock'],['About','Security, Privacy & About']];const menu=$('settingsMenu');if(menu)menu.querySelectorAll('.menurow').forEach((b,i)=>{if(labels[i]){const text=b.querySelector('.grow');if(text)text.textContent=labels[i][1]}})}
 function updateHome(){
- if(!$('bosRefHomeUsage')||!window.db)return;
+ if(!$('bosRefHomeUsage'))return;
  const expenseCats=db.categories.filter(c=>c.kind==='expense'),plan=expenseCats.reduce((n,c)=>n+Number(c.budget||0),0),actual=typeof spent==='function'?spent():0;
  const pct=plan?Math.min(100,Math.round(actual/plan*100)):0;
  $('bosRefUsageLabel').textContent=pct+'%';$('bosRefUsageBar').style.width=pct+'%';$('bosRefRing').style.setProperty('--p',pct+'%');$('bosRefRingLabel').textContent=pct+'%';
