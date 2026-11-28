@@ -34,39 +34,23 @@ jobs:
         run: npx tauri icon icon-512.png
       - name: Initialize Tauri iOS project
         run: npx tauri ios init
-      - name: Build unsigned iOS app for SideStore
+      - name: Build unsigned iOS IPA for SideStore
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT="$(find src-tauri/gen/apple -maxdepth 1 -name '*.xcodeproj' -print -quit)"
-          if [[ -z "$PROJECT" ]]; then
-            echo "Tauri did not generate an Xcode project."
+          # Let the Tauri CLI orchestrate Xcode so its Rust build helper remains available.
+          # --no-sign is supported by current Tauri v2 iOS CLI for SideStore/AltStore workflows.
+          npx tauri ios build --no-sign --ci --target aarch64
+          IPA_PATH="$(find src-tauri/gen/apple/build -type f -name '*.ipa' -print -quit)"
+          if [[ -z "$IPA_PATH" ]]; then
+            echo "Tauri completed but no IPA was found under src-tauri/gen/apple/build."
+            find src-tauri/gen/apple/build -maxdepth 5 -print || true
             exit 1
           fi
-          SCHEME="$(xcodebuild -list -json -project "$PROJECT" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["project"]["schemes"][0])')"
-          echo "Building $PROJECT with scheme $SCHEME"
-          xcodebuild \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/ios \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-          APP_PATH="$(find build/ios/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
-          if [[ -z "$APP_PATH" ]]; then
-            echo "The unsigned iOS .app was not produced."
-            exit 1
-          fi
-          mkdir -p release/Payload
-          cp -R "$APP_PATH" release/Payload/BudgetOS.app
-          cd release
-          /usr/bin/zip -qry BudgetOS-SideStore-unsigned.ipa Payload
-          cd ..
+          mkdir -p release
+          cp "$IPA_PATH" release/BudgetOS-SideStore-unsigned.ipa
           test -s release/BudgetOS-SideStore-unsigned.ipa
+          unzip -l release/BudgetOS-SideStore-unsigned.ipa | grep -q 'Payload/BudgetOS.app/'
       - name: Upload SideStore IPA artifact
         uses: actions/upload-artifact@v4
         with:
