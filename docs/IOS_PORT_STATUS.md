@@ -50,7 +50,7 @@ Additional flows present in the source:
 - CI runner: macOS 15.
 - Build distribution: unsigned device IPA intended for SideStore signing.
 
-A fully signed Development or Ad Hoc IPA cannot be produced until real Apple signing materials are configured. Do not use placeholder credentials as if they were valid signing material.
+The workflow supports a signed Development export when these GitHub Actions secrets are configured: `APPLE_DEVELOPMENT_TEAM` (Apple Team ID), `IOS_CERTIFICATE` (base64-encoded Apple Development .p12), `IOS_CERTIFICATE_PASSWORD` (the .p12 export password), and `IOS_MOBILE_PROVISION` (base64-encoded development .mobileprovision for the same bundle ID and target iPhone). With complete secrets the workflow uses Tauri's `--export-method debugging` and verifies `codesign` plus the embedded profile. If they are missing or incomplete, the workflow deliberately falls back to the unsigned SideStore IPA. App Store Connect / TestFlight export and Ad Hoc export are separate distribution paths and are not enabled by this Development-signing configuration.
 
 ## Acceptance checklist
 
