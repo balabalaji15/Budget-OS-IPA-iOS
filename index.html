@@ -1087,6 +1087,16 @@ body {
 .category-picker-remaining{font-size:11px;font-weight:800}
 .category-picker-arrow{font-size:21px;color:#d9c9ef}
 
+
+/* BudgetOS motion system: count-up values + smooth, staggered page/list entrances */
+@keyframes bosAmountPop{0%{opacity:.55;filter:brightness(1.45);transform:translateY(3px)}100%{opacity:1;filter:none;transform:none}}
+@keyframes bosPageSlide{0%{opacity:.35;transform:translate3d(22px,0,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes bosItemSlide{0%{opacity:0;transform:translate3d(14px,7px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
+.screen.bos-page-enter{animation:bosPageSlide .38s cubic-bezier(.2,.75,.25,1) both}
+.bos-counting{animation:bosAmountPop .24s ease-out both}
+.bos-stagger-item{animation:bosItemSlide .38s cubic-bezier(.2,.75,.25,1) both;animation-delay:var(--bos-delay,0ms)}
+@media(prefers-reduced-motion:reduce){.screen.bos-page-enter,.bos-stagger-item,.bos-counting{animation:none!important}}
+
 </style>
 <style id="ios-touch-scroll-fixes">
 /* iOS: keep scrolling enabled while hiding only the visual scrollbar */
@@ -1348,19 +1358,19 @@ function quickAction(action){
 }
 function saveFixedBill(e){e.preventDefault();db.categories.push({id:uid(),name:$('billName').value,kind:'expense',budget:Number($('billAmount').value),icon:'🧾',group:'fixed',dueDay:Number($('billDay').value)});closeModal();saveData();toast('Fixed bill added')}
 
-function navigate(id){if(id!=='add')transactionMode=false;document.body.classList.toggle('add-screen-open',id==='add');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active',b.dataset.nav===id));$('monthbar').classList.toggle('hidden',id!=='home');if(id==='add'){entryValue='0';selectedCat='';$('entryNote').value='';document.querySelectorAll('#entryTypes button').forEach((b,i)=>b.classList.toggle('active',i===(transactionMode?2:selectedType==='income'?1:0)));$('selectedCategory').textContent='Select Category';$('entryDate').value=dateKey(currentDate)+'-'+String(currentDate.getDate()).padStart(2,'0');updateEntryView()}if(id==='spending')renderSpending();if(id==='insights')renderInsights();if(id==='appearance')renderAppearance();document.querySelector('.app')?.scrollTo({top:0,behavior:db.settings.smooth?'smooth':'auto'});window.scrollTo({top:0,behavior:'auto'})}
+function navigate(id){if(id!=='add')transactionMode=false;document.body.classList.toggle('add-screen-open',id==='add');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active',b.dataset.nav===id));$('monthbar').classList.toggle('hidden',id!=='home');if(id==='add'){entryValue='0';selectedCat='';$('entryNote').value='';document.querySelectorAll('#entryTypes button').forEach((b,i)=>b.classList.toggle('active',i===(transactionMode?2:selectedType==='income'?1:0)));$('selectedCategory').textContent='Select Category';$('entryDate').value=dateKey(currentDate)+'-'+String(currentDate.getDate()).padStart(2,'0');updateEntryView()}if(id==='spending')renderSpending();if(id==='insights')renderInsights();if(id==='appearance')renderAppearance();document.querySelector('.app')?.scrollTo({top:0,behavior:db.settings.smooth?'smooth':'auto'});window.scrollTo({top:0,behavior:'auto'});bosScheduleMotion($(id))}
 function moveMonth(delta){const day=currentDate.getDate();currentDate.setDate(1);currentDate.setMonth(currentDate.getMonth()+delta);currentDate.setDate(Math.min(day,new Date(currentDate.getFullYear(),currentDate.getMonth()+1,0).getDate()));$('monthText').textContent='▣ '+fmtMonth()+'⌄';$('spendMonthText').textContent='▣ '+fmtMonth()+'⌄';renderAll()}
 function openMore(){navigate('more')}
-function setBudgetFilter(f,b){budgetFilter=f;document.querySelectorAll('#budgetFilters button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderBudget()}
+function setBudgetFilter(f,b){budgetFilter=f;document.querySelectorAll('#budgetFilters button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderBudget();bosScheduleMotion($('budgetList'))}
 function renderAll(){let exp=spent(),inc=income(),remain=inc-exp;let catSpend=c=>total(monthEntries(),e=>e.category===c.name&&e.type==='expense');$('homeIncome').textContent=money(inc);$('homeSpent').textContent=money(exp);$('homeRemain').textContent=money(remain);$('homeRemain2').textContent=money(remain);
 const fixedCats=db.categories.filter(c=>c.fixedEnabled===true&&c.kind==='expense');
 const otherCats=db.categories.filter(c=>!(c.fixedEnabled===true&&c.kind==='expense'));
 $('homeEmiSummary').innerHTML=fixedCats.map(c=>line(c.icon,c.name,'✓ Fixed monthly commitment',money(c.budget))).join('')+`<div class="row between" style="padding-top:9px"><b style="font-size:10px">Total fixed commitments</b><b style="color:#df8aff;font-size:12px">${money(fixedCats.reduce((sum,c)=>sum+Number(c.budget||0),0))}</b></div>`||'<div class="tiny">No fixed commitments added yet.</div>';
 $('homeLiving').innerHTML=otherCats.map(c=>line(c.icon,c.name,c.kind==='saving'?'Savings':'Monthly budget',money(c.budget))).join('')+`<div class="row between" style="padding-top:8px"><b style="font-size:10px">Total category budgets</b><b>${money(otherCats.reduce((sum,c)=>sum+Number(c.budget||0),0))}</b></div>`;
-renderBudget();renderSpending();renderNetWorth();renderLoans();$('monthText').textContent='▣ '+fmtMonth()+'⌄';$('spendMonthText').textContent='▣ '+fmtMonth()+'⌄'}
+renderBudget();renderSpending();renderNetWorth();renderLoans();bosScheduleMotion(document);$('monthText').textContent='▣ '+fmtMonth()+'⌄';$('spendMonthText').textContent='▣ '+fmtMonth()+'⌄'}
 function line(icon,name,sub,right){return `<div class="lineitem"><div class="ico">${icon||'•'}</div><div class="grow"><b>${escapeHtml(name)}</b>${sub?`<small>${escapeHtml(sub)}</small>`:''}</div><div class="amt">${right}</div></div>`}
 function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderBudget(){let cats=db.categories.filter(c=>budgetFilter==='all'||c.kind===budgetFilter);$('budgetList').innerHTML=cats.map(c=>{let spentHere=total(monthEntries(),e=>e.type==='expense'&&e.category===c.name);return `<button class="card" style="width:100%;display:flex;align-items:center;gap:10px;text-align:left;margin:7px 0;padding:10px" onclick="editCategory('${c.id}')"><div class="ico">${c.icon}</div><div class="grow"><b style="font-size:11px">${escapeHtml(c.name)}</b><small class="tiny" style="display:block;margin-top:3px">${c.kind==='saving'?'Saving':'Expense'} · ${c.fixedEnabled?'✓ Fixed commitment':'Monthly budget'}</small></div><div class="amt">${money(c.budget)}</div><span>›</span></button>`}).join('')||'<div class="card tiny">No categories in this filter.</div>'}
+function renderBudget(){let cats=db.categories.filter(c=>budgetFilter==='all'||c.kind===budgetFilter);$('budgetList').innerHTML=cats.map(c=>{let spentHere=total(monthEntries(),e=>e.type==='expense'&&e.category===c.name);return `<button class="card" style="width:100%;display:flex;align-items:center;gap:10px;text-align:left;margin:7px 0;padding:10px" onclick="editCategory('${c.id}')"><div class="ico">${c.icon}</div><div class="grow"><b style="font-size:11px">${escapeHtml(c.name)}</b><small class="tiny" style="display:block;margin-top:3px">${c.kind==='saving'?'Saving':'Expense'} · ${c.fixedEnabled?'✓ Fixed commitment':'Monthly budget'}</small></div><div class="amt">${money(c.budget)}</div><span>›</span></button>`}).join('')||'<div class="card tiny">No categories in this filter.</div>';bosScheduleMotion($('budgetList'))}
 function setEntryType(type,b){transactionMode=type==='transaction';selectedType=transactionMode?'expense':type;document.querySelectorAll('#entryTypes button').forEach(x=>x.classList.remove('active'));b.classList.add('active');selectedCat='';$('selectedCategory').textContent='Select Category';updateEntryView()}
 function key(k){if(k==='del')entryValue=entryValue.length>1?entryValue.slice(0,-1):'0';else if(k==='00')entryValue=entryValue==='0'?'0':entryValue+'00';else entryValue=entryValue==='0'?k:entryValue+k;entryValue=entryValue.slice(0,10);updateEntryView()}
 function updateEntryView(){$('entryAmountView').innerHTML=money(Number(entryValue))+'<span>&nbsp;</span>'}
@@ -1466,6 +1476,7 @@ function renderSpending(){
   let peak=Math.max(1,...months.map(x=>x.value));$('spendBars').innerHTML=months.map(m=>`<div class="barcol"><div class="bar" style="height:${Math.max(8,Math.round(m.value/peak*100))}%"></div><small>${m.label}</small></div>`).join('');
   $('spendTransactions').classList.toggle('hidden',spendingMode==='trends');
   $('spendChartCard').classList.toggle('hidden',spendingMode!=='trends');
+  bosScheduleMotion($('spending'));
 }
 function setSpendingTab(mode,b){spendingMode=mode;document.querySelectorAll('#spending .pilltabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderSpending();toast(mode==='trends'?'Monthly trend view':'Spending overview')}
 function renderNetWorth(){let a=db.assets.reduce((s,x)=>s+(Number(x.amount)||0),0),l=db.liabilities.reduce((s,x)=>s+(Number(x.amount)||0),0)+db.loans.reduce((s,x)=>s+Math.max(0,Number(x.balance)||0),0);$('assetValue').textContent=money(a);$('liabilityValue').textContent=money(l);$('netWorthValue').textContent=money(a-l);if(activeNetSection&&netSections[activeNetSection]&&!$(netSections[activeNetSection].panel).classList.contains('hidden'))renderNetSection(activeNetSection)}
@@ -1563,6 +1574,61 @@ function setThemeMode(mode){db.themeMode=mode;applyThemeMode();saveData();render
 function setTheme(t){db.theme=t;applyAccent();saveData();renderAppearance();toast('Accent colour updated')}
 function startVoiceInput(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice input is not supported in this browser');return}const r=new SR();r.lang='en-IN';r.onresult=e=>{$('jarvisInput').value=e.results[0][0].transcript};r.onerror=()=>toast('Could not capture voice input');r.start()}
 function openSettings(){navigate('settings')}
+
+/* Motion engine: animate displayed currency values from their previous values. */
+const bosAmountMemory=new Map();
+let bosMotionFrame=0;
+function bosAmountKey(el){
+  if(el.id)return 'id:'+el.id;
+  const host=el.closest('#budgetList>*,.lineitem,.txnrow,.netitem,.emi-card,.hero,.metric,.assetbox,.account-detail-card,.card,.menurow,.spend-progress-card,.legend>div');
+  const box=host||el.parentElement||el;
+  const label=(box.textContent||'').replace(/-?₹[\d,]+(?:\.\d+)?/g,'').replace(/\s+/g,' ').trim().slice(0,90);
+  return (host?.className||el.parentElement?.className||'amount')+':'+label+':'+Array.from(box.parentElement?.children||[]).indexOf(box);
+}
+function bosFormatAmount(n,template){
+  const sign=n<0?'-':'';
+  const match=template.match(/-?₹/);
+  const prefix=match?match[0].replace('-',''):'₹';
+  return sign+prefix+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:0});
+}
+function bosAnimateAmounts(root=document){
+  if(!db.settings||db.settings.animations===false)return;
+  root.querySelectorAll('*').forEach(el=>{
+    if(el.children.length||el.dataset.bosAnimating==='1')return;
+    const raw=el.textContent?.trim()||'';
+    if(!/^-?₹[\d,]+(?:\.\d+)?$/.test(raw))return;
+    const target=Number(raw.replace(/[₹,]/g,''));
+    const key=bosAmountKey(el),prior=bosAmountMemory.has(key)?bosAmountMemory.get(key):0;
+    bosAmountMemory.set(key,target);
+    if(Math.abs(target-prior)<0.5)return;
+    const start=performance.now(),duration=620;
+    el.dataset.bosAnimating='1';el.classList.add('bos-counting');
+    const tick=now=>{
+      const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);
+      el.textContent=bosFormatAmount(prior+(target-prior)*ease,raw);
+      if(t<1)requestAnimationFrame(tick);
+      else{el.textContent=raw;delete el.dataset.bosAnimating;setTimeout(()=>el.classList.remove('bos-counting'),260)}
+    };
+    requestAnimationFrame(tick);
+  });
+}
+function bosStagger(root=document){
+  if(!db.settings||db.settings.animations===false)return;
+  const screen=root.matches?.('.screen')?root:root.querySelector?.('.screen.active');
+  if(screen){
+    screen.classList.remove('bos-page-enter');void screen.offsetWidth;screen.classList.add('bos-page-enter');
+    const selectors='.card,.lineitem,#budgetList>button,.txnrow,.netitem,.emi-card,.menurow,.assetbox,.account-detail-card,.metric';
+    screen.querySelectorAll(selectors).forEach((el,i)=>{
+      el.classList.remove('bos-stagger-item');el.style.setProperty('--bos-delay',Math.min(i,12)*48+'ms');
+      void el.offsetWidth;el.classList.add('bos-stagger-item');
+    });
+  }
+}
+function bosScheduleMotion(root=document){
+  cancelAnimationFrame(bosMotionFrame);
+  bosMotionFrame=requestAnimationFrame(()=>{bosAnimateAmounts(root);bosStagger(root)});
+}
+
 function init(){applyThemeMode();processFixedCategoryDebits();renderAll();$('entryDate').value=dateKey(currentDate)+'-'+String(currentDate.getDate()).padStart(2,'0');dateChanged();updateEntryView();renderAppearance()}
 init();
 </script>
