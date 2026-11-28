@@ -3,6 +3,8 @@ name: BudgetOS iOS IPA (SideStore)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/preview-html.yml'
   workflow_dispatch:
 
 permissions:
