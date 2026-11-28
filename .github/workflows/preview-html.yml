@@ -47,3 +47,5 @@ jobs:
           name: BudgetOS iOS HTML Preview ${{ github.run_number }}
           prerelease: true
           files: BudgetOS-iOS-HTML-Preview.zip
+
+# Preview package only; application source remains untouched.
