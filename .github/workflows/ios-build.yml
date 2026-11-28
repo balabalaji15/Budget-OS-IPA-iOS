@@ -18,8 +18,12 @@ jobs:
   build-ios:
     runs-on: macos-15
     env:
-      # Only satisfies Tauri project generation. Xcode signing is explicitly disabled below.
-      APPLE_DEVELOPMENT_TEAM: "0000000000"
+      # A placeholder is used only when signing secrets are absent, so Tauri can generate the Xcode project.
+      # When all signing secrets exist, the real Team ID and manual signing materials are used.
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM || '0000000000' }}
+      IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,34 +55,52 @@ jobs:
         run: npx tauri icon icon-512.png
       - name: Initialize Tauri iOS project
         run: npx tauri ios init
-      - name: Build unsigned iOS IPA for SideStore
+      - name: Build iOS IPA (signed Development when secrets are configured)
         shell: bash
         run: |
           set -euo pipefail
-          # Let the Tauri CLI orchestrate Xcode so its Rust build helper remains available.
-          # --no-sign is supported by current Tauri v2 iOS CLI for SideStore/AltStore workflows.
-          npx tauri ios build --no-sign --ci --target aarch64
+          mkdir -p release
+          if [[ -n "${IOS_CERTIFICATE:-}" && -n "${IOS_CERTIFICATE_PASSWORD:-}" && -n "${IOS_MOBILE_PROVISION:-}" && "${APPLE_DEVELOPMENT_TEAM:-0000000000}" != "0000000000" ]]; then
+            echo "Complete Apple signing materials found; exporting a Development-signed IPA."
+            npx tauri ios build --ci --target aarch64 --export-method debugging
+            BUILD_LABEL="Development-signed"
+            IPA_NAME="BudgetOS-Development-signed.ipa"
+          else
+            echo "::notice::Apple signing secrets are incomplete. Creating the unsigned SideStore IPA instead."
+            npx tauri ios build --no-sign --ci --target aarch64
+            BUILD_LABEL="SideStore-unsigned"
+            IPA_NAME="BudgetOS-SideStore-unsigned.ipa"
+          fi
           IPA_PATH="$(find src-tauri/gen/apple/build -type f -name '*.ipa' -print -quit)"
           if [[ -z "$IPA_PATH" ]]; then
             echo "Tauri completed but no IPA was found under src-tauri/gen/apple/build."
             find src-tauri/gen/apple/build -maxdepth 5 -print || true
             exit 1
           fi
-          mkdir -p release
-          cp "$IPA_PATH" release/BudgetOS-SideStore-unsigned.ipa
-          test -s release/BudgetOS-SideStore-unsigned.ipa
-          unzip -l release/BudgetOS-SideStore-unsigned.ipa | grep -q 'Payload/BudgetOS.app/'
+          cp "$IPA_PATH" "release/$IPA_NAME"
+          test -s "release/$IPA_NAME"
+          unzip -l "release/$IPA_NAME" | grep -q 'Payload/BudgetOS.app/'
+          if [[ "$BUILD_LABEL" == "Development-signed" ]]; then
+            IPA_CHECK_DIR="$(mktemp -d)"
+            unzip -q "release/$IPA_NAME" -d "$IPA_CHECK_DIR"
+            APP_PATH="$IPA_CHECK_DIR/Payload/BudgetOS.app"
+            test -s "$APP_PATH/embedded.mobileprovision"
+            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+            security cms -D -i "$APP_PATH/embedded.mobileprovision" > "$IPA_CHECK_DIR/profile.plist"
+          fi
+          echo "BUILD_LABEL=$BUILD_LABEL" >> "$GITHUB_ENV"
+          echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
       - name: Upload SideStore IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BudgetOS-SideStore-${{ github.run_number }}
-          path: release/BudgetOS-SideStore-unsigned.ipa
+          name: BudgetOS-${{ env.BUILD_LABEL }}-${{ github.run_number }}
+          path: release/${{ env.IPA_NAME }}
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sidestore-ipa-${{ github.run_number }}
-          name: BudgetOS SideStore IPA ${{ github.run_number }}
+          tag_name: budgetos-ipa-${{ github.run_number }}
+          name: BudgetOS IPA ${{ github.run_number }}
           prerelease: true
-          files: release/BudgetOS-SideStore-unsigned.ipa
+          files: release/${{ env.IPA_NAME }}
