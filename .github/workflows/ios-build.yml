@@ -32,10 +32,30 @@ jobs:
         run: npm install
       - name: Build frontend
         run: npm run build
-      - name: Generate Tauri app icons
-        run: npx tauri icon icon-512.png
       - name: Initialize Tauri iOS project
         run: npx tauri ios init
+      - name: Generate Tauri app icons for all platforms
+        run: npx tauri icon icon-512.png --ios-color "#FFFFFF"
+      - name: Verify generated iOS app icon assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ICON_DIR="src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset"
+          test -s "$ICON_DIR/Contents.json"
+          test -s "$ICON_DIR/AppIcon-512@2x.png"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          icon_dir = Path("src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset")
+          manifest = json.loads((icon_dir / "Contents.json").read_text())
+          images = manifest.get("images", [])
+          missing = [item.get("filename") for item in images if item.get("filename") and not (icon_dir / item["filename"]).is_file()]
+          if missing:
+              raise SystemExit("Missing iOS app icon files: " + ", ".join(missing))
+          if len([item for item in images if item.get("filename")]) < 15:
+              raise SystemExit("iOS AppIcon asset catalog is incomplete.")
+          print(f"Verified {len(images)} iOS AppIcon entries in {icon_dir}")
+          PY
       - name: Build unsigned iOS IPA for SideStore
         shell: bash
         run: |
