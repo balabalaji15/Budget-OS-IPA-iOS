@@ -29,7 +29,7 @@ New native installs use a blank personal finance store and first-run setup. The 
 
 The GitHub Actions workflow runs on pushes to `ios-v0.3.0-reference-recreation` and can also be started manually.
 
-The current workflow creates an **unsigned device IPA** for SideStore import and signing. It is not an App Store or TestFlight-signed IPA. A fully signed Development, Ad Hoc or App Store export requires the appropriate Apple signing certificate, provisioning profile and team configuration. Ad Hoc distribution also requires the target iPhone UDID to be registered in the provisioning profile.
+The workflow now supports two modes. When all four GitHub Actions secrets are configured — `APPLE_DEVELOPMENT_TEAM`, `IOS_CERTIFICATE`, `IOS_CERTIFICATE_PASSWORD` and `IOS_MOBILE_PROVISION` — it attempts a **signed Development IPA** using Tauri's `debugging` export method and verifies the embedded provisioning profile and code signature. When they are incomplete, it creates the **unsigned SideStore IPA** instead. The development provisioning profile must include the intended iPhone UDID. App Store Connect / TestFlight distribution is not configured by this Development-signing path.
 
 Workflow: [BudgetOS iOS IPA (SideStore)](../../actions/workflows/ios-build.yml)
 
