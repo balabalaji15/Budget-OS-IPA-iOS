@@ -3,6 +3,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const cash=n=>'₹'+Math.round(Number(n)||0).toLocaleString('en-IN');
+const getDB=()=>{try{return db}catch(_){return {loans:[],categories:[],entries:[]}}};
 const getNum=id=>Number(String($(id)?.textContent||'').replace(/[^0-9.-]/g,''))||0;
 const insertAfter=(node,html)=>{if(node&&!document.getElementById('referenceOverview'))node.insertAdjacentHTML('afterend',html)};
 function buildHome(){
@@ -22,9 +23,9 @@ function updateHome(){
  if($('refBudgetUsage'))$('refBudgetUsage').textContent=pct+'%';
  const savings=income?Math.max(0,Math.round((income-spent)/income*100)):0;
  if($('refSavingsProgress'))$('refSavingsProgress').textContent=savings+'%';
- const loans=window.db?.loans||[];
+ const loans=getDB().loans||[];
  if($('refEmiCount'))$('refEmiCount').textContent=loans.filter(x=>x.status!=='closed'&&Number(x.balance)>0).length+' Active';
- const bills=window.db?.categories||[];
+ const bills=getDB().categories||[];
  if($('refBillsCount'))$('refBillsCount').textContent=bills.filter(x=>x.fixedEnabled).length+' Bills';
 }
 function buildSpending(){
@@ -43,9 +44,9 @@ function showCompare(){
  document.querySelectorAll('#spending .pilltabs button').forEach(x=>x.classList.toggle('active',x.id==='referenceCompareTab'));
  ['spendTransactions','spendChartCard'].forEach(id=>$(id)?.classList.add('hidden'));
  panel.classList.remove('hidden');
- const db=window.db||{},now=new Date(),cur=(db.entries||[]).filter(x=>x.type==='expense'&&String(x.date||'').slice(0,7)===now.toISOString().slice(0,7)).reduce((a,x)=>a+Number(x.amount||0),0);
+ const data=getDB(),now=new Date(),cur=(data.entries||[]).filter(x=>x.type==='expense'&&String(x.date||'').slice(0,7)===now.toISOString().slice(0,7)).reduce((a,x)=>a+Number(x.amount||0),0);
  const prev=new Date(now.getFullYear(),now.getMonth()-1,1).toISOString().slice(0,7);
- const old=(db.entries||[]).filter(x=>x.type==='expense'&&String(x.date||'').slice(0,7)===prev).reduce((a,x)=>a+Number(x.amount||0),0);
+ const old=(data.entries||[]).filter(x=>x.type==='expense'&&String(x.date||'').slice(0,7)===prev).reduce((a,x)=>a+Number(x.amount||0),0);
  if($('refCurrentSpend'))$('refCurrentSpend').textContent=cash(cur);
  if($('refPreviousSpend'))$('refPreviousSpend').textContent=cash(old);
  if($('refSpendDelta'))$('refSpendDelta').textContent=old?((cur-old)>=0?'Spending increased by ':'Spending decreased by ')+cash(Math.abs(cur-old))+' compared with last month.':'No previous-month transactions are available yet.');
@@ -55,14 +56,14 @@ function buildLoans(){
  const filters=document.createElement('div');filters.id='referenceLoanFilters';filters.className='loan-filter';
  filters.innerHTML='<button class="active" data-loan-filter="all">All</button><button data-loan-filter="active">Active</button><button data-loan-filter="closed">Closed</button>';
  s.querySelector('#loanCards')?.insertAdjacentElement('beforebegin',filters);
- filters.addEventListener('click',e=>{const b=e.target.closest('button[data-loan-filter]');if(!b)return;filters.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const mode=b.dataset.loanFilter;document.querySelectorAll('#loanCards .emi-card').forEach(card=>{const status=card.textContent.toLowerCase().includes('closed')?'closed':'active';card.classList.toggle('hidden',mode!=='all'&&status!==mode)})});
+ filters.addEventListener('click',e=>{const b=e.target.closest('button[data-loan-filter]');if(!b)return;filters.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const mode=b.dataset.loanFilter;document.querySelectorAll('#loanCards .emi-card').forEach(card=>{const status=card.textContent.includes('EMI Completed')?'closed':'active';card.classList.toggle('hidden',mode!=='all'&&status!==mode)})});
 }
 function buildJarvis(){
  const s=$('jarvis');if(!s||$('referenceJarvisPrompts'))return;
  const prompts=document.createElement('div');prompts.id='referenceJarvisPrompts';prompts.className='jarvis-prompts';
  prompts.innerHTML=['Plan next month’s budget','How can I save more?','Analyze my spending','Suggest investments','Check EMI status','Create a savings plan'].map((p,i)=>'<button class="jarvis-prompt" type="button" data-prompt="'+i+'">✧　'+p+'</button>').join('');
  const orb=s.querySelector('.orbwrap');orb?.insertAdjacentElement('afterend',prompts);
- prompts.addEventListener('click',e=>{const b=e.target.closest('[data-prompt]');if(!b)return;const input=$('jarvisInput');if(input){input.value=b.textContent.replace('✧','').trim();input.focus()}});
+ prompts.addEventListener('click',e=>{const b=e.target.closest('[data-prompt]');if(!b)return;const input=$('jarvisInput');if(input){input.value=b.textContent.replace('✧','').trim();input.closest('form')?.requestSubmit()}});
  const voice=s.querySelector('.chatinput');if(voice&&!$('referenceVoiceBars'))voice.insertAdjacentHTML('beforebegin','<div class="jarvis-voicebar" id="referenceVoiceBars">'+[12,20,29,16,34,23,13,27,18,32,14,22,11].map(h=>'<i style="--h:'+h+'px"></i>').join('')+'</div>');
 }
 function buildSettings(){
