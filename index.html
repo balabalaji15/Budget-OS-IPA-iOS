@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#090817">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="BudgetOS personal finance app."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="BudgetOS"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -1087,6 +1087,30 @@ body {
 .category-picker-remaining{font-size:11px;font-weight:800}
 .category-picker-arrow{font-size:21px;color:#d9c9ef}
 
+</style>
+<style id="ios-touch-scroll-fixes">
+/* iOS: keep scrolling enabled while hiding only the visual scrollbar */
+html, body, * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+/* Preserve vertical touch scrolling in app screens and scrollable panels */
+html, body {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+body, .screen, .modal, .quickpanel, #chatLog {
+  touch-action: pan-y;
+}
+/* Avoid iOS double-tap zoom on interactive UI without blocking normal scroll */
+button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
+  touch-action: manipulation;
+}
 </style>
 </head>
 <body>
