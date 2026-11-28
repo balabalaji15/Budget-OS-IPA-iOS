@@ -8,15 +8,15 @@
 <meta name="description" content="BudgetOS personal finance app."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="BudgetOS"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/icon-192.png">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
 <title>Budget OS — Local Edition</title>
 <style>
 :root{--bg:#080714;--panel:#111023;--panel2:#19162e;--stroke:#30294e;--text:#f6f2ff;--muted:#aaa3bf;--purple:#a21cff;--purple2:#d340ff;--cyan:#31c9f4;--green:#32e4a4;--red:#ff608c;--glow:0 0 24px #a21cff55;--radius:18px}
 *{box-sizing:border-box}html{background:var(--bg);color-scheme:dark}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#24113f 0%,#0b091a 44%,#080714 78%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding-bottom:calc(88px + env(safe-area-inset-bottom));}
 button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--purple2);outline-offset:2px}
 .app{width:min(100%,560px);min-height:100vh;margin:0 auto;padding:13px 15px 18px}
-.top{display:flex;align-items:center;gap:10px;padding:3px 1px 13px}.brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}.brandmark{width:39px;height:39px;border-radius:12px;display:grid;place-items:center;font-family:Georgia,serif;font-weight:900;font-size:25px;background:linear-gradient(145deg,#f7c6ff,#8d16f3 48%,#390078);box-shadow:0 0 22px #9c26ff77}.brandname{font-size:13px;font-weight:850;letter-spacing:.04em}.tagline{font-size:8px;letter-spacing:.17em;color:#9f96bb;margin-top:2px}.topbtn{width:38px;height:38px;border:1px solid #2c2645;border-radius:12px;background:linear-gradient(145deg,#1e1a34,#0f0d1d);font-size:17px;color:#c9bfff}
+.top{display:flex;align-items:center;gap:10px;padding:3px 1px 13px}.brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}.brandmark{width:39px;height:39px;border-radius:12px;display:block;object-fit:cover;box-shadow:0 0 22px #9c26ff77}.brandname{font-size:13px;font-weight:850;letter-spacing:.04em}.tagline{font-size:8px;letter-spacing:.17em;color:#9f96bb;margin-top:2px}.topbtn{width:38px;height:38px;border:1px solid #2c2645;border-radius:12px;background:linear-gradient(145deg,#1e1a34,#0f0d1d);font-size:17px;color:#c9bfff}
 .screen{display:none;animation:enter .22s ease}.screen.active{display:block}@keyframes enter{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:none}}
 h1{font-size:20px;line-height:1.2;margin:4px 0 3px;letter-spacing:-.025em}h2{font-size:15px;margin:0;font-weight:750}.sub{font-size:11px;color:var(--muted);margin:0 0 15px}.muted{color:var(--muted)}.tiny{font-size:10px;color:var(--muted)}.eyebrow{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#b8a5d7}.row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.grow{flex:1;min-width:0}.section{display:flex;align-items:center;justify-content:space-between;margin:17px 2px 10px}.link{color:#d6a7ff;font-size:11px;background:none;border:0;padding:5px}
 .card{background:linear-gradient(145deg,#18152b,#111020 70%);border:1px solid #30294a;border-radius:17px;padding:13px;box-shadow:0 8px 20px #0003}.card+.card{margin-top:9px}
@@ -248,7 +248,7 @@ body { min-height:100dvh; padding-bottom:calc(104px + env(safe-area-inset-bottom
 .app { padding:7px 13px 20px; min-height:100dvh; }
 .top { gap:7px; padding:2px 0 8px; min-height:44px; }
 .brand { gap:7px; }
-.brandmark { width:34px; height:34px; border-radius:11px; font-size:22px; }
+.brandmark { width:34px; height:34px; border-radius:11px; object-fit:cover; }
 .brandname { font-size:12px; }
 .tagline { font-size:7px; letter-spacing:.15em; }
 .topbtn { width:34px; height:34px; border-radius:11px; font-size:15px; flex:none; }
@@ -1126,7 +1126,7 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
 <body>
 <div class="app">
 <header class="top">
-  <div class="brand"><div class="brandmark">b</div><div><div class="brandname">BUDGET OS</div><div class="tagline">PLAN · TRACK · GROW</div></div></div>
+  <div class="brand"><img class="brandmark" src="./icons/icon-192.png" alt="BudgetOS app icon"><div><div class="brandname">BUDGET OS</div><div class="tagline">PLAN · TRACK · GROW</div></div></div>
   <button class="topbtn" onclick="toast('Your data is saved on this device')" aria-label="Sync status">♧</button>
   <button class="topbtn jarvis-topbtn" onclick="navigate('jarvis')" aria-label="Open Jarvis assistant">✧</button>
   <button class="topbtn" onclick="navigate('settings')" aria-label="Settings">⚙</button>
@@ -1137,7 +1137,7 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
 
 <!-- HOME -->
 <section class="screen active" id="home">
-  <div class="row between"><div><div class="eyebrow">YOUR MONEY AT A GLANCE</div><h1 style="font-size:14px">Good Morning, Buddy 👋</h1><div class="tiny">Here's your financial snapshot</div></div><div class="brandmark" style="width:34px;height:34px;border-radius:50%;font-size:15px">B</div></div>
+  <div class="row between"><div><div class="eyebrow">YOUR MONEY AT A GLANCE</div><h1 style="font-size:14px">Good Morning, Buddy 👋</h1><div class="tiny">Here's your financial snapshot</div></div><img class="brandmark" src="./icons/icon-192.png" alt="BudgetOS app icon" style="width:34px;height:34px;border-radius:50%;object-fit:cover"></div>
   <div class="hero" style="margin-top:12px"><div class="row"><div class="ico" style="font-size:22px;width:42px;height:42px">💰</div><div><div class="tiny">Monthly Income</div><div class="money" style="font-size:25px;margin:1px 0" id="homeIncome">₹50,000</div></div></div><div class="hero-foot"><div><span>Spent</span><b id="homeSpent">₹24,500</b></div><div style="text-align:right"><span>Remaining balance</span><b class="green" id="homeRemain">₹25,500</b></div></div></div>
   <div class="section"><h2>Fixed Commitments</h2><span class="tiny">Monthly</span></div>
   <div class="card" id="homeEmiSummary"></div>
