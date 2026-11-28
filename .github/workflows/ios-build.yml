@@ -41,6 +41,7 @@ jobs:
           node --check ios-feature-pack.js
           node --check ios-reference-layer.js
           node --check ios-complete-acceptance.js
+          node --check ios-reference-blueprint.js
           python3 - <<'PY'
           from pathlib import Path
           import re
