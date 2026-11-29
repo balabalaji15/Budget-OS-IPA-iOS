@@ -1,0 +1,1 @@
+This file exists to ensure the native Swift experiment branch starts its isolated GitHub Actions workflow when its Swift sources are committed. The production Tauri iOS workflow remains unchanged and is scoped to main.
