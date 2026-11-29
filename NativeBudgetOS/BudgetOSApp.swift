@@ -13,6 +13,8 @@ struct BudgetOSNativeApp: App {
             BudgetOSRootView()
                 .environmentObject(store)
                 .preferredColorScheme(store.isLight ? .light : .dark)
+                .background(AppPalette.background.ignoresSafeArea())
+                .ignoresSafeArea(.all)
         }
     }
 }
