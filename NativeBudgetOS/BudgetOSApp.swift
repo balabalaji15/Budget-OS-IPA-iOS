@@ -196,6 +196,916 @@ final class BudgetStore: ObservableObject {
 
 // MARK: - Navigation and edge-to-edge layout
 
+
+private struct GoogleDriveTokens: Codable {
+    var accessToken: String
+    var refreshToken: String?
+    var expiresAt: TimeInterval
+}
+
+@MainActor
+final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+    @Published private(set) var email = ""
+    @Published private(set) var isSignedIn = false
+    @Published private(set) var isBusy = false
+    @Published var statusMessage = "Google Drive is not connected."
+
+    private let clientID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleusercontent.com"
+    private let callbackScheme = "com.googleusercontent.apps.992722983409-v95basvmf0b41hsctac4nga5kpcapigt"
+    private let backupName = "BudgetOS Backup.json"
+    private let keychainService = "com.balabalaji.budgetos.google-drive"
+    private let keychainAccount = "oauth-tokens"
+    private var authSession: ASWebAuthenticationSession?
+
+    override init() {
+        super.init()
+        Task { await restoreSavedSession() }
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow }) ?? UIWindow()
+    }
+
+    func signIn() async {
+        guard !isBusy else { return }
+        isBusy = true
+        statusMessage = "Opening secure Google sign-in…"
+        defer { isBusy = false }
+        do {
+            let verifier = Self.randomURLSafeString(byteCount: 48)
+            let digest = Data(SHA256.hash(data: Data(verifier.utf8)))
+            let challenge = digest.base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+            let state = Self.randomURLSafeString(byteCount: 24)
+            var components = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+            components.queryItems = [
+                URLQueryItem(name: "client_id", value: clientID),
+                URLQueryItem(name: "redirect_uri", value: callbackScheme + ":/oauth2redirect"),
+                URLQueryItem(name: "response_type", value: "code"),
+                URLQueryItem(name: "scope", value: "openid email https://www.googleapis.com/auth/drive.file"),
+                URLQueryItem(name: "access_type", value: "offline"),
+                URLQueryItem(name: "prompt", value: "consent"),
+                URLQueryItem(name: "include_granted_scopes", value: "true"),
+                URLQueryItem(name: "state", value: state),
+                URLQueryItem(name: "code_challenge", value: challenge),
+                URLQueryItem(name: "code_challenge_method", value: "S256")
+            ]
+            guard let url = components.url else { throw DriveError.invalidURL }
+            let callback = try await authorizationCallback(for: url, expectedState: state)
+            guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "code" })?.value else {
+                throw DriveError.missingCode
+            }
+            let tokens = try makeTokens(from: await exchange(code: code, verifier: verifier), previous: readTokens())
+            saveTokens(tokens)
+            let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
+            email = user["email"] as? String ?? "Google account"
+            isSignedIn = true
+            statusMessage = "Connected as \(email). Backups are saved only when you choose Back up."
+        } catch {
+            statusMessage = "Google sign-in failed: \(error.localizedDescription)"
+        }
+    }
+
+    func backup(store: BudgetStore) async {
+        guard !isBusy else { return }
+        isBusy = true
+        statusMessage = "Preparing your BudgetOS backup…"
+        defer { isBusy = false }
+        do {
+            let tokens = try await validTokens()
+            let existing = try await findBackup(token: tokens.accessToken)
+            var snapshot = store.db
+            snapshot.removeValue(forKey: "auth")
+            let payload: [String: Any] = [
+                "app": "BudgetOS",
+                "formatVersion": 1,
+                "updatedAt": ISO8601DateFormatter().string(from: Date()),
+                "data": snapshot
+            ]
+            let backupData = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+            let metadata = try JSONSerialization.data(withJSONObject: ["name": backupName, "mimeType": "application/json"])
+            let boundary = "budgetos_" + Self.randomURLSafeString(byteCount: 18)
+            var body = Data()
+            body.append(Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
+            body.append(metadata)
+            body.append(Data("\r\n--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
+            body.append(backupData)
+            body.append(Data("\r\n--\(boundary)--".utf8))
+
+            let url: URL
+            let method: String
+            if let id = existing?["id"] as? String {
+                url = URL(string: "https://www.googleapis.com/upload/drive/v3/files/\(id)?uploadType=multipart")!
+                method = "PATCH"
+            } else {
+                url = URL(string: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")!
+                method = "POST"
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = method
+            request.httpBody = body
+            request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+            request.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            let result = try await performJSON(request)
+            store.db["auth"] = [
+                "mode": "google-drive", "localOnly": false, "email": email,
+                "lastDriveBackupAt": ISO8601DateFormatter().string(from: Date()),
+                "driveFileId": result["id"] as? String ?? existing?["id"] as? String ?? ""
+            ]
+            store.persist()
+            statusMessage = "Backup complete. BudgetOS data is saved in Google Drive."
+        } catch {
+            statusMessage = "Backup failed: \(error.localizedDescription)"
+        }
+    }
+
+    func restore(store: BudgetStore) async {
+        guard !isBusy else { return }
+        isBusy = true
+        statusMessage = "Looking for your BudgetOS backup…"
+        defer { isBusy = false }
+        do {
+            let tokens = try await validTokens()
+            guard let file = try await findBackup(token: tokens.accessToken),
+                  let fileID = file["id"] as? String else { throw DriveError.backupNotFound }
+            let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
+            var authorized = request
+            authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+            let data = try await performData(authorized)
+            guard let wrapper = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  wrapper["app"] as? String == "BudgetOS",
+                  wrapper["formatVersion"] as? Int == 1,
+                  let backup = wrapper["data"] as? [String: Any] else {
+                throw DriveError.unsupportedBackup
+            }
+            let local = try JSONSerialization.data(withJSONObject: backup, options: [.sortedKeys])
+            try store.restore(local)
+            store.db["auth"] = [
+                "mode": "google-drive", "localOnly": false, "email": email,
+                "driveFileId": fileID,
+                "lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())
+            ]
+            store.persist()
+            statusMessage = "Restore complete. BudgetOS data was restored from Google Drive."
+        } catch {
+            statusMessage = "Restore failed: \(error.localizedDescription)"
+        }
+    }
+
+    func disconnect(store: BudgetStore) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+        isSignedIn = false
+        email = ""
+        store.db["auth"] = ["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())]
+        store.persist()
+        statusMessage = "Google Drive disconnected. Local data and existing Drive backup were not deleted."
+    }
+
+    private func restoreSavedSession() async {
+        guard let saved = readTokens() else { return }
+        do {
+            let tokens = try await currentTokens(saved)
+            let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
+            email = user["email"] as? String ?? "Google account"
+            isSignedIn = true
+            statusMessage = "Connected as \(email)."
+        } catch {
+            isSignedIn = false
+            email = ""
+            statusMessage = "Google session expired. Sign in again to use Drive."
+        }
+    }
+
+    private func authorizationCallback(for url: URL, expectedState: String) async throws -> URL {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
+                self?.authSession = nil
+                if let error { continuation.resume(throwing: error); return }
+                guard let callback else { continuation.resume(throwing: DriveError.missingCallback); return }
+                let query = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                let state = query.first(where: { $0.name == "state" })?.value
+                guard state == expectedState else { continuation.resume(throwing: DriveError.stateMismatch); return }
+                if let oauthError = query.first(where: { $0.name == "error" })?.value {
+                    continuation.resume(throwing: DriveError.provider(oauthError)); return
+                }
+                continuation.resume(returning: callback)
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            authSession = session
+            if !session.start() {
+                authSession = nil
+                continuation.resume(throwing: DriveError.sessionUnavailable)
+            }
+        }
+    }
+
+    private func exchange(code: String, verifier: String) async throws -> [String: Any] {
+        var fields = URLComponents()
+        fields.queryItems = [
+            URLQueryItem(name: "client_id", value: clientID),
+            URLQueryItem(name: "code", value: code),
+            URLQueryItem(name: "code_verifier", value: verifier),
+            URLQueryItem(name: "grant_type", value: "authorization_code"),
+            URLQueryItem(name: "redirect_uri", value: callbackScheme + ":/oauth2redirect")
+        ]
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = fields.percentEncodedQuery?.data(using: .utf8)
+        return try await performJSON(request)
+    }
+
+    private func makeTokens(from json: [String: Any], previous: GoogleDriveTokens?) throws -> GoogleDriveTokens {
+        guard let access = json["access_token"] as? String else { throw DriveError.missingToken }
+        return GoogleDriveTokens(
+            accessToken: access,
+            refreshToken: json["refresh_token"] as? String ?? previous?.refreshToken,
+            expiresAt: Date().timeIntervalSince1970 + (json["expires_in"] as? Double ?? 3600)
+        )
+    }
+
+    private func validTokens() async throws -> GoogleDriveTokens {
+        guard let saved = readTokens() else { throw DriveError.notSignedIn }
+        return try await currentTokens(saved)
+    }
+
+    private func currentTokens(_ saved: GoogleDriveTokens) async throws -> GoogleDriveTokens {
+        if saved.expiresAt > Date().timeIntervalSince1970 + 60 { return saved }
+        guard let refresh = saved.refreshToken else { throw DriveError.reauthentication }
+        var fields = URLComponents()
+        fields.queryItems = [
+            URLQueryItem(name: "client_id", value: clientID),
+            URLQueryItem(name: "refresh_token", value: refresh),
+            URLQueryItem(name: "grant_type", value: "refresh_token")
+        ]
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = fields.percentEncodedQuery?.data(using: .utf8)
+        let json = try await performJSON(request)
+        var next = try makeTokens(from: json, previous: saved)
+        if next.refreshToken == nil { next.refreshToken = refresh }
+        saveTokens(next)
+        return next
+    }
+
+    private func findBackup(token: String) async throws -> [String: Any]? {
+        var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: "name = '\(backupName)' and trashed = false"),
+            URLQueryItem(name: "spaces", value: "drive"),
+            URLQueryItem(name: "pageSize", value: "20"),
+            URLQueryItem(name: "orderBy", value: "modifiedTime desc"),
+            URLQueryItem(name: "fields", value: "files(id,name,modifiedTime,size)")
+        ]
+        let result = try await getJSON(components.url!, token: token)
+        return (result["files"] as? [[String: Any]])?.first
+    }
+
+    private func getJSON(_ urlString: String, token: String) async throws -> [String: Any] {
+        guard let url = URL(string: urlString) else { throw DriveError.invalidURL }
+        return try await getJSON(url, token: token)
+    }
+
+    private func getJSON(_ url: URL, token: String) async throws -> [String: Any] {
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return try await performJSON(request)
+    }
+
+    private func performJSON(_ request: URLRequest) async throws -> [String: Any] {
+        let data = try await performData(request)
+        guard let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DriveError.invalidResponse
+        }
+        return result
+    }
+
+    private func performData(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw DriveError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else {
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let message = json?["error_description"] as? String
+                ?? (json?["error"] as? [String: Any])?["message"] as? String
+                ?? "Google request failed (\(http.statusCode))."
+            throw DriveError.http(message)
+        }
+        return data
+    }
+
+    private func readTokens() -> GoogleDriveTokens? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return try? JSONDecoder().decode(GoogleDriveTokens.self, from: data)
+    }
+
+    private func saveTokens(_ tokens: GoogleDriveTokens) {
+        guard let data = try? JSONEncoder().encode(tokens) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    private static func randomURLSafeString(byteCount: Int) -> String {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        let result = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        if result != errSecSuccess { return UUID().uuidString.replacingOccurrences(of: "-", with: "") }
+        return Data(bytes).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private enum DriveError: LocalizedError {
+        case invalidURL, missingCode, missingCallback, stateMismatch, sessionUnavailable
+        case provider(String), missingToken, notSignedIn, reauthentication, backupNotFound
+        case unsupportedBackup, invalidResponse, http(String)
+        var errorDescription: String? {
+            switch self {
+            case .invalidURL: "Could not create the Google authorization URL."
+            case .missingCode: "Google did not return an authorization code."
+            case .missingCallback: "Google sign-in did not return to BudgetOS."
+            case .stateMismatch: "Google sign-in state check failed. Please try again."
+            case .sessionUnavailable: "The secure browser session could not be started."
+            case .provider(let value): value
+            case .missingToken: "Google did not return an access token."
+            case .notSignedIn: "Sign in with Google first."
+            case .reauthentication: "Your Google session expired. Please sign in again."
+            case .backupNotFound: "No BudgetOS backup was found in this Google Drive account."
+            case .unsupportedBackup: "The selected Drive file is not a supported BudgetOS backup."
+            case .invalidResponse: "Google returned an invalid response."
+            case .http(let value): value
+            }
+        }
+    }
+}
+
+struct OnboardingFlowScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @EnvironmentObject private var drive: GoogleDriveService
+    @State private var step = 0
+    @State private var name = ""
+    @State private var income = ""
+    @State private var selected = Set(["Housing", "Food & Groceries", "Transport", "Bills & Utilities", "Personal", "Savings"])
+    @State private var budgets: [String: String] = [:]
+    @State private var priority = "debt"
+    @State private var loaded = false
+    @State private var errorMessage = ""
+    private let options = ["Housing", "Food & Groceries", "Transport", "Bills & Utilities", "Subscriptions", "Health", "Personal", "Education", "Savings", "Debt / EMI"]
+
+    var body: some View {
+        ZStack {
+            AppPalette.background.ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 17) {
+                    Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 86, height: 86)
+                        .clipShape(RoundedRectangle(cornerRadius: 23))
+                    Text("BUDGET OS").font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .tracking(1.6).foregroundStyle(AppPalette.lavender)
+                    Text(stepTitle).font(.system(size: 25, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text).multilineTextAlignment(.center)
+                    Text(stepSubtitle).font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    if step > 0 {
+                        HStack(spacing: 6) {
+                            ForEach(1...4, id: \.self) { index in
+                                Capsule().fill(index <= step ? AppPalette.purple : AppPalette.card).frame(height: 5)
+                            }
+                        }
+                    }
+                    Group {
+                        switch step {
+                        case 0: signInStep
+                        case 1: profileStep
+                        case 2: incomeStep
+                        case 3: categoriesStep
+                        default: priorityStep
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !errorMessage.isEmpty {
+                        Text(errorMessage).font(.system(size: 11)).foregroundStyle(AppPalette.pink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if step > 0 {
+                        HStack(spacing: 10) {
+                            Button("Back") { step = max(0, step - 1); errorMessage = "" }
+                                .buttonStyle(.bordered).tint(AppPalette.muted)
+                            Button(step == 4 ? "Finish setup" : "Continue") { advance() }
+                                .buttonStyle(.borderedProminent).tint(AppPalette.purple).frame(maxWidth: .infinity)
+                        }
+                    }
+                    Button("Set up later") { skipSetup() }
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    Text("Your data stays on this iPhone unless you choose to connect Google Drive.")
+                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 22).padding(.top, 34).padding(.bottom, 36)
+                .frame(maxWidth: 520).frame(maxWidth: .infinity)
+            }
+        }
+        .onAppear(perform: loadCurrentData)
+    }
+
+    private var stepTitle: String {
+        ["Sign in & Sync", "Welcome", "Monthly income", "Choose your categories", "Set your priority"][min(step, 4)]
+    }
+    private var stepSubtitle: String {
+        switch step {
+        case 0: "Sign in with Google to connect your BudgetOS account and Google Drive."
+        case 1: "Create your local BudgetOS profile."
+        case 2: "Set your regular monthly take-home income."
+        case 3: "Choose your categories and monthly budgets."
+        default: "Choose what BudgetOS should prioritize."
+        }
+    }
+
+    private var signInStep: some View {
+        VStack(spacing: 12) {
+            Button {
+                Task {
+                    await drive.signIn()
+                    if drive.isSignedIn { step = 1; errorMessage = "" }
+                    else { errorMessage = drive.statusMessage }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Text("G").font(.system(size: 20, weight: .bold)).foregroundStyle(Color(hex: 0x4285F4))
+                    Text(drive.isBusy ? "Connecting…" : "Sign in with Google")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(hex: 0x201B27))
+                }
+                .frame(maxWidth: .infinity).frame(height: 52)
+                .background(.white, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .disabled(drive.isBusy)
+            Button("Continue locally") { step = 1; errorMessage = "" }
+                .buttonStyle(.borderedProminent).tint(AppPalette.purple)
+                .frame(maxWidth: .infinity).frame(height: 48)
+            if drive.isSignedIn {
+                Label("Connected as \(drive.email)", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 11)).foregroundStyle(AppPalette.green)
+            }
+            Text(drive.statusMessage).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                .multilineTextAlignment(.center)
+            Text("You can connect or disconnect Google Drive later from Settings.")
+                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var profileStep: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("What should we call you?").font(.system(size: 12, weight: .semibold))
+            TextField("Your name", text: $name).textContentType(.name)
+                .padding(13).background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(15).nativeCard()
+    }
+
+    private var incomeStep: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Monthly income (₹)").font(.system(size: 12, weight: .semibold))
+            TextField("Enter amount", text: $income).keyboardType(.decimalPad)
+                .padding(13).background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(15).nativeCard()
+    }
+
+    private var categoriesStep: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(options, id: \.self) { item in
+                Toggle(item, isOn: Binding(
+                    get: { selected.contains(item) },
+                    set: { isOn in if isOn { selected.insert(item) } else { selected.remove(item) } }
+                )).tint(AppPalette.purple)
+            }
+            Divider()
+            ForEach(options.filter { selected.contains($0) }, id: \.self) { item in
+                HStack {
+                    Text(item).font(.system(size: 11))
+                    Spacer()
+                    TextField("Monthly ₹", text: Binding(
+                        get: { budgets[item] ?? "" },
+                        set: { budgets[item] = $0 }
+                    ))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 100)
+                }
+            }
+        }
+        .padding(15).nativeCard()
+    }
+
+    private var priorityStep: some View {
+        VStack(spacing: 8) {
+            ForEach([("debt", "Debt first"), ("balance", "Balanced budget"), ("savings", "Build savings"), ("goals", "Reach a goal")], id: \.0) { item in
+                Button { priority = item.0 } label: {
+                    HStack {
+                        Text(item.1).font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        Image(systemName: priority == item.0 ? "largecircle.fill.circle" : "circle")
+                    }
+                    .foregroundStyle(priority == item.0 ? AppPalette.lavender : AppPalette.text)
+                    .padding(13).background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func loadCurrentData() {
+        guard !loaded else { return }
+        loaded = true
+        let profile = store.db["profile"] as? [String: Any] ?? [:]
+        name = profile["name"] as? String ?? ""
+        income = number(store.db["income"]) > 0 ? String(number(store.db["income"])) : ""
+        if !store.categories.isEmpty {
+            selected = Set(store.categories.compactMap { $0["name"] as? String })
+            for row in store.categories {
+                if let title = row["name"] as? String { budgets[title] = String(number(row["budget"])) }
+            }
+        }
+    }
+
+    private func advance() {
+        errorMessage = ""
+        if step == 1 && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errorMessage = "Enter your name to continue."
+            return
+        }
+        if step == 2 && (Double(income) == nil || (Double(income) ?? -1) < 0) {
+            errorMessage = "Enter a valid monthly income."
+            return
+        }
+        if step < 4 { step += 1; return }
+        finishSetup()
+    }
+
+    private func finishSetup() {
+        let iconMap = [
+            "Housing": "🏠", "Food & Groceries": "🛒", "Transport": "🚗",
+            "Bills & Utilities": "💡", "Subscriptions": "🎧", "Health": "🩺",
+            "Personal": "👤", "Education": "📚", "Savings": "💰", "Debt / EMI": "💳"
+        ]
+        var rows = store.categories
+        for item in options where selected.contains(item) {
+            if let index = rows.firstIndex(where: { ($0["name"] as? String) == item }) {
+                if let amount = Double(budgets[item] ?? "") { rows[index]["budget"] = amount }
+            } else {
+                rows.append([
+                    "id": UUID().uuidString, "name": item,
+                    "kind": item == "Savings" ? "saving" : "expense",
+                    "budget": Double(budgets[item] ?? "") ?? 0,
+                    "icon": iconMap[item] ?? "•",
+                    "group": item == "Savings" ? "saving" : (item == "Debt / EMI" ? "fixed" : "living"),
+                    "fixedEnabled": item == "Debt / EMI", "dueDay": 1
+                ])
+            }
+        }
+        store.db["profile"] = ["name": name.trimmingCharacters(in: .whitespacesAndNewlines), "onboardingCompleted": true]
+        store.db["income"] = Double(income) ?? number(store.db["income"])
+        store.db["categories"] = rows
+        store.db["onboarding"] = [
+            "completed": true, "iosSetupFlowVersion": 2, "priority": priority,
+            "completedAt": ISO8601DateFormatter().string(from: Date())
+        ]
+        var settings = store.db["settings"] as? [String: Any] ?? [:]
+        settings["priority"] = priority
+        store.db["settings"] = settings
+        store.persist()
+    }
+
+    private func skipSetup() {
+        store.db["onboarding"] = ["completed": true, "iosSetupFlowVersion": 2, "skipped": true]
+        var profile = store.db["profile"] as? [String: Any] ?? [:]
+        profile["onboardingCompleted"] = true
+        store.db["profile"] = profile
+        store.persist()
+    }
+}
+
+struct SettingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @EnvironmentObject private var drive: GoogleDriveService
+    @State private var confirmRestore = false
+    @State private var confirmDisconnect = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(spacing: 10) {
+                Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 42, height: 42)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Settings").font(.system(size: 20, weight: .bold))
+                    Text("Customize your BudgetOS experience").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                }
+            }
+            group("PERSONAL") {
+                link("Profile & Account", "person.crop.circle", destination: ProfileSettingsScreen())
+                link("Appearance & Themes", "paintpalette", destination: DestinationDetailScreen(destination: .appearance))
+            }
+            group("PREFERENCES") {
+                link("Notifications & Alerts", "bell.badge", destination: NotificationSettingsScreen())
+            }
+            group("DATA & BACKUP") {
+                link("Backup & Restore", "externaldrive", destination: BackupSettingsScreen())
+                link("Manage Data", "slider.horizontal.3", destination: ManageDataSettingsScreen())
+            }
+            group("SECURITY") {
+                link("App Lock", "lock.shield", destination: AppLockSettingsScreen())
+            }
+            group("INFORMATION") {
+                link("About BudgetOS", "info.circle", destination: AboutBudgetOSScreen())
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                Text("GOOGLE ACCOUNT & DRIVE").font(.system(size: 10, weight: .heavy)).tracking(1).foregroundStyle(AppPalette.muted)
+                VStack(alignment: .leading, spacing: 10) {
+                    if drive.isSignedIn {
+                        Label("Connected", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.green)
+                        Text(drive.email).font(.system(size: 13, weight: .semibold))
+                        HStack {
+                            Button { Task { await drive.backup(store: store) } } label: {
+                                Label("Back up", systemImage: "icloud.and.arrow.up")
+                            }.buttonStyle(.borderedProminent).tint(AppPalette.purple)
+                            Button { confirmRestore = true } label: {
+                                Label("Restore", systemImage: "icloud.and.arrow.down")
+                            }.buttonStyle(.bordered)
+                        }
+                        Button("Disconnect Google Drive", role: .destructive) { confirmDisconnect = true }
+                            .font(.system(size: 12))
+                    } else {
+                        Button { Task { await drive.signIn() } } label: {
+                            Label(drive.isBusy ? "Connecting…" : "Sign in with Google", systemImage: "g.circle.fill")
+                                .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        }
+                        .buttonStyle(.borderedProminent).tint(AppPalette.purple).disabled(drive.isBusy)
+                    }
+                    Text(drive.statusMessage).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14).nativeCard()
+            }
+        }
+        .padding(.vertical, 8)
+        .alert("Restore BudgetOS backup?", isPresented: $confirmRestore) {
+            Button("Cancel", role: .cancel) {}
+            Button("Restore", role: .destructive) { Task { await drive.restore(store: store) } }
+        } message: {
+            Text("This replaces the data currently on this iPhone. Export a local backup first if needed.")
+        }
+        .alert("Disconnect Google Drive?", isPresented: $confirmDisconnect) {
+            Button("Cancel", role: .cancel) {}
+            Button("Disconnect", role: .destructive) { drive.disconnect(store: store) }
+        } message: {
+            Text("Your local data and the backup in Google Drive will not be deleted.")
+        }
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).font(.system(size: 10, weight: .heavy)).tracking(1).foregroundStyle(AppPalette.muted)
+            VStack(spacing: 0, content: content).padding(.horizontal, 13).nativeCard()
+        }
+    }
+
+    private func link<Destination: View>(_ title: String, _ symbol: String, destination: Destination) -> some View {
+        NavigationLink(destination: destination) {
+            HStack(spacing: 11) {
+                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppPalette.lavender).frame(width: 24)
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(AppPalette.text)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.muted)
+            }
+            .padding(.vertical, 13).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ProfileSettingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @State private var name = ""
+    @State private var income = ""
+    @State private var saved = false
+    var body: some View {
+        Form {
+            Section("Profile") {
+                TextField("Name", text: $name)
+                TextField("Monthly income (₹)", text: $income).keyboardType(.decimalPad)
+            }
+            Section {
+                Button("Save changes") {
+                    var profile = store.db["profile"] as? [String: Any] ?? [:]
+                    profile["name"] = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    store.db["profile"] = profile
+                    if let value = Double(income) { store.db["income"] = value }
+                    store.persist()
+                    saved = true
+                }
+            }
+        }
+        .navigationTitle("Profile & Account")
+        .onAppear {
+            name = (store.db["profile"] as? [String: Any])?["name"] as? String ?? ""
+            income = String(number(store.db["income"]))
+        }
+        .alert("Profile saved", isPresented: $saved) { Button("OK", role: .cancel) {} }
+    }
+}
+
+struct NotificationSettingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @State private var enabled = true
+    @State private var budgetAlerts = true
+    @State private var billReminders = true
+    @State private var emiReminders = true
+    var body: some View {
+        Form {
+            Section("Notifications & Alerts") {
+                Toggle("Allow BudgetOS notifications", isOn: $enabled)
+                    .onChange(of: enabled) { _, value in store.setSetting("notificationsEnabled", value: value) }
+                Toggle("Budget limit alerts", isOn: $budgetAlerts)
+                    .onChange(of: budgetAlerts) { _, value in store.setSetting("budgetAlerts", value: value) }
+                    .disabled(!enabled)
+                Toggle("Bill due reminders", isOn: $billReminders)
+                    .onChange(of: billReminders) { _, value in store.setSetting("billReminders", value: value) }
+                    .disabled(!enabled)
+                Toggle("EMI reminders", isOn: $emiReminders)
+                    .onChange(of: emiReminders) { _, value in store.setSetting("emiReminders", value: value) }
+                    .disabled(!enabled)
+            }
+        }
+        .navigationTitle("Notifications & Alerts")
+        .onAppear {
+            let settings = store.db["settings"] as? [String: Any] ?? [:]
+            enabled = settings["notificationsEnabled"] as? Bool ?? true
+            budgetAlerts = settings["budgetAlerts"] as? Bool ?? true
+            billReminders = settings["billReminders"] as? Bool ?? true
+            emiReminders = settings["emiReminders"] as? Bool ?? true
+        }
+    }
+}
+
+struct BackupSettingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @State private var exportBackup = false
+    @State private var importBackup = false
+    @State private var confirmRestore = false
+    @State private var importedData: Data?
+    @State private var message = ""
+    @State private var showingMessage = false
+    var body: some View {
+        Form {
+            Section("Local backup") {
+                Button { exportBackup = true } label: { Label("Export BudgetOS backup", systemImage: "square.and.arrow.up") }
+                Button { importBackup = true } label: { Label("Restore local backup", systemImage: "square.and.arrow.down") }
+            }
+            Section("Included data") {
+                Text("Profile, categories, entries, EMIs, assets, liabilities, goals, recurring payments, card references and preferences.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Backup & Restore")
+        .fileExporter(isPresented: $exportBackup, document: BudgetBackupDocument(data: store.backupData() ?? Data()),
+                      contentType: .json, defaultFilename: "BudgetOS-Backup") { result in
+            if case .failure(let error) = result { message = error.localizedDescription; showingMessage = true }
+        }
+        .fileImporter(isPresented: $importBackup, allowedContentTypes: [.json]) { result in
+            do { importedData = try Data(contentsOf: result.get()); confirmRestore = true }
+            catch { message = error.localizedDescription; showingMessage = true }
+        }
+        .alert("Restore this backup?", isPresented: $confirmRestore) {
+            Button("Cancel", role: .cancel) { importedData = nil }
+            Button("Restore", role: .destructive) {
+                do {
+                    if let data = importedData { try store.restore(data) }
+                    message = "Backup restored."
+                } catch { message = error.localizedDescription }
+                importedData = nil
+                showingMessage = true
+            }
+        } message: { Text("This replaces the data currently stored on this iPhone.") }
+        .alert("Backup", isPresented: $showingMessage) { Button("OK", role: .cancel) {} } message: { Text(message) }
+    }
+}
+
+struct ManageDataSettingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @State private var confirmClear = false
+    @State private var cleared = false
+    var body: some View {
+        Form {
+            Section("Stored on this iPhone") {
+                LabeledContent("Categories", value: "\(store.categories.count)")
+                LabeledContent("Transactions", value: "\(store.entries.count)")
+                LabeledContent("Loans & EMIs", value: "\(store.loans.count)")
+                LabeledContent("Assets", value: "\(store.assets.count)")
+                LabeledContent("Liabilities", value: "\(store.liabilities.count)")
+                LabeledContent("Savings goals", value: "\(store.goals.count)")
+            }
+            Section {
+                Button("Delete all BudgetOS data", role: .destructive) { confirmClear = true }
+            } footer: {
+                Text("Export a backup before deleting. This cannot be undone.")
+            }
+        }
+        .navigationTitle("Manage Data")
+        .confirmationDialog("Delete all BudgetOS data from this iPhone?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Delete all data", role: .destructive) {
+                store.db = [
+                    "income": 0.0, "categories": [[String: Any]](), "entries": [[String: Any]](),
+                    "loans": [[String: Any]](), "assets": [[String: Any]](), "liabilities": [[String: Any]](),
+                    "goals": [[String: Any]](), "recurringPayments": [[String: Any]](),
+                    "paymentCards": [[String: Any]](), "bankAccounts": [[String: Any]](),
+                    "chatHistory": [[String: Any]](), "jarvisMemory": [[String: Any]](),
+                    "settings": ["animations": true, "glow": true, "smooth": true],
+                    "profile": [:], "theme": "purple", "onboarding": ["completed": true]
+                ]
+                store.persist()
+                cleared = true
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Data deleted", isPresented: $cleared) { Button("OK", role: .cancel) {} }
+    }
+}
+
+struct AppLockSettingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @State private var enabled = false
+    @State private var status = ""
+    var body: some View {
+        Form {
+            Section("Device security") {
+                Toggle("Require device authentication", isOn: $enabled)
+                    .onChange(of: enabled) { _, value in
+                        if value {
+                            let context = LAContext()
+                            var error: NSError?
+                            guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+                                enabled = false
+                                status = error?.localizedDescription ?? "Set a device passcode first."
+                                return
+                            }
+                        }
+                        store.setSetting("appLockEnabled", value: value)
+                    }
+                Text("This preference is stored locally. The device-authentication lock screen is not yet enabled in this build.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if !status.isEmpty { Text(status).foregroundStyle(.orange) }
+        }
+        .navigationTitle("App Lock")
+        .onAppear {
+            enabled = (store.db["settings"] as? [String: Any])?["appLockEnabled"] as? Bool ?? false
+        }
+    }
+}
+
+struct AboutBudgetOSScreen: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 88, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+            Text("BudgetOS").font(.system(size: 22, weight: .bold, design: .rounded))
+            Text("PLAN · TRACK · GROW").font(.system(size: 10, weight: .semibold)).tracking(1.2)
+                .foregroundStyle(AppPalette.muted)
+            Text("Native iOS edition").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+        .navigationTitle("About BudgetOS")
+    }
+}
+
+
 enum BudgetTab: String, CaseIterable {
     case home = "Home", budget = "Budget", spending = "Spending", netWorth = "Net Worth"
     var symbol: String {
