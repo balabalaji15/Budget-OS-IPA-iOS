@@ -207,7 +207,7 @@ struct BudgetOSRootView: View {
 
     var body: some View {
         ZStack {
-            AppPalette.background.ignoresSafeArea()
+            AppPalette.background
             Group {
                 switch tab {
                 case .home: DashboardScreen(onOpen: open)
@@ -218,7 +218,8 @@ struct BudgetOSRootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomDock }
+        // Lay out against the physical screen bounds first; place the chrome as overlays.
+        .ignoresSafeArea(.all)
         .overlay(alignment: .top) {
             HStack {
                 BrandMark()
@@ -231,12 +232,15 @@ struct BudgetOSRootView: View {
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(AppPalette.lavender)
             .padding(.horizontal, 18)
-            .padding(.top, 5)
+            .padding(.top, 58)
             .padding(.bottom, 9)
-            // Extend the toolbar surface behind the iPhone status-bar/notch region.
             .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
         }
-        .background(AppPalette.background.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            bottomDock
+                .padding(.bottom, 28)
+                .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
+        }
         .sheet(item: $sheet) { item in
             NativeFormSheet(kind: item)
                 .environmentObject(store)
@@ -250,8 +254,6 @@ struct BudgetOSRootView: View {
         }
         .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BudgetOS-Backup") { _ in }
         .alert("BudgetOS", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
-        // The entire app shell must occupy the physical display, not only the safe-area content rectangle.
-        .ignoresSafeArea(.all)
     }
 
     private var bottomDock: some View {
@@ -273,8 +275,6 @@ struct BudgetOSRootView: View {
         .padding(.horizontal, 11)
         .padding(.top, 9)
         .padding(.bottom, 5)
-        // The dock's material must continue behind the home-indicator safe area.
-        .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
     }
 
