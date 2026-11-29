@@ -173,5 +173,60 @@ window.jarvisReply=function(q){
  if(/export.*csv/.test(low)){bosxExportCSV();return 'I started exporting your transaction CSV.'}
  return oldJarvis?oldJarvis(q):'I can summarize your BudgetOS records and help with goals, recurring payments, cards and monthly reports.';
 };
-window.addEventListener('load',()=>{ensure();if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)});
+
+/* First-run account gate and vertically centered onboarding for iOS. */
+const authStyle=document.createElement('style');
+authStyle.textContent=`
+.bosx-backdrop{align-items:center!important;justify-content:center!important;overflow-y:auto!important;padding:calc(18px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom))!important}
+.bosx-sheet{width:min(520px,100%)!important;max-height:calc(100dvh - 42px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;margin:auto!important;display:flex!important;flex-direction:column;justify-content:center;overflow-y:auto!important}
+.bosx-sheet>.eyebrow,.bosx-sheet>#bosxTitle,.bosx-sheet #bosxBody>p,.bosx-sheet #bosxBody>label{text-align:center}
+.bosx-sheet #bosxBody .bosx-chiprow{justify-content:center}
+.bosx-sheet #bosxBody .bosx-budget-list{max-height:25dvh;overflow-y:auto}
+.bosx-sheet>.row:last-of-type{max-width:390px;width:100%;margin:16px auto 0}
+.bosx-sheet #bosxSkip{align-self:center}
+.bosx-auth-backdrop{position:fixed;inset:0;z-index:12050;display:none;align-items:center;justify-content:center;overflow-y:auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 20%,#38205c 0%,#171027 45%,#090714 100%)}
+.bosx-auth-backdrop.open{display:flex}
+.bosx-auth-card{width:min(430px,100%);min-height:min(650px,86dvh);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 22px;border-radius:28px;border:1px solid #69468a;background:linear-gradient(150deg,#24183aee,#120e20f5);box-shadow:0 24px 80px #0008}
+.bosx-auth-logo{width:92px;height:92px;object-fit:cover;border-radius:23px;margin-bottom:22px;box-shadow:0 10px 35px #a04bff38}
+.bosx-auth-title{font-size:28px;line-height:1.15;font-weight:850;letter-spacing:-.04em;margin:0 0 10px;color:#fff}
+.bosx-auth-sub{font-size:13px;line-height:1.55;color:#c8bdd9;max-width:300px;margin:0 auto 27px}
+.bosx-google-btn{width:100%;max-width:330px;min-height:52px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px solid #e5e1eb;border-radius:15px;background:#fff;color:#272331;font-size:14px;font-weight:750;box-shadow:0 7px 20px #0003}
+.bosx-google-g{font-family:Arial,sans-serif;font-size:22px;font-weight:900;color:#4285f4}
+.bosx-local-btn{width:100%;max-width:330px;min-height:49px;border:1px solid #76579a;border-radius:15px;background:#302047;color:#f1e8ff;font-weight:700;font-size:13px;margin-top:12px}
+.bosx-auth-note{max-width:310px;min-height:32px;margin:16px auto 0;color:#b6a9c7;font-size:10px;line-height:1.5}
+.bosx-auth-status{max-width:330px;margin:14px auto 0;color:#ffd79a;font-size:11px;line-height:1.5}
+.bosx-auth-divider{display:flex;align-items:center;gap:12px;width:100%;max-width:330px;margin:19px 0 4px;color:#9f91b2;font-size:10px}
+.bosx-auth-divider:before,.bosx-auth-divider:after{content:"";height:1px;flex:1;background:#554267}
+`;
+document.head.appendChild(authStyle);
+const authOverlay=document.createElement('div');
+authOverlay.className='bosx-auth-backdrop';
+authOverlay.id='bosxAuthGate';
+authOverlay.innerHTML=`
+ <div class="bosx-auth-card" role="dialog" aria-modal="true" aria-labelledby="bosxAuthTitle">
+  <img class="bosx-auth-logo" src="./icons/icon-192.png" alt="BudgetOS">
+  <div class="eyebrow" style="margin-bottom:10px">PLAN · TRACK · GROW</div>
+  <h1 class="bosx-auth-title" id="bosxAuthTitle">Welcome to BudgetOS</h1>
+  <p class="bosx-auth-sub">Sign in with Google to keep your budgets, transactions and settings in sync across your devices.</p>
+  <button type="button" class="bosx-google-btn" id="bosxGoogleSignIn"><span class="bosx-google-g">G</span><span>Continue with Google</span></button>
+  <div class="bosx-auth-status" id="bosxAuthStatus" role="status" aria-live="polite"></div>
+  <div class="bosx-auth-divider">OR</div>
+  <button type="button" class="bosx-local-btn" id="bosxContinueLocal">Continue on this device</button>
+  <p class="bosx-auth-note">Device-only mode keeps your data on this iPhone. Google cloud sync requires the app's Firebase and Google sign-in project connection.</p>
+ </div>`;
+document.body.appendChild(authOverlay);
+function authMessage(message){const host=$('bosxAuthStatus');if(host)host.textContent=message||''}
+function continueLocally(){
+ db.auth={...(db.auth||{}),mode:'local',localOnly:true,continuedAt:new Date().toISOString()};
+ saveData();
+ authOverlay.classList.remove('open');
+ if(!db.onboarding?.completed&&!db.profile?.onboardingCompleted)startOnboarding(false);
+ else toast('Using this device only · Cloud sync is off');
+}
+function openGoogleAccountGate(){authMessage('Google sign-in is not connected yet. To activate secure Google login and cloud sync, this app needs its Firebase project configuration and Google OAuth client setup.');authOverlay.classList.add('open')}
+window.bosxOpenGoogleAccount=openGoogleAccountGate;
+$('bosxGoogleSignIn').onclick=openGoogleAccountGate;
+$('bosxContinueLocal').onclick=continueLocally;
+
+window.addEventListener('load',()=>{ensure();const menu=$('settingsMenu');if(menu&&!menu.querySelector('[data-bosx-cloud-sync]')){const row=document.createElement('button');row.type='button';row.className='menurow';row.dataset.bosxCloudSync='1';row.style.cssText='width:100%;text-align:left';row.innerHTML='<span class="ico">☁</span><span class="grow">Google Account & Cloud Sync</span><span class="tiny">Manage</span>›';row.onclick=openGoogleAccountGate;menu.appendChild(row)}if(!db.auth?.mode){authOverlay.classList.add('open');return}if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)});
 })();
