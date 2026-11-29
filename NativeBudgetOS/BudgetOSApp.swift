@@ -948,6 +948,15 @@ struct SettingsScreen: View {
             group("INFORMATION") {
                 link("About BudgetOS", "info.circle", destination: AboutBudgetOSScreen())
             }
+            group("MORE FEATURES") {
+                link("EMI Tracker", "calendar.badge.clock", destination: DestinationDetailScreen(destination: .emi))
+                link("JARVIS", "sparkles", destination: DestinationDetailScreen(destination: .jarvis))
+                link("Insights", "lightbulb", destination: DestinationDetailScreen(destination: .insights))
+                link("Savings Goals", "target", destination: DestinationDetailScreen(destination: .goals))
+                link("Recurring Payments", "repeat", destination: DestinationDetailScreen(destination: .recurring))
+                link("Payment Cards", "creditcard", destination: DestinationDetailScreen(destination: .cards))
+                link("Budget Coach", "chart.bar.doc.horizontal", destination: DestinationDetailScreen(destination: .coach))
+            }
             VStack(alignment: .leading, spacing: 9) {
                 Text("GOOGLE ACCOUNT & DRIVE").font(.system(size: 10, weight: .heavy)).tracking(1).foregroundStyle(AppPalette.muted)
                 VStack(alignment: .leading, spacing: 10) {
@@ -2028,7 +2037,7 @@ struct NativeFormSheet: View {
     @State private var rate = ""
     @State private var startDate = ""
     @State private var endDate = ""
-    @State private var kindChoice = "UPI"
+    @State private var kindChoice = ""
     @State private var entryDate = Date()
 
     private var isEntryForm: Bool {
@@ -2073,7 +2082,8 @@ struct NativeFormSheet: View {
                 Spacer()
                 VStack(spacing: 3) {
                     Text(title).font(.system(size: 18, weight: .bold))
-                    Text("Add a new expense (spending)").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                    Text(kind == .income ? "Record money received" : kind == .transaction ? "Record a new transaction" : "Add a new expense (spending)")
+                        .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                 }
                 Spacer()
                 Button("Save") { save() }
@@ -2108,6 +2118,7 @@ struct NativeFormSheet: View {
                     entryDivider
                     entryRow(iconName: "wallet.pass", title: "Account") {
                         Picker("Select Account", selection: $kindChoice) {
+                            Text("Select Account").tag("")
                             Text("UPI").tag("UPI")
                             Text("Cash").tag("Cash")
                             Text("Bank Account").tag("Bank Account")
