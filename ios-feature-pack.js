@@ -55,7 +55,7 @@ const steps=[
  ()=>'<p class="sub">What should your BudgetOS coach prioritize?</p><div class="bosx-chiprow">'+[['debt','Debt first'],['balance','Balanced budget'],['savings','Build savings'],['goals','Reach a goal']].map(([v,n])=>'<button type="button" class="bosx-chip '+(setup.priority===v?'selected':'')+'" data-bosx-priority="'+v+'">'+n+'</button>').join('')+'</div><p class="tiny" style="margin-top:14px">You can change your categories and priorities anytime in the app.</p>'
 ];
 function drawStep(){
- $('bosxTitle').textContent=['Your profile','Monthly income','Choose your categories','Set your priority'][step];
+ $('bosxTitle').textContent=['Welcome','Monthly income','Choose your categories','Set your priority'][step];
  $('bosxStep').textContent=(step+1)+' / 4';$('bosxProgress').style.width=((step+1)*25)+'%';
  $('bosxBody').innerHTML=steps[step]();
  $('bosxBack').style.visibility=step===0?'hidden':'visible';$('bosxNext').textContent=step===3?'Finish setup':'Continue';
@@ -65,7 +65,7 @@ function drawStep(){
 }
 function startOnboarding(force=false){
  ensure();if(!force&&db.onboarding.completed)return;
- step=0;setup.name=db.profile?.name||'';setup.income=String(db.income||'');setup.categories=['Housing','Food & Groceries','Transport','Bills & Utilities','Personal','Savings'];setup.categoryBudgets={};(db.categories||[]).forEach(c=>{if(setup.categories.includes(c.name))setup.categoryBudgets[c.name]=String(c.budget||'')});drawStep();overlay.classList.add('open');
+ step=0;setup.name=db.profile?.name||'';setup.income=String(db.income||'');setup.categories=Array.isArray(db.categories)&&db.categories.length?db.categories.map(c=>String(c.name||'Category')):['Housing','Food & Groceries','Transport','Bills & Utilities','Personal','Savings'];setup.categoryBudgets={};(db.categories||[]).forEach(c=>{setup.categoryBudgets[c.name]=String(c.budget??'')});drawStep();overlay.classList.add('open');
 }
 $('bosxBack').onclick=()=>{if(step>0){step--;drawStep()}};
 $('bosxNext').onclick=()=>{
@@ -76,7 +76,7 @@ $('bosxNext').onclick=()=>{
  const old=db.categories||[];const iconMap={'Housing':'🏠','Food & Groceries':'🛒','Transport':'🚗','Bills & Utilities':'💡','Subscriptions':'🎧','Health':'🩺','Personal':'👤','Education':'📚','Savings':'💰','Debt / EMI':'💳'};
  db.profile={...(db.profile||{}),name:setup.name,onboardingCompleted:true};
  db.income=Number(setup.income)||0;
- db.categories=setup.categories.map((name,i)=>({id:uid2(),name,kind:name==='Savings'?'saving':'expense',budget:Number(setup.categoryBudgets[name]??old.find(c=>c.name===name)?.budget??0)||0,icon:iconMap[name]||'•',group:name==='Savings'?'saving':name==='Debt / EMI'?'fixed':'living'}));
+ db.categories=setup.categories.map(name=>{const prior=old.find(c=>c.name===name)||{};return {...prior,id:prior.id||uid2(),name,kind:prior.kind||(name==='Savings'?'saving':'expense'),budget:Number(setup.categoryBudgets[name]??prior.budget??0)||0,icon:prior.icon||iconMap[name]||'•',group:prior.group||(name==='Savings'?'saving':name==='Debt / EMI'?'fixed':'living')}});
  db.onboarding={completed:true,priority:setup.priority,completedAt:new Date().toISOString()};
  saveData();overlay.classList.remove('open');toast('Your BudgetOS setup is complete');
 };
@@ -216,11 +216,12 @@ authOverlay.innerHTML=`
  </div>`;
 document.body.appendChild(authOverlay);
 function authMessage(message){const host=$('bosxAuthStatus');if(host)host.textContent=message||''}
+let needsWelcomeSetup=false;
 function continueLocally(){
- db.auth={...(db.auth||{}),mode:'local',localOnly:true,continuedAt:new Date().toISOString()};
+ db.auth={...(db.auth||{}),mode:'local',localOnly:true,iosWelcomeFlowVersion:2,continuedAt:new Date().toISOString()};
  saveData();
  authOverlay.classList.remove('open');
- if(!db.onboarding?.completed&&!db.profile?.onboardingCompleted)startOnboarding(false);
+ if(needsWelcomeSetup||!db.onboarding?.completed||!db.profile?.onboardingCompleted){needsWelcomeSetup=false;startOnboarding(true)}
  else toast('Using this device only · Cloud sync is off');
 }
 function openGoogleAccountGate(){
@@ -231,5 +232,5 @@ window.bosxOpenGoogleAccount=openGoogleAccountGate;
 $('bosxGoogleSignIn').onclick=openGoogleAccountGate;
 $('bosxContinueLocal').onclick=continueLocally;
 
-window.addEventListener('load',()=>{ensure();const menu=$('settingsMenu');if(menu&&!menu.querySelector('[data-bosx-cloud-sync]')){const row=document.createElement('button');row.type='button';row.className='menurow';row.dataset.bosxCloudSync='1';row.style.cssText='width:100%;text-align:left';row.innerHTML='<span class="ico">☁</span><span class="grow">Google Account & Cloud Sync</span><span class="tiny">Manage</span>›';row.onclick=openGoogleAccountGate;menu.appendChild(row)}if(!db.auth?.mode){authOverlay.classList.add('open');return}if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)});
+window.addEventListener('load',()=>{ensure();const menu=$('settingsMenu');if(menu&&!menu.querySelector('[data-bosx-cloud-sync]')){const row=document.createElement('button');row.type='button';row.className='menurow';row.dataset.bosxCloudSync='1';row.style.cssText='width:100%;text-align:left';row.innerHTML='<span class="ico">☁</span><span class="grow">Google Account & Cloud Sync</span><span class="tiny">Manage</span>›';row.onclick=openGoogleAccountGate;menu.appendChild(row)}needsWelcomeSetup=db.auth?.iosWelcomeFlowVersion!==2;if(needsWelcomeSetup||!db.auth?.mode){authOverlay.classList.add('open');return}if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)});
 })();
