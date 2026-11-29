@@ -81,6 +81,7 @@ final class BudgetStore: ObservableObject {
     var goals: [[String: Any]] { db["goals"] as? [[String: Any]] ?? [] }
     var recurring: [[String: Any]] { db["recurringPayments"] as? [[String: Any]] ?? [] }
     var isLight: Bool { (db["settings"] as? [String: Any])?["mode"] as? String == "light" }
+    var appLockEnabled: Bool { (db["settings"] as? [String: Any])?["appLockEnabled"] as? Bool == true }
     var onboardingComplete: Bool {
         if (db["onboarding"] as? [String: Any])?["completed"] as? Bool == true { return true }
         let profile = db["profile"] as? [String: Any] ?? [:]
@@ -910,6 +911,52 @@ struct SettingsScreen: View {
     }
 }
 
+struct QuickAddMenuScreen: View {
+    let onSelect: (NativeSheet) -> Void
+    private let actions: [(String, String, NativeSheet)] = [
+        ("Add Transaction", "arrow.left.arrow.right", .transaction),
+        ("Add Income", "arrow.down.left", .income),
+        ("Add Expense", "arrow.up.right", .expense),
+        ("Add Category", "square.grid.2x2", .category),
+        ("Add Loan / EMI", "calendar.badge.clock", .loan),
+        ("Add Fixed Bill", "calendar", .bill),
+        ("Add Asset", "building.columns", .asset),
+        ("Add Liability", "creditcard", .liability)
+    ]
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Quick Add").font(.system(size: 20, weight: .bold))
+                Text("Choose what you want to add to BudgetOS.")
+                    .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
+                    ForEach(actions, id: \.0) { item in
+                        Button { onSelect(item.2) } label: {
+                            VStack(alignment: .leading, spacing: 9) {
+                                Image(systemName: item.1).font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(AppPalette.lavender)
+                                Text(item.0).font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(AppPalette.text)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+                            .padding(13).nativeCard()
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+            .background(AppPalette.background)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { onSelect(.transaction) }
+                }
+            }
+        }
+    }
+}
+
 struct ProfileSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var name = ""
@@ -1075,10 +1122,18 @@ struct AppLockSettingsScreen: View {
                                 status = error?.localizedDescription ?? "Set a device passcode first."
                                 return
                             }
+                            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Enable BudgetOS App Lock") { success, authError in
+                                DispatchQueue.main.async {
+                                    enabled = success
+                                    if success { store.setSetting("appLockEnabled", value: true) }
+                                    else { status = authError?.localizedDescription ?? "Authentication was not completed." }
+                                }
+                            }
+                        } else {
+                            store.setSetting("appLockEnabled", value: false)
                         }
-                        store.setSetting("appLockEnabled", value: value)
                     }
-                Text("This preference is stored locally. The device-authentication lock screen is not yet enabled in this build.")
+                Text("BudgetOS will request Face ID, Touch ID, or your device passcode when you reopen the app.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if !status.isEmpty { Text(status).foregroundStyle(.orange) }
@@ -1123,6 +1178,10 @@ struct BudgetOSRootView: View {
     @State private var tab: BudgetTab = .home
     @State private var sheet: NativeSheet?
     @State private var showMore = false
+    @State private var showQuickAdd = false
+    @State private var pendingQuickSheet: NativeSheet?
+    @State private var isLocked = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var backupDocument: BudgetBackupDocument?
     @State private var showingImporter = false
     @State private var showingExporter = false
@@ -1186,6 +1245,19 @@ struct BudgetOSRootView: View {
                     .environmentObject(drive)
             }
         }
+        .sheet(isPresented: $showQuickAdd, onDismiss: {
+            if let pending = pendingQuickSheet {
+                pendingQuickSheet = nil
+                sheet = pending
+            }
+        }) {
+            QuickAddMenuScreen { selected in
+                pendingQuickSheet = selected
+                showQuickAdd = false
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .sheet(item: $sheet) { item in
             NativeFormSheet(kind: item)
                 .environmentObject(store)
@@ -1205,6 +1277,40 @@ struct BudgetOSRootView: View {
         }
         .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BudgetOS-Backup") { _ in }
         .alert("BudgetOS", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
+        .overlay {
+            if isLocked {
+                ZStack {
+                    AppPalette.background.ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 84, height: 84)
+                            .clipShape(RoundedRectangle(cornerRadius: 22))
+                        Text("BudgetOS is locked").font(.system(size: 22, weight: .bold))
+                        Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                        Button("Unlock with Face ID / Passcode") { authenticateToUnlock() }
+                            .buttonStyle(.borderedProminent).tint(AppPalette.purple)
+                    }.padding(24)
+                }
+            }
+        }
+        .onAppear {
+            if store.appLockEnabled { isLocked = true }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && store.appLockEnabled { isLocked = true }
+        }
+    }
+
+    private func authenticateToUnlock() {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            store.alertMessage = error?.localizedDescription ?? "Device authentication is unavailable."
+            store.showingAlert = true
+            return
+        }
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock BudgetOS") { success, _ in
+            DispatchQueue.main.async { isLocked = !success }
+        }
     }
 
     private var bottomDock: some View {
