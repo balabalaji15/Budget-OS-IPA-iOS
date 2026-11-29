@@ -1281,18 +1281,8 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
 const $=id=>document.getElementById(id), money=n=>{const v=Number(n)||0;return (v<0?'-':'')+'₹'+Math.abs(v).toLocaleString('en-IN',{maximumFractionDigits:0})};
 const icons={ 'Bike EMI':'🏍️','Camera EMI':'📷','Petrol':'⛽','Bike Maintenance':'🛠️','Personal Use':'👤','Monthly Savings':'💰','Food & Meals':'🍽️','Household':'🏠','Subscriptions':'🎧' };
 const defaultData=()=>({
- income:50000,categories:[
- {id:'c1',name:'Housing',kind:'expense',budget:15000,icon:'🏠',group:'fixed'},
- {id:'c2',name:'Groceries',kind:'expense',budget:7000,icon:'🛒',group:'living'},
- {id:'c3',name:'Transport',kind:'expense',budget:4000,icon:'🚆',group:'living'},
- {id:'c4',name:'Utilities',kind:'expense',budget:3000,icon:'💡',group:'fixed'},
- {id:'c5',name:'Dining & Leisure',kind:'expense',budget:3500,icon:'🍽️',group:'living'},
- {id:'c6',name:'Monthly Savings',kind:'saving',budget:8000,icon:'💰',group:'saving'}],
- entries:[],
- loans:[{id:'l1',name:'Sample Personal Loan',amount:60000,balance:30000,emi:3000,paid:10,total:20,start:'2026-01-10',end:'2027-09-10',icon:'💳'}],
- assets:[{name:'Savings Account',amount:75000,kind:'account'},{name:'Investments',amount:40000,kind:'investment'}],
- liabilities:[{name:'Sample Liability',amount:12000}],
- settings:{animations:true,glow:true,smooth:true},theme:'purple',profile:{name:'Demo User',monthlyIncome:50000}
+ income:0,categories:[],entries:[],loans:[],assets:[],liabilities:[],
+ settings:{animations:true,glow:true,smooth:true},theme:'purple',profile:{name:'',monthlyIncome:0}
 });
 const LOCAL_DB_KEY='budgetos-local-v1';
 let localSaveAvailable=true;
