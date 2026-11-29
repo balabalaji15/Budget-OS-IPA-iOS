@@ -1018,47 +1018,63 @@ struct SettingsScreen: View {
 struct QuickAddMenuScreen: View {
     @Environment(\.dismiss) private var dismiss
     let onSelect: (NativeSheet) -> Void
-    private let actions: [(String, String, NativeSheet)] = [
-        ("Add Transaction", "arrow.left.arrow.right", .transaction),
-        ("Add Income", "arrow.down.left", .income),
-        ("Add Expense", "arrow.up.right", .expense),
-        ("Add Category", "square.grid.2x2", .category),
-        ("Add Loan / EMI", "calendar.badge.clock", .loan),
-        ("Add Fixed Bill", "calendar", .bill),
-        ("Add Asset", "building.columns", .asset),
-        ("Add Liability", "creditcard", .liability)
+
+    private let actions: [(title: String, subtitle: String, symbol: String, kind: NativeSheet, tint: Color)] = [
+        ("Add Transaction", "Record an expense or income", "plus", .transaction, Color(hex: 0x34D77B)),
+        ("Add Income", "Record money received", "chart.line.uptrend.xyaxis", .income, Color(hex: 0x24A8F4)),
+        ("Add Expense", "Record money spent", "arrow.down.right", .expense, Color(hex: 0xEC55A6)),
+        ("Add Category", "Create a budget limit", "square.stack.3d.up", .category, Color(hex: 0xAE65FF)),
+        ("Add Loan", "Track an EMI commitment", "infinity", .loan, Color(hex: 0xF3A62D)),
+        ("Add Fixed Bill", "Schedule a monthly bill", "calendar", .bill, Color(hex: 0x398DFF))
     ]
+
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Quick Add").font(.system(size: 20, weight: .bold))
-                Text("Choose what you want to add to BudgetOS.")
-                    .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
-                    ForEach(actions, id: \.0) { item in
-                        Button { onSelect(item.2) } label: {
-                            VStack(alignment: .leading, spacing: 9) {
-                                Image(systemName: item.1).font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(AppPalette.lavender)
-                                Text(item.0).font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(AppPalette.text)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
-                            .padding(13).nativeCard()
+        VStack(spacing: 15) {
+            Capsule().fill(AppPalette.muted.opacity(0.5)).frame(width: 48, height: 5).padding(.top, 10)
+            HStack(spacing: 11) {
+                Image(systemName: "bolt.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 45, height: 45).background(AppPalette.purple, in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Quick Add").font(.system(size: 19, weight: .bold))
+                    Text("Choose what you want to add to BudgetOS.")
+                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppPalette.lavender).frame(width: 38, height: 38)
+                        .background(AppPalette.card, in: Circle())
+                }.buttonStyle(.plain)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 9) {
+                ForEach(actions, id: \.title) { item in
+                    Button { onSelect(item.kind) } label: {
+                        VStack(spacing: 7) {
+                            Image(systemName: item.symbol).font(.system(size: 19, weight: .bold))
+                                .foregroundStyle(item.tint)
+                                .frame(width: 43, height: 43)
+                                .background(item.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                            Text(item.title).font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
+                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                            Text(item.subtitle).font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
                         }
-                        .buttonStyle(.plain)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(18)
-            .background(AppPalette.background)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                        .frame(maxWidth: .infinity, minHeight: 119)
+                        .padding(.horizontal, 5).padding(.vertical, 9)
+                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppPalette.stroke, lineWidth: 1))
+                    }.buttonStyle(.plain)
                 }
             }
+            Button { dismiss() } label: {
+                Text("Close").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).frame(height: 48)
+                    .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x6C13E8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+            }.buttonStyle(.plain)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 16).padding(.bottom, 12)
+        .background(AppPalette.background.ignoresSafeArea())
     }
 }
 
@@ -1714,87 +1730,229 @@ struct NativeFormSheet: View {
     @State private var rate = ""
     @State private var startDate = ""
     @State private var endDate = ""
-    @State private var kindChoice = "account"
+    @State private var kindChoice = "UPI"
+    @State private var entryDate = Date()
 
-    var title: String {
+    private var isEntryForm: Bool {
+        kind == .transaction || kind == .income || kind == .expense
+    }
+    private var title: String {
         switch kind {
         case .transaction: "Add Transaction"
         case .income: "Add Income"
-        case .expense: "Add Expense"
+        case .expense: "Add Spend"
         case .category: "New Category"
         case .loan: "Add Loan / EMI"
         case .bill: "Add Fixed Bill"
         case .asset: "Add Asset"
         case .liability: "Add Liability"
+        case .editCategory: "Edit Category"
         case .destination(let d): d.rawValue
         }
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                switch kind {
-                case .transaction, .income, .expense:
-                    Picker("Type", selection: $type) { Text("Expense").tag("expense"); Text("Income").tag("income"); Text("Savings").tag("saving") }
-                    field("Amount (₹)", text: $amount, numeric: true)
-                    Picker("Category", selection: $category) {
-                        Text("Uncategorized").tag("")
-                        ForEach(store.categories, id: \.idString) { Text(($0["name"] as? String) ?? "Category").tag(($0["name"] as? String) ?? "") }
-                    }
-                    DatePicker("Date", selection: .constant(Date()), displayedComponents: .date)
-                    field("Payment method", text: $kindChoice)
-                    field("Note", text: $note)
-                case .category, .bill:
-                    field(kind == .bill ? "Bill name" : "Category name", text: $name)
-                    field("Monthly budget / amount (₹)", text: $amount, numeric: true)
-                    field("Icon (emoji)", text: $icon)
-                    Picker("Type", selection: $type) { Text("Expense").tag("expense"); Text("Savings").tag("saving") }
-                    Picker("Group", selection: $group) { Text("Living").tag("living"); Text("Fixed").tag("fixed"); Text("Savings").tag("savings") }
-                    Toggle("Fixed monthly commitment", isOn: $fixed)
-                    field("Due day (1–31)", text: $dueDay, numeric: true)
-                case .loan:
-                    field("Loan name", text: $name)
-                    field("Original principal (₹)", text: $amount, numeric: true)
-                    field("Outstanding balance (₹)", text: $balance, numeric: true)
-                    field("Monthly EMI (₹)", text: $emi, numeric: true)
-                    field("Interest rate (%)", text: $rate, numeric: true)
-                    field("EMIs paid", text: $paid, numeric: true)
-                    field("Total EMIs", text: $total, numeric: true)
-                    field("Loan start date", text: $startDate)
-                    field("Last EMI / end date", text: $endDate)
-                case .asset, .liability:
-                    field("Name", text: $name)
-                    field("Amount (₹)", text: $amount, numeric: true)
-                    if kind == .asset { Picker("Type", selection: $kindChoice) { Text("Account").tag("account"); Text("Investment").tag("investment"); Text("Other").tag("other") } }
-                case .destination(let destination):
-                    DestinationDetailScreen(destination: destination)
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(AppPalette.background)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { if !isDestination { Button("Save") { save() }.disabled(!canSave) } }
+        Group {
+            if isEntryForm {
+                spendEntryForm
+            } else {
+                NavigationStack { standardForm }
             }
         }
         .tint(AppPalette.purple)
+        .onAppear(perform: loadEditedCategory)
     }
 
-    private var isDestination: Bool { if case .destination = kind { return true }; return false }
-    private var canSave: Bool { !amount.isEmpty || !name.isEmpty }
+    private var spendEntryForm: some View {
+        VStack(spacing: 0) {
+            Capsule().fill(AppPalette.muted.opacity(0.55)).frame(width: 46, height: 5).padding(.top, 10)
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(AppPalette.lavender).frame(width: 42, height: 42)
+                        .background(AppPalette.card, in: Circle())
+                }.buttonStyle(.plain)
+                Spacer()
+                VStack(spacing: 3) {
+                    Text(title).font(.system(size: 18, weight: .bold))
+                    Text("Add a new expense (spending)").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Button("Save") { save() }
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 18).padding(.vertical, 11)
+                    .background(AppPalette.purple, in: Capsule())
+                    .disabled(!canSave).opacity(canSave ? 1 : 0.55)
+            }
+            .padding(.horizontal, 16).padding(.top, 17).padding(.bottom, 20)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    entryRow(iconName: "square.stack.3d.up", title: "Category") {
+                        Picker("Select Category", selection: $category) {
+                            Text("Select Category").tag("")
+                            ForEach(store.categories, id: \.idString) {
+                                Text(($0["name"] as? String) ?? "Category").tag(($0["name"] as? String) ?? "")
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(AppPalette.text)
+                    }
+                    entryDivider
+                    entryRow(iconName: "indianrupeesign", title: "Amount") {
+                        TextField("Enter amount (₹)", text: $amount)
+                            .keyboardType(.decimalPad).multilineTextAlignment(.leading)
+                    }
+                    entryDivider
+                    entryRow(iconName: "calendar", title: "Date") {
+                        DatePicker("", selection: $entryDate, displayedComponents: .date)
+                            .datePickerStyle(.compact).labelsHidden()
+                    }
+                    entryDivider
+                    entryRow(iconName: "wallet.pass", title: "Account") {
+                        Picker("Select Account", selection: $kindChoice) {
+                            Text("UPI").tag("UPI")
+                            Text("Cash").tag("Cash")
+                            Text("Bank Account").tag("Bank Account")
+                            Text("Card").tag("Card")
+                        }.pickerStyle(.menu).tint(AppPalette.text)
+                    }
+                    if kind == .transaction {
+                        entryDivider
+                        entryRow(iconName: "arrow.left.arrow.right", title: "Type") {
+                            Picker("Type", selection: $type) {
+                                Text("Expense").tag("expense")
+                                Text("Income").tag("income")
+                                Text("Savings").tag("saving")
+                            }.pickerStyle(.menu).tint(AppPalette.text)
+                        }
+                    }
+                    entryDivider
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label {
+                            HStack(spacing: 5) {
+                                Text("Note")
+                                Text("(Optional)").foregroundStyle(AppPalette.muted).fontWeight(.regular)
+                            }
+                        } icon: {
+                            Image(systemName: "note.text").foregroundStyle(AppPalette.lavender)
+                        }.font(.system(size: 13, weight: .semibold))
+                        ZStack(alignment: .topLeading) {
+                            if note.isEmpty {
+                                Text("Add a short note...").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                                    .padding(.horizontal, 12).padding(.top, 12)
+                            }
+                            TextEditor(text: $note).font(.system(size: 12)).scrollContentBackground(.hidden)
+                                .padding(7).frame(minHeight: 88)
+                        }
+                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 13))
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(AppPalette.stroke, lineWidth: 1))
+                    }.padding(14)
+                }
+                .background(AppPalette.card.opacity(0.55), in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.stroke, lineWidth: 1))
+                .padding(.horizontal, 14).padding(.bottom, 24)
+            }
+            Spacer(minLength: 0)
+        }
+        .background(AppPalette.background.ignoresSafeArea())
+    }
+
+    private var standardForm: some View {
+        Form {
+            switch kind {
+            case .category, .bill, .editCategory(_):
+                field(kind == .bill ? "Bill name" : "Category name", text: $name)
+                field("Monthly budget / amount (₹)", text: $amount, numeric: true)
+                field("Icon (emoji)", text: $icon)
+                Picker("Type", selection: $type) { Text("Expense").tag("expense"); Text("Savings").tag("saving") }
+                Picker("Group", selection: $group) { Text("Living").tag("living"); Text("Fixed").tag("fixed"); Text("Savings").tag("savings") }
+                Toggle("Fixed monthly commitment", isOn: $fixed)
+                field("Due day (1–31)", text: $dueDay, numeric: true)
+            case .loan:
+                field("Loan name", text: $name)
+                field("Original principal (₹)", text: $amount, numeric: true)
+                field("Outstanding balance (₹)", text: $balance, numeric: true)
+                field("Monthly EMI (₹)", text: $emi, numeric: true)
+                field("Interest rate (%)", text: $rate, numeric: true)
+                field("EMIs paid", text: $paid, numeric: true)
+                field("Total EMIs", text: $total, numeric: true)
+                field("Loan start date", text: $startDate)
+                field("Last EMI / end date", text: $endDate)
+            case .asset, .liability:
+                field("Name", text: $name)
+                field("Amount (₹)", text: $amount, numeric: true)
+                if kind == .asset { Picker("Type", selection: $kindChoice) { Text("Account").tag("account"); Text("Investment").tag("investment"); Text("Other").tag("other") } }
+            case .destination(let destination):
+                DestinationDetailScreen(destination: destination)
+            case .transaction, .income, .expense:
+                EmptyView()
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(AppPalette.background)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { if !isDestination { Button("Save") { save() }.disabled(!canSave) } }
+        }
+    }
+
+    private var isDestination: Bool {
+        if case .destination = kind { return true }
+        return false
+    }
+    private var canSave: Bool { (Double(amount) ?? 0) > 0 || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var entryDivider: some View {
+        Rectangle().fill(AppPalette.stroke.opacity(0.8)).frame(height: 1).padding(.horizontal, 13)
+    }
+    private func entryRow<Content: View>(iconName: String, title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: iconName).font(.system(size: 17, weight: .medium)).foregroundStyle(AppPalette.lavender)
+                .frame(width: 28)
+            Text(title).font(.system(size: 13, weight: .semibold)).frame(width: 80, alignment: .leading)
+            Spacer(minLength: 4)
+            content().font(.system(size: 12)).frame(maxWidth: 190, alignment: .leading)
+        }.padding(.horizontal, 14).padding(.vertical, 13)
+    }
     @ViewBuilder private func field(_ title: String, text: Binding<String>, numeric: Bool = false) -> some View {
         TextField(title, text: text).keyboardType(numeric ? .decimalPad : .default)
     }
+
+    private func loadEditedCategory() {
+        guard case .editCategory(let id) = kind,
+              let item = store.categories.first(where: { ($0["id"] as? String) == id }) else { return }
+        name = (item["name"] as? String) ?? ""
+        amount = String(number(item["budget"]))
+        icon = (item["icon"] as? String) ?? "•"
+        type = (item["kind"] as? String) ?? "expense"
+        group = (item["group"] as? String) ?? "living"
+        fixed = (item["fixedEnabled"] as? Bool) ?? false
+        dueDay = String((item["dueDay"] as? Int) ?? 1)
+    }
+
     private func save() {
         let value = Double(amount) ?? 0
         switch kind {
         case .transaction, .income, .expense:
             let selected = kind == .income ? "income" : kind == .expense ? "expense" : type
-            store.addEntry(type: selected, amount: value, category: category.isEmpty ? "Other" : category, date: Date(), note: note, method: kindChoice)
+            store.addEntry(type: selected, amount: value, category: category.isEmpty ? "Other" : category, date: entryDate, note: note, method: kindChoice)
         case .category, .bill:
             store.addCategory(name: name, kind: type, budget: value, icon: icon, group: group, fixed: fixed || kind == .bill, dueDay: Int(dueDay) ?? 1)
+        case .editCategory(let id):
+            var rows = store.categories
+            if let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) {
+                rows[index]["name"] = name
+                rows[index]["kind"] = type
+                rows[index]["budget"] = value
+                rows[index]["icon"] = icon
+                rows[index]["group"] = group
+                rows[index]["fixedEnabled"] = fixed
+                rows[index]["dueDay"] = Int(dueDay) ?? 1
+                store.db["categories"] = rows
+                store.persist()
+            }
         case .loan:
             store.addLoan(name: name, principal: value, balance: Double(balance) ?? value, emi: Double(emi) ?? 0, paid: Int(paid) ?? 0, total: Int(total) ?? 0, rate: Double(rate) ?? 0, start: startDate, end: endDate)
         case .asset: store.addAsset(name: name, amount: value, kind: kindChoice)
