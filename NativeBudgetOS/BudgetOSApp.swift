@@ -1304,10 +1304,8 @@ struct BudgetOSRootView: View {
                         HStack {
                             BrandMark()
                             Spacer()
-                            Button { open(.jarvis) } label: { Image(systemName: "sparkles") }
-                            Button { open(.emi) } label: { Image(systemName: "calendar.badge.clock") }
+                            Button { open(.notifications) } label: { Image(systemName: "bell") }
                             Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
-                            Button { showMore = true } label: { Image(systemName: "ellipsis.circle") }
                         }
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(AppPalette.lavender)
@@ -1316,26 +1314,10 @@ struct BudgetOSRootView: View {
                         .padding(.bottom, 9)
                         .background { AppPalette.card.ignoresSafeArea(edges: .top) }
 
-                        HStack(spacing: 16) {
-                            Button {
-                                store.selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth) ?? store.selectedMonth
-                            } label: { Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)) }
-                            Spacer()
-                            Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
-                                .font(.system(size: 12, weight: .semibold))
-                            Spacer()
-                            Button {
-                                store.selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: store.selectedMonth) ?? store.selectedMonth
-                            } label: { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
-                        }
-                        .foregroundStyle(AppPalette.lavender)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(AppPalette.card.opacity(0.7))
-
                         Group {
                             switch tab {
                             case .home: DashboardScreen(onOpen: open)
-                            case .budget: BudgetScreen(onAdd: { sheet = .category })
+                            case .budget: BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) })
                             case .spending: SpendingScreen()
                             case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability })
                             }
@@ -1433,7 +1415,7 @@ struct BudgetOSRootView: View {
         HStack(spacing: 0) {
             dockButton(.home)
             dockButton(.budget)
-            Button { sheet = .transaction } label: {
+            Button { showQuickAdd = true } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 25, weight: .bold))
                     .foregroundStyle(.white)
@@ -1446,9 +1428,12 @@ struct BudgetOSRootView: View {
             dockButton(.netWorth)
         }
         .padding(.horizontal, 11)
-        .padding(.top, 9)
-        .padding(.bottom, 5)
-        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
+        .padding(.vertical, 8)
+        .background(AppPalette.card, in: Capsule())
+        .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
     }
 
     private func dockButton(_ value: BudgetTab) -> some View {
@@ -1477,7 +1462,7 @@ struct BudgetOSRootView: View {
 
 enum NativeDestination: String, CaseIterable, Identifiable {
     case home = "Home", budget = "Budget", spending = "Spending", netWorth = "Net Worth"
-    case emi = "EMI Tracker", jarvis = "JARVIS", insights = "Insights", settings = "Settings", appearance = "Appearance", goals = "Savings Goals", recurring = "Recurring Payments", cards = "Payment Cards", coach = "Budget Coach"
+    case emi = "EMI Tracker", jarvis = "JARVIS", insights = "Insights", settings = "Settings", notifications = "Notifications", appearance = "Appearance", goals = "Savings Goals", recurring = "Recurring Payments", cards = "Payment Cards", coach = "Budget Coach"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -1489,6 +1474,7 @@ enum NativeDestination: String, CaseIterable, Identifiable {
         case .jarvis: "sparkles"
         case .insights: "lightbulb"
         case .settings: "gearshape"
+        case .notifications: "bell"
         case .appearance: "paintpalette"
         case .goals: "target"
         case .recurring: "repeat"
@@ -1500,6 +1486,7 @@ enum NativeDestination: String, CaseIterable, Identifiable {
 
 enum NativeSheet: Identifiable, Equatable {
     case transaction, income, expense, category, loan, bill, asset, liability
+    case editCategory(String)
     case destination(NativeDestination)
     var id: String {
         switch self {
@@ -1511,6 +1498,7 @@ enum NativeSheet: Identifiable, Equatable {
         case .bill: "bill"
         case .asset: "asset"
         case .liability: "liability"
+        case .editCategory(let id): "edit-category-\(id)"
         case .destination(let d): d.rawValue
         }
     }
@@ -1839,6 +1827,7 @@ struct DestinationDetailScreen: View {
             case .jarvis: jarvisView
             case .insights: insightsView
             case .settings: settingsView
+            case .notifications: NotificationSettingsScreen()
             case .appearance: appearanceView
             case .goals: goalsView
             case .recurring: recurringView
