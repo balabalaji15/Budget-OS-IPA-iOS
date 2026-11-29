@@ -725,36 +725,110 @@ struct OnboardingFlowScreen: View {
     }
 
     private var signInStep: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 15) {
+            ZStack {
+                Circle().fill(AppPalette.purple.opacity(0.12)).frame(width: 190, height: 120).blur(radius: 22)
+                HStack(spacing: 18) {
+                    Image(systemName: "iphone").font(.system(size: 27, weight: .light))
+                        .foregroundStyle(AppPalette.lavender)
+                        .frame(width: 58, height: 58)
+                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 17))
+                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(AppPalette.lavender)
+                    ZStack {
+                        Image(systemName: "icloud.fill").font(.system(size: 76))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color(hex: 0xA94CFF), Color(hex: 0x5424C8))
+                            .shadow(color: AppPalette.purple.opacity(0.45), radius: 17, y: 5)
+                        Image(systemName: "checkmark").font(.system(size: 23, weight: .black))
+                            .foregroundStyle(.white).offset(y: 7)
+                    }
+                    Image(systemName: "laptopcomputer").font(.system(size: 27, weight: .light))
+                        .foregroundStyle(AppPalette.lavender)
+                        .frame(width: 58, height: 58)
+                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 17))
+                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 10)
+            }
+            HStack(spacing: 0) {
+                benefitTile("cloud.arrow.up", "Backup", " & Sync")
+                Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 34)
+                benefitTile("iphone.and.ipad", "Use on", "Multiple Devices")
+                Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 34)
+                benefitTile("checkmark.shield", "Keep Your", "Data Safe")
+            }
+            .padding(.vertical, 12)
+            .background(AppPalette.card.opacity(0.9), in: RoundedRectangle(cornerRadius: 17))
+            .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
+
             Button {
                 Task {
+                    errorMessage = ""
                     await drive.signIn()
-                    if drive.isSignedIn { step = 1; errorMessage = "" }
-                    else { errorMessage = drive.statusMessage }
+                    if !drive.isSignedIn { errorMessage = drive.statusMessage }
                 }
             } label: {
-                HStack(spacing: 10) {
-                    Text("G").font(.system(size: 20, weight: .bold)).foregroundStyle(Color(hex: 0x4285F4))
+                HStack(spacing: 11) {
+                    Text("G").font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color(hex: 0x4285F4))
                     Text(drive.isBusy ? "Connecting…" : "Sign in with Google")
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(hex: 0x201B27))
+                        .font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0x17131F))
                 }
-                .frame(maxWidth: .infinity).frame(height: 52)
-                .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                .frame(maxWidth: .infinity).frame(height: 54)
+                .background(.white, in: Capsule())
+                .shadow(color: .white.opacity(0.12), radius: 10, y: 3)
             }
             .disabled(drive.isBusy)
-            Button("Continue locally") { step = 1; errorMessage = "" }
-                .buttonStyle(.borderedProminent).tint(AppPalette.purple)
-                .frame(maxWidth: .infinity).frame(height: 48)
-            if drive.isSignedIn {
-                Label("Connected as \(drive.email)", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 11)).foregroundStyle(AppPalette.green)
+            .opacity(drive.isBusy ? 0.7 : 1)
+
+            Button {
+                step = 1
+                errorMessage = ""
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "wifi.slash").font(.system(size: 16, weight: .semibold))
+                    Text("Continue locally").font(.system(size: 15, weight: .semibold))
+                }
+                .foregroundStyle(AppPalette.lavender)
+                .frame(maxWidth: .infinity).frame(height: 52)
+                .background(AppPalette.purple.opacity(0.1), in: Capsule())
+                .overlay(Capsule().stroke(AppPalette.purple, lineWidth: 1.3))
             }
-            Text(drive.statusMessage).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                .multilineTextAlignment(.center)
-            Text("You can connect or disconnect Google Drive later from Settings.")
-                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                .multilineTextAlignment(.center)
+            .buttonStyle(.plain)
+
+            if drive.isSignedIn {
+                HStack(spacing: 11) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 23)).foregroundStyle(AppPalette.green)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Connected as").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                        Text(drive.email).font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.green)
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "externaldrive.fill.badge.checkmark").font(.system(size: 21)).foregroundStyle(AppPalette.lavender)
+                }
+                .padding(13)
+                .background(Color(hex: 0x0B332D).opacity(0.75), in: RoundedRectangle(cornerRadius: 15))
+                .overlay(RoundedRectangle(cornerRadius: 15).stroke(AppPalette.green.opacity(0.65), lineWidth: 1))
+            } else {
+                Text("Google Drive is not connected. You can sign in later from Settings.")
+                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    .multilineTextAlignment(.center)
+            }
         }
+    }
+
+    private func benefitTile(_ symbol: String, _ first: String, _ second: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+            VStack(spacing: 1) {
+                Text(first).font(.system(size: 9, weight: .medium))
+                Text(second).font(.system(size: 9, weight: .medium))
+            }.foregroundStyle(AppPalette.text).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var profileStep: some View {
