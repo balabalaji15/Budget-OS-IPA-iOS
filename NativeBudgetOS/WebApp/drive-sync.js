@@ -1,293 +1,276 @@
-aW1wb3J0IHsgc3RhcnQgYXMgc3RhcnRBdXRoU2Vzc2lvbiB9IGZyb20gInRh
-dXJpLXBsdWdpbi1hdXRoLXNlc3Npb24tYXBpIjsKaW1wb3J0IHsgZmV0Y2gg
-YXMgbmF0aXZlRmV0Y2ggfSBmcm9tICJAdGF1cmktYXBwcy9wbHVnaW4taHR0
-cCI7CmltcG9ydCB7IGdldEl0ZW0sIHNldEl0ZW0sIGRlbGV0ZUl0ZW0gfSBm
-cm9tICJ0YXVyaS1wbHVnaW4tc2VjdXJlLWtleXN0b3JlIjsKCmNvbnN0IENM
-SUVOVF9JRCA9ICI5OTI3MjI5ODM0MDktdjk1YmFzdm1mMGI0MWhzY3RhYzRu
-Z2E1a3BjYXBpZ3QuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iOwpjb25z
-dCBSRURJUkVDVF9TQ0hFTUUgPSAiY29tLmdvb2dsZXVzZXJjb250ZW50LmFw
-cHMuOTkyNzIyOTgzNDA5LXY5NWJhc3ZtZjBiNDFoc2N0YWM0bmdhNWtwY2Fw
-aWd0IjsKY29uc3QgUkVESVJFQ1RfVVJJID0gUkVESVJFQ1RfU0NIRU1FICsg
-Ijovb2F1dGgycmVkaXJlY3QiOwpjb25zdCBUT0tFTl9LRVkgPSAiYnVkZ2V0
-b3MuZ29vZ2xlLmRyaXZlLnRva2Vucy52MSI7CmNvbnN0IEJBQ0tVUF9OQU1F
-ID0gIkJ1ZGdldE9TIEJhY2t1cC5qc29uIjsKY29uc3QgRFJJVkVfU0NPUEUg
-PSAiaHR0cHM6Ly93d3cuZ29vZ2xlYXBpcy5jb20vYXV0aC9kcml2ZS5maWxl
-IjsKY29uc3QgRU1BSUxfU0NPUEUgPSAib3BlbmlkIGVtYWlsIjsKY29uc3Qg
-JCA9IChpZCkgPT4gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoaWQpOwpsZXQg
-YnVzeSA9IGZhbHNlOwoKZnVuY3Rpb24gc3RhdHVzKG1lc3NhZ2UpIHsKICBj
-b25zdCBlbCA9ICQoImJvc3hBdXRoU3RhdHVzIik7CiAgaWYgKGVsKSBlbC50
-ZXh0Q29udGVudCA9IG1lc3NhZ2UgfHwgIiI7Cn0KZnVuY3Rpb24gYWN0aW9u
-cygpIHsKICBsZXQgaG9zdCA9ICQoImJvc3hEcml2ZUFjdGlvbnMiKTsKICBp
-ZiAoIWhvc3QpIHsKICAgIGNvbnN0IGFuY2hvciA9ICQoImJvc3hHb29nbGVT
-aWduSW4iKTsKICAgIGlmICghYW5jaG9yKSByZXR1cm4gbnVsbDsKICAgIGhv
-c3QgPSBkb2N1bWVudC5jcmVhdGVFbGVtZW50KCJkaXYiKTsKICAgIGhvc3Qu
-aWQgPSAiYm9zeERyaXZlQWN0aW9ucyI7CiAgICBob3N0LnN0eWxlLmNzc1Rl
-eHQgPSAiZGlzcGxheTpub25lO3dpZHRoOjEwMCU7bWF4LXdpZHRoOjMzMHB4
-O21hcmdpbi10b3A6MTJweDtnYXA6OXB4O2ZsZXgtZGlyZWN0aW9uOmNvbHVt
-biI7CiAgICBob3N0LmlubmVySFRNTCA9ICc8YnV0dG9uIHR5cGU9ImJ1dHRv
-biIgY2xhc3M9InByaW1hcnkiIGlkPSJib3N4QmFja3VwTm93Ij5CYWNrIHVw
-IHRvIEdvb2dsZSBEcml2ZTwvYnV0dG9uPjxidXR0b24gdHlwZT0iYnV0dG9u
-IiBjbGFzcz0ic2Vjb25kYXJ5IiBpZD0iYm9zeFJlc3RvcmVOb3ciPlJlc3Rv
-cmUgZnJvbSBHb29nbGUgRHJpdmU8L2J1dHRvbj48YnV0dG9uIHR5cGU9ImJ1
-dHRvbiIgY2xhc3M9ImxpbmsiIGlkPSJib3N4RGlzY29ubmVjdCI+RGlzY29u
-bmVjdCBHb29nbGU8L2J1dHRvbj4nOwogICAgYW5jaG9yLmluc2VydEFkamFj
-ZW50RWxlbWVudCgiYWZ0ZXJlbmQiLCBob3N0KTsKICAgICQoImJvc3hCYWNr
-dXBOb3ciKS5vbmNsaWNrID0gKCkgPT4gcnVuVGFzayhiYWNrdXBUb0RyaXZl
-KTsKICAgICQoImJvc3hSZXN0b3JlTm93Iikub25jbGljayA9ICgpID0+IHJ1
-blRhc2socmVzdG9yZUZyb21Ecml2ZSk7CiAgICAkKCJib3N4RGlzY29ubmVj
-dCIpLm9uY2xpY2sgPSBkaXNjb25uZWN0OwogIH0KICByZXR1cm4gaG9zdDsK
-fQpmdW5jdGlvbiBzZXRTaWduZWRJbihlbWFpbCkgewogIGNvbnN0IHNpZ25J
-biA9ICQoImJvc3hHb29nbGVTaWduSW4iKTsKICBjb25zdCBsb2NhbCA9ICQo
-ImJvc3hDb250aW51ZUxvY2FsIik7CiAgY29uc3QgaG9zdCA9IGFjdGlvbnMo
-KTsKICBpZiAoc2lnbkluKSBzaWduSW4uc3R5bGUuZGlzcGxheSA9IGVtYWls
-ID8gIm5vbmUiIDogImZsZXgiOwogIGlmIChsb2NhbCkgbG9jYWwuc3R5bGUu
-ZGlzcGxheSA9IGVtYWlsID8gIm5vbmUiIDogImJsb2NrIjsKICBpZiAoaG9z
-dCkgaG9zdC5zdHlsZS5kaXNwbGF5ID0gZW1haWwgPyAiZmxleCIgOiAibm9u
-ZSI7CiAgc3RhdHVzKGVtYWlsID8gIkNvbm5lY3RlZCBhcyAiICsgZW1haWwg
-KyAiLiBZb3VyIGRhdGEgc3RheXMgb24gdGhpcyBkZXZpY2UgdW50aWwgeW91
-IGNob29zZSB0byBiYWNrIGl0IHVwLiIgOiAiIik7Cn0KZnVuY3Rpb24gcmFu
-ZG9tQnl0ZXMobiA9IDMyKSB7CiAgY29uc3QgYnl0ZXMgPSBuZXcgVWludDhB
-cnJheShuKTsKICBjcnlwdG8uZ2V0UmFuZG9tVmFsdWVzKGJ5dGVzKTsKICBy
-ZXR1cm4gYnl0ZXM7Cn0KZnVuY3Rpb24gYmFzZTY0VXJsKGJ5dGVzKSB7CiAg
-bGV0IHMgPSAiIjsKICBieXRlcy5mb3JFYWNoKChiKSA9PiBzICs9IFN0cmlu
-Zy5mcm9tQ2hhckNvZGUoYikpOwogIHJldHVybiBidG9hKHMpLnJlcGxhY2Uo
-L1wrL2csICItIikucmVwbGFjZSgvXC8vZywgIl8iKS5yZXBsYWNlKC89KyQv
-ZywgIiIpOwp9CmFzeW5jIGZ1bmN0aW9uIHNoYTI1NnVybCh2YWx1ZSkgewog
-IHJldHVybiBiYXNlNjRVcmwobmV3IFVpbnQ4QXJyYXkoYXdhaXQgY3J5cHRv
-LnN1YnRsZS5kaWdlc3QoIlNIQS0yNTYiLCBuZXcgVGV4dEVuY29kZXIoKS5l
-bmNvZGUodmFsdWUpKSkpOwp9CmFzeW5jIGZ1bmN0aW9uIHJlYWRUb2tlbnMo
-KSB7CiAgY29uc3QgcmF3ID0gYXdhaXQgZ2V0SXRlbShUT0tFTl9LRVkpOwog
-IGlmICghcmF3KSByZXR1cm4gbnVsbDsKICB0cnkgeyByZXR1cm4gSlNPTi5w
-YXJzZShyYXcpOyB9IGNhdGNoIHsgcmV0dXJuIG51bGw7IH0KfQphc3luYyBm
-dW5jdGlvbiBzYXZlVG9rZW5zKHRva2VucykgewogIGF3YWl0IHNldEl0ZW0o
-VE9LRU5fS0VZLCBKU09OLnN0cmluZ2lmeSh0b2tlbnMpKTsKfQphc3luYyBm
-dW5jdGlvbiByZXF1ZXN0KHVybCwgaW5pdCA9IHt9KSB7CiAgY29uc3QgcmVz
-cG9uc2UgPSBhd2FpdCBuYXRpdmVGZXRjaCh1cmwsIHsgY29ubmVjdFRpbWVv
-dXQ6IDMwMDAwLCAuLi5pbml0IH0pOwogIGNvbnN0IGJvZHkgPSBhd2FpdCBy
-ZXNwb25zZS50ZXh0KCk7CiAgbGV0IHBhcnNlZCA9IHt9OwogIHRyeSB7IHBh
-cnNlZCA9IGJvZHkgPyBKU09OLnBhcnNlKGJvZHkpIDoge307IH0gY2F0Y2gg
-eyBwYXJzZWQgPSB7IHJhdzogYm9keSB9OyB9CiAgaWYgKCFyZXNwb25zZS5v
-aykgdGhyb3cgbmV3IEVycm9yKHBhcnNlZC5lcnJvcl9kZXNjcmlwdGlvbiB8
-fCBwYXJzZWQuZXJyb3I/Lm1lc3NhZ2UgfHwgcGFyc2VkLmVycm9yIHx8ICgi
-R29vZ2xlIHJlcXVlc3QgZmFpbGVkICgiICsgcmVzcG9uc2Uuc3RhdHVzICsg
-IikiKSk7CiAgcmV0dXJuIHBhcnNlZDsKfQphc3luYyBmdW5jdGlvbiBleGNo
-YW5nZUNvZGUoY29kZSwgdmVyaWZpZXIpIHsKICBjb25zdCBmb3JtID0gbmV3
-IFVSTFNlYXJjaFBhcmFtcyh7CiAgICBjbGllbnRfaWQ6IENMSUVOVF9JRCwK
-ICAgIGNvZGUsCiAgICBjb2RlX3ZlcmlmaWVyOiB2ZXJpZmllciwKICAgIGdy
-YW50X3R5cGU6ICJhdXRob3JpemF0aW9uX2NvZGUiLAogICAgcmVkaXJlY3Rf
-dXJpOiBSRURJUkVDVF9VUkkKICB9KTsKICByZXR1cm4gcmVxdWVzdCgiaHR0
-cHM6Ly9vYXV0aDIuZ29vZ2xlYXBpcy5jb20vdG9rZW4iLCB7CiAgICBtZXRo
-b2Q6ICJQT1NUIiwKICAgIGhlYWRlcnM6IHsgIkNvbnRlbnQtVHlwZSI6ICJh
-cHBsaWNhdGlvbi94LXd3dy1mb3JtLXVybGVuY29kZWQiIH0sCiAgICBib2R5
-OiBmb3JtLnRvU3RyaW5nKCkKICB9KTsKfQphc3luYyBmdW5jdGlvbiByZWZy
-ZXNoQWNjZXNzKHRva2VucykgewogIGlmICh0b2tlbnMuYWNjZXNzX3Rva2Vu
-ICYmIERhdGUubm93KCkgPCBOdW1iZXIodG9rZW5zLmV4cGlyZXNfYXQgfHwg
-MCkgLSA2MDAwMCkgcmV0dXJuIHRva2VuczsKICBpZiAoIXRva2Vucy5yZWZy
-ZXNoX3Rva2VuKSB0aHJvdyBuZXcgRXJyb3IoIkdvb2dsZSBzZXNzaW9uIGV4
-cGlyZWQuIFBsZWFzZSBzaWduIGluIGFnYWluLiIpOwogIGNvbnN0IGZvcm0g
-PSBuZXcgVVJMU2VhcmNoUGFyYW1zKHsKICAgIGNsaWVudF9pZDogQ0xJRU5U
-X0lELAogICAgcmVmcmVzaF90b2tlbjogdG9rZW5zLnJlZnJlc2hfdG9rZW4s
-CiAgICBncmFudF90eXBlOiAicmVmcmVzaF90b2tlbiIKICB9KTsKICBjb25z
-dCByZWZyZXNoZWQgPSBhd2FpdCByZXF1ZXN0KCJodHRwczovL29hdXRoMi5n
-b29nbGVhcGlzLmNvbS90b2tlbiIsIHsKICAgIG1ldGhvZDogIlBPU1QiLAog
-ICAgaGVhZGVyczogeyAiQ29udGVudC1UeXBlIjogImFwcGxpY2F0aW9uL3gt
-d3d3LWZvcm0tdXJsZW5jb2RlZCIgfSwKICAgIGJvZHk6IGZvcm0udG9TdHJp
-bmcoKQogIH0pOwogIGNvbnN0IG5leHQgPSB7IC4uLnRva2VucywgLi4ucmVm
-cmVzaGVkLCByZWZyZXNoX3Rva2VuOiB0b2tlbnMucmVmcmVzaF90b2tlbiwg
-ZXhwaXJlc19hdDogRGF0ZS5ub3coKSArIE51bWJlcihyZWZyZXNoZWQuZXhw
-aXJlc19pbiB8fCAzNjAwKSAqIDEwMDAgfTsKICBhd2FpdCBzYXZlVG9rZW5z
-KG5leHQpOwogIHJldHVybiBuZXh0Owp9CmFzeW5jIGZ1bmN0aW9uIGFwaShw
-YXRoLCB0b2tlbnMsIGluaXQgPSB7fSkgewogIGNvbnN0IGZyZXNoID0gYXdh
-aXQgcmVmcmVzaEFjY2Vzcyh0b2tlbnMpOwogIHJldHVybiByZXF1ZXN0KCJo
-dHRwczovL3d3dy5nb29nbGVhcGlzLmNvbS9kcml2ZS92My8iICsgcGF0aCwg
-ewogICAgLi4uaW5pdCwKICAgIGhlYWRlcnM6IHsgLi4uKGluaXQuaGVhZGVy
-cyB8fCB7fSksIEF1dGhvcml6YXRpb246ICJCZWFyZXIgIiArIGZyZXNoLmFj
-Y2Vzc190b2tlbiB9CiAgfSk7Cn0KYXN5bmMgZnVuY3Rpb24gc2lnbkluKCkg
-ewogIGlmIChidXN5KSByZXR1cm47CiAgYnVzeSA9IHRydWU7CiAgY29uc3Qg
-YnV0dG9uID0gJCgiYm9zeEdvb2dsZVNpZ25JbiIpOwogIGlmIChidXR0b24p
-IGJ1dHRvbi5kaXNhYmxlZCA9IHRydWU7CiAgc3RhdHVzKCJPcGVuaW5nIHNl
-Y3VyZSBHb29nbGUgc2lnbi1pbuKApiIpOwogIHRyeSB7CiAgICBjb25zdCB2
-ZXJpZmllciA9IGJhc2U2NFVybChyYW5kb21CeXRlcyg0OCkpOwogICAgY29u
-c3QgY2hhbGxlbmdlID0gYXdhaXQgc2hhMjU2dXJsKHZlcmlmaWVyKTsKICAg
-IGNvbnN0IHN0YXRlID0gYmFzZTY0VXJsKHJhbmRvbUJ5dGVzKDI0KSk7CiAg
-ICBjb25zdCBhdXRoVXJsID0gbmV3IFVSTCgiaHR0cHM6Ly9hY2NvdW50cy5n
-b29nbGUuY29tL28vb2F1dGgyL3YyL2F1dGgiKTsKICAgIGF1dGhVcmwuc2Vh
-cmNoUGFyYW1zLnNldCgiY2xpZW50X2lkIiwgQ0xJRU5UX0lEKTsKICAgIGF1
-dGhVcmwuc2VhcmNoUGFyYW1zLnNldCgicmVkaXJlY3RfdXJpIiwgUkVESVJF
-Q1RfVVJJKTsKICAgIGF1dGhVcmwuc2VhcmNoUGFyYW1zLnNldCgicmVzcG9u
-c2VfdHlwZSIsICJjb2RlIik7CiAgICBhdXRoVXJsLnNlYXJjaFBhcmFtcy5z
-ZXQoInNjb3BlIiwgRU1BSUxfU0NPUEUgKyAiICIgKyBEUklWRV9TQ09QRSk7
-CiAgICBhdXRoVXJsLnNlYXJjaFBhcmFtcy5zZXQoImFjY2Vzc190eXBlIiwg
-Im9mZmxpbmUiKTsKICAgIGF1dGhVcmwuc2VhcmNoUGFyYW1zLnNldCgicHJv
-bXB0IiwgImNvbnNlbnQiKTsKICAgIGF1dGhVcmwuc2VhcmNoUGFyYW1zLnNl
-dCgiaW5jbHVkZV9ncmFudGVkX3Njb3BlcyIsICJ0cnVlIik7CiAgICBhdXRo
-VXJsLnNlYXJjaFBhcmFtcy5zZXQoInN0YXRlIiwgc3RhdGUpOwogICAgYXV0
-aFVybC5zZWFyY2hQYXJhbXMuc2V0KCJjb2RlX2NoYWxsZW5nZSIsIGNoYWxs
-ZW5nZSk7CiAgICBhdXRoVXJsLnNlYXJjaFBhcmFtcy5zZXQoImNvZGVfY2hh
-bGxlbmdlX21ldGhvZCIsICJTMjU2Iik7CiAgICBjb25zdCBjYWxsYmFjayA9
-IGF3YWl0IHN0YXJ0QXV0aFNlc3Npb24oYXV0aFVybC50b1N0cmluZygpLCBS
-RURJUkVDVF9TQ0hFTUUsIHsgZXBoZW1lcmFsOiBmYWxzZSB9KTsKICAgIGNv
-bnN0IHJldHVybmVkID0gbmV3IFVSTChjYWxsYmFjayk7CiAgICBpZiAocmV0
-dXJuZWQuc2VhcmNoUGFyYW1zLmdldCgic3RhdGUiKSAhPT0gc3RhdGUpIHRo
-cm93IG5ldyBFcnJvcigiR29vZ2xlIHNpZ24taW4gc3RhdGUgY2hlY2sgZmFp
-bGVkLiBQbGVhc2UgdHJ5IGFnYWluLiIpOwogICAgY29uc3QgZXJyb3IgPSBy
-ZXR1cm5lZC5zZWFyY2hQYXJhbXMuZ2V0KCJlcnJvciIpOwogICAgaWYgKGVy
-cm9yKSB0aHJvdyBuZXcgRXJyb3IocmV0dXJuZWQuc2VhcmNoUGFyYW1zLmdl
-dCgiZXJyb3JfZGVzY3JpcHRpb24iKSB8fCBlcnJvcik7CiAgICBjb25zdCBj
-b2RlID0gcmV0dXJuZWQuc2VhcmNoUGFyYW1zLmdldCgiY29kZSIpOwogICAg
-aWYgKCFjb2RlKSB0aHJvdyBuZXcgRXJyb3IoIkdvb2dsZSBkaWQgbm90IHJl
-dHVybiBhbiBhdXRob3JpemF0aW9uIGNvZGUuIik7CiAgICBjb25zdCB0b2tl
-blJlc3VsdCA9IGF3YWl0IGV4Y2hhbmdlQ29kZShjb2RlLCB2ZXJpZmllcik7
-CiAgICBjb25zdCB0b2tlbnMgPSB7IC4uLnRva2VuUmVzdWx0LCBleHBpcmVz
-X2F0OiBEYXRlLm5vdygpICsgTnVtYmVyKHRva2VuUmVzdWx0LmV4cGlyZXNf
-aW4gfHwgMzYwMCkgKiAxMDAwIH07CiAgICBpZiAoIXRva2Vucy5yZWZyZXNo
-X3Rva2VuKSB7CiAgICAgIGNvbnN0IHByZXZpb3VzID0gYXdhaXQgcmVhZFRv
-a2VucygpOwogICAgICBpZiAocHJldmlvdXM/LnJlZnJlc2hfdG9rZW4pIHRv
-a2Vucy5yZWZyZXNoX3Rva2VuID0gcHJldmlvdXMucmVmcmVzaF90b2tlbjsK
-ICAgIH0KICAgIGF3YWl0IHNhdmVUb2tlbnModG9rZW5zKTsKICAgIGNvbnN0
-IHVzZXIgPSBhd2FpdCByZXF1ZXN0KCJodHRwczovL3d3dy5nb29nbGVhcGlz
-LmNvbS9vYXV0aDIvdjIvdXNlcmluZm8iLCB7CiAgICAgIGhlYWRlcnM6IHsg
-QXV0aG9yaXphdGlvbjogIkJlYXJlciAiICsgdG9rZW5zLmFjY2Vzc190b2tl
-biB9CiAgICB9KTsKICAgIGRiLmF1dGggPSB7IC4uLihkYi5hdXRoIHx8IHt9
-KSwgbW9kZTogImdvb2dsZS1kcml2ZSIsIGxvY2FsT25seTogZmFsc2UsIGVt
-YWlsOiB1c2VyLmVtYWlsIHx8ICIiLCBjb25uZWN0ZWRBdDogbmV3IERhdGUo
-KS50b0lTT1N0cmluZygpIH07CiAgICBzYXZlRGF0YSgpOwogICAgc2V0U2ln
-bmVkSW4odXNlci5lbWFpbCB8fCAiR29vZ2xlIGFjY291bnQiKTsKICAgIHN0
-YXR1cygiQ29ubmVjdGVkIGFzICIgKyAodXNlci5lbWFpbCB8fCAiR29vZ2xl
-IGFjY291bnQiKSArICIuIENob29zZSBiYWNrdXAgb3IgcmVzdG9yZSBiZWxv
-dy4iKTsKICB9IGNhdGNoIChlcnJvcikgewogICAgY29uc3QgbWVzc2FnZSA9
-IFN0cmluZyhlcnJvcj8ubWVzc2FnZSB8fCBlcnJvcik7CiAgICBzdGF0dXMo
-bWVzc2FnZSA9PT0gInVzZXJfY2FuY2VsbGVkIiA/ICJTaWduLWluIGNhbmNl
-bGxlZC4iIDogbWVzc2FnZSk7CiAgfSBmaW5hbGx5IHsKICAgIGJ1c3kgPSBm
-YWxzZTsKICAgIGlmIChidXR0b24pIGJ1dHRvbi5kaXNhYmxlZCA9IGZhbHNl
-OwogIH0KfQphc3luYyBmdW5jdGlvbiBmaW5kQmFja3VwKHRva2Vucykgewog
-IGNvbnN0IHEgPSBlbmNvZGVVUklDb21wb25lbnQoIm5hbWUgPSAnIiArIEJB
-Q0tVUF9OQU1FLnJlcGxhY2UoLycvZywgIlxcJyIpICsgIicgYW5kIHRyYXNo
-ZWQgPSBmYWxzZSIpOwogIGNvbnN0IHJlc3VsdCA9IGF3YWl0IGFwaSgiZmls
-ZXM/cT0iICsgcSArICImc3BhY2VzPWRyaXZlJnBhZ2VTaXplPTIwJm9yZGVy
-Qnk9bW9kaWZpZWRUaW1lJTIwZGVzYyZmaWVsZHM9ZmlsZXMoaWQsbmFtZSxt
-b2RpZmllZFRpbWUsc2l6ZSkiLCB0b2tlbnMpOwogIHJldHVybiByZXN1bHQu
-ZmlsZXM/LlswXSB8fCBudWxsOwp9CmZ1bmN0aW9uIGJhY2t1cFNuYXBzaG90
-KCkgewogIGNvbnN0IHNuYXBzaG90ID0gSlNPTi5wYXJzZShKU09OLnN0cmlu
-Z2lmeShkYikpOwogIGRlbGV0ZSBzbmFwc2hvdC5hdXRoOwogIHJldHVybiB7
-IGFwcDogIkJ1ZGdldE9TIiwgZm9ybWF0VmVyc2lvbjogMSwgdXBkYXRlZEF0
-OiBuZXcgRGF0ZSgpLnRvSVNPU3RyaW5nKCksIGRhdGE6IHNuYXBzaG90IH07
-Cn0KYXN5bmMgZnVuY3Rpb24gdXBsb2FkQmFja3VwKHRva2VucywgZXhpc3Rp
-bmcsIHBheWxvYWQpIHsKICBjb25zdCBib3VuZGFyeSA9ICJidWRnZXRvc18i
-ICsgYmFzZTY0VXJsKHJhbmRvbUJ5dGVzKDE4KSk7CiAgY29uc3QgbWV0YWRh
-dGEgPSBKU09OLnN0cmluZ2lmeSh7IG5hbWU6IEJBQ0tVUF9OQU1FLCBtaW1l
-VHlwZTogImFwcGxpY2F0aW9uL2pzb24iIH0pOwogIGNvbnN0IGJvZHkgPSAi
-LS0iICsgYm91bmRhcnkgKyAiXHJcbkNvbnRlbnQtVHlwZTogYXBwbGljYXRp
-b24vanNvbjsgY2hhcnNldD1VVEYtOFxyXG5cclxuIiArIG1ldGFkYXRhICsK
-ICAgICJcclxuLS0iICsgYm91bmRhcnkgKyAiXHJcbkNvbnRlbnQtVHlwZTog
-YXBwbGljYXRpb24vanNvbjsgY2hhcnNldD1VVEYtOFxyXG5cclxuIiArIEpT
-T04uc3RyaW5naWZ5KHBheWxvYWQpICsKICAgICJcclxuLS0iICsgYm91bmRh
-cnkgKyAiLS0iOwogIGNvbnN0IGVuZHBvaW50ID0gZXhpc3RpbmcKICAgID8g
-Imh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMuY29tL3VwbG9hZC9kcml2ZS92My9m
-aWxlcy8iICsgZW5jb2RlVVJJQ29tcG9uZW50KGV4aXN0aW5nLmlkKSArICI/
-dXBsb2FkVHlwZT1tdWx0aXBhcnQiCiAgICA6ICJodHRwczovL3d3dy5nb29n
-bGVhcGlzLmNvbS91cGxvYWQvZHJpdmUvdjMvZmlsZXM/dXBsb2FkVHlwZT1t
-dWx0aXBhcnQiOwogIGNvbnN0IGZyZXNoID0gYXdhaXQgcmVmcmVzaEFjY2Vz
-cyh0b2tlbnMpOwogIHJldHVybiByZXF1ZXN0KGVuZHBvaW50LCB7CiAgICBt
-ZXRob2Q6IGV4aXN0aW5nID8gIlBBVENIIiA6ICJQT1NUIiwKICAgIGhlYWRl
-cnM6IHsgQXV0aG9yaXphdGlvbjogIkJlYXJlciAiICsgZnJlc2guYWNjZXNz
-X3Rva2VuLCAiQ29udGVudC1UeXBlIjogIm11bHRpcGFydC9yZWxhdGVkOyBi
-b3VuZGFyeT0iICsgYm91bmRhcnkgfSwKICAgIGJvZHkKICB9KTsKfQphc3lu
-YyBmdW5jdGlvbiBiYWNrdXBUb0RyaXZlKCkgewogIGNvbnN0IHRva2VucyA9
-IGF3YWl0IHJlYWRUb2tlbnMoKTsKICBpZiAoIXRva2VucykgdGhyb3cgbmV3
-IEVycm9yKCJQbGVhc2Ugc2lnbiBpbiB3aXRoIEdvb2dsZSBmaXJzdC4iKTsK
-ICBzdGF0dXMoIlByZXBhcmluZyBhIHNlY3VyZSBiYWNrdXDigKYiKTsKICBj
-b25zdCBleGlzdGluZyA9IGF3YWl0IGZpbmRCYWNrdXAodG9rZW5zKTsKICBj
-b25zdCByZXN1bHQgPSBhd2FpdCB1cGxvYWRCYWNrdXAodG9rZW5zLCBleGlz
-dGluZywgYmFja3VwU25hcHNob3QoKSk7CiAgZGIuYXV0aCA9IHsgLi4uKGRi
-LmF1dGggfHwge30pLCBsYXN0RHJpdmVCYWNrdXBBdDogbmV3IERhdGUoKS50
-b0lTT1N0cmluZygpLCBkcml2ZUZpbGVJZDogcmVzdWx0LmlkIHx8IGV4aXN0
-aW5nPy5pZCB8fCAiIiB9OwogIHNhdmVEYXRhKCk7CiAgc3RhdHVzKCJCYWNr
-dXAgY29tcGxldGUuIFlvdXIgbGF0ZXN0IEJ1ZGdldE9TIGRhdGEgaXMgc2F2
-ZWQgaW4gR29vZ2xlIERyaXZlLiIpOwogIGlmICh0eXBlb2YgdG9hc3QgPT09
-ICJmdW5jdGlvbiIpIHRvYXN0KCJHb29nbGUgRHJpdmUgYmFja3VwIGNvbXBs
-ZXRlIik7Cn0KYXN5bmMgZnVuY3Rpb24gcmVzdG9yZUZyb21Ecml2ZSgpIHsK
-ICBjb25zdCB0b2tlbnMgPSBhd2FpdCByZWFkVG9rZW5zKCk7CiAgaWYgKCF0
-b2tlbnMpIHRocm93IG5ldyBFcnJvcigiUGxlYXNlIHNpZ24gaW4gd2l0aCBH
-b29nbGUgZmlyc3QuIik7CiAgc3RhdHVzKCJMb29raW5nIGZvciB5b3VyIEJ1
-ZGdldE9TIGJhY2t1cOKApiIpOwogIGNvbnN0IGZpbGUgPSBhd2FpdCBmaW5k
-QmFja3VwKHRva2Vucyk7CiAgaWYgKCFmaWxlKSB0aHJvdyBuZXcgRXJyb3Io
-Ik5vIEJ1ZGdldE9TIGJhY2t1cCB3YXMgZm91bmQgaW4gdGhpcyBHb29nbGUg
-RHJpdmUgYWNjb3VudC4iKTsKICBpZiAoIWNvbmZpcm0oIlJlc3RvcmUgdGhl
-IEJ1ZGdldE9TIGJhY2t1cCBmcm9tICIgKyBuZXcgRGF0ZShmaWxlLm1vZGlm
-aWVkVGltZSkudG9Mb2NhbGVTdHJpbmcoKSArICI/IFRoaXMgcmVwbGFjZXMg
-dGhlIGRhdGEgY3VycmVudGx5IG9uIHRoaXMgaVBob25lLiBFeHBvcnQgYSBs
-b2NhbCBiYWNrdXAgZmlyc3QgaWYgeW91IG5lZWQgb25lLiIpKSB7CiAgICBz
-dGF0dXMoIlJlc3RvcmUgY2FuY2VsbGVkLiBZb3VyIGN1cnJlbnQgZGF0YSB3
-YXMgbm90IGNoYW5nZWQuIik7CiAgICByZXR1cm47CiAgfQogIGNvbnN0IGZy
-ZXNoID0gYXdhaXQgcmVmcmVzaEFjY2Vzcyh0b2tlbnMpOwogIGNvbnN0IGJh
-Y2t1cCA9IGF3YWl0IHJlcXVlc3QoImh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMu
-Y29tL2RyaXZlL3YzL2ZpbGVzLyIgKyBlbmNvZGVVUklDb21wb25lbnQoZmls
-ZS5pZCkgKyAiP2FsdD1tZWRpYSIsIHsKICAgIGhlYWRlcnM6IHsgQXV0aG9y
-aXphdGlvbjogIkJlYXJlciAiICsgZnJlc2guYWNjZXNzX3Rva2VuIH0KICB9
-KTsKICBpZiAoYmFja3VwLmFwcCAhPT0gIkJ1ZGdldE9TIiB8fCBiYWNrdXAu
-Zm9ybWF0VmVyc2lvbiAhPT0gMSB8fCAhYmFja3VwLmRhdGEgfHwgdHlwZW9m
-IGJhY2t1cC5kYXRhICE9PSAib2JqZWN0IikgewogICAgdGhyb3cgbmV3IEVy
-cm9yKCJUaGUgRHJpdmUgZmlsZSBpcyBub3QgYSBzdXBwb3J0ZWQgQnVkZ2V0
-T1MgYmFja3VwLiIpOwogIH0KICBjb25zdCBhdXRoID0gZGIuYXV0aCB8fCB7
-fTsKICBkYiA9IHsgLi4uYmFja3VwLmRhdGEsIGF1dGg6IHsgLi4uYXV0aCwg
-bW9kZTogImdvb2dsZS1kcml2ZSIsIGxvY2FsT25seTogZmFsc2UsIGRyaXZl
-RmlsZUlkOiBmaWxlLmlkLCBsYXN0RHJpdmVSZXN0b3JlQXQ6IG5ldyBEYXRl
-KCkudG9JU09TdHJpbmcoKSB9IH07CiAgc2F2ZURhdGEoKTsKICBzdGF0dXMo
-IlJlc3RvcmUgY29tcGxldGUuIEJ1ZGdldE9TIHdpbGwgcmVsb2FkIHdpdGgg
-dGhlIHJlc3RvcmVkIGRhdGEuIik7CiAgaWYgKHR5cGVvZiB0b2FzdCA9PT0g
-ImZ1bmN0aW9uIikgdG9hc3QoIkJ1ZGdldE9TIHJlc3RvcmUgY29tcGxldGUi
-KTsKICBzZXRUaW1lb3V0KCgpID0+IGxvY2F0aW9uLnJlbG9hZCgpLCA5MDAp
-Owp9CmFzeW5jIGZ1bmN0aW9uIGRpc2Nvbm5lY3QoKSB7CiAgaWYgKCFjb25m
-aXJtKCJEaXNjb25uZWN0IEdvb2dsZSBEcml2ZSBvbiB0aGlzIGlQaG9uZT8g
-WW91ciBsb2NhbCBCdWRnZXRPUyBkYXRhIGFuZCBEcml2ZSBiYWNrdXAgd2ls
-bCBub3QgYmUgZGVsZXRlZC4iKSkgcmV0dXJuOwogIGF3YWl0IGRlbGV0ZUl0
-ZW0oVE9LRU5fS0VZKTsKICBkYi5hdXRoID0geyAuLi4oZGIuYXV0aCB8fCB7
-fSksIG1vZGU6ICJsb2NhbCIsIGxvY2FsT25seTogdHJ1ZSwgZW1haWw6ICIi
-LCBkaXNjb25uZWN0ZWRBdDogbmV3IERhdGUoKS50b0lTT1N0cmluZygpIH07
-CiAgc2F2ZURhdGEoKTsKICBzZXRTaWduZWRJbigiIik7CiAgc3RhdHVzKCJH
-b29nbGUgRHJpdmUgZGlzY29ubmVjdGVkLiBZb3VyIGxvY2FsIGRhdGEgYW5k
-IGV4aXN0aW5nIERyaXZlIGJhY2t1cCBhcmUgdW5jaGFuZ2VkLiIpOwp9CmFz
-eW5jIGZ1bmN0aW9uIHJ1blRhc2sodGFzaykgewogIGlmIChidXN5KSByZXR1
-cm47CiAgYnVzeSA9IHRydWU7CiAgY29uc3QgYnV0dG9ucyA9IFsiYm9zeEJh
-Y2t1cE5vdyIsICJib3N4UmVzdG9yZU5vdyIsICJib3N4RGlzY29ubmVjdCJd
-Lm1hcCgkKTsKICBidXR0b25zLmZvckVhY2goKGIpID0+IHsgaWYgKGIpIGIu
-ZGlzYWJsZWQgPSB0cnVlOyB9KTsKICB0cnkgeyBhd2FpdCB0YXNrKCk7IH0K
-ICBjYXRjaCAoZXJyb3IpIHsgc3RhdHVzKFN0cmluZyhlcnJvcj8ubWVzc2Fn
-ZSB8fCBlcnJvcikpOyB9CiAgZmluYWxseSB7IGJ1c3kgPSBmYWxzZTsgYnV0
-dG9ucy5mb3JFYWNoKChiKSA9PiB7IGlmIChiKSBiLmRpc2FibGVkID0gZmFs
-c2U7IH0pOyB9Cn0KZnVuY3Rpb24gb3BlblN5bmNQYW5lbCgpIHsKICAkKCJi
-b3N4QXV0aEdhdGUiKT8uY2xhc3NMaXN0LmFkZCgib3BlbiIpOwogIHN0YXR1
-cygiQ2hlY2tpbmcgR29vZ2xlIGFjY291bnTigKYiKTsKICByZWFkVG9rZW5z
-KCkudGhlbihhc3luYyAodG9rZW5zKSA9PiB7CiAgICBpZiAoIXRva2Vucykg
-eyBzZXRTaWduZWRJbigiIik7IHJldHVybjsgfQogICAgdHJ5IHsKICAgICAg
-Y29uc3QgZnJlc2ggPSBhd2FpdCByZWZyZXNoQWNjZXNzKHRva2Vucyk7CiAg
-ICAgIGNvbnN0IHVzZXIgPSBhd2FpdCByZXF1ZXN0KCJodHRwczovL3d3dy5n
-b29nbGVhcGlzLmNvbS9vYXV0aDIvdjIvdXNlcmluZm8iLCB7CiAgICAgICAg
-aGVhZGVyczogeyBBdXRob3JpemF0aW9uOiAiQmVhcmVyICIgKyBmcmVzaC5h
-Y2Nlc3NfdG9rZW4gfQogICAgICB9KTsKICAgICAgc2V0U2lnbmVkSW4odXNl
-ci5lbWFpbCB8fCAiR29vZ2xlIGFjY291bnQiKTsKICAgIH0gY2F0Y2ggewog
-ICAgICBzZXRTaWduZWRJbigiIik7CiAgICAgIHN0YXR1cygiWW91ciBHb29n
-bGUgc2Vzc2lvbiBuZWVkcyB0byBiZSByZWZyZXNoZWQuIFNpZ24gaW4gYWdh
-aW4gdG8gY29udGludWUuIik7CiAgICB9CiAgfSkuY2F0Y2goKGVycm9yKSA9
-PiBzdGF0dXMoU3RyaW5nKGVycm9yPy5tZXNzYWdlIHx8IGVycm9yKSkpOwp9
-CmZ1bmN0aW9uIGluaXQoKSB7CiAgY29uc3Qgc2lnbkluID0gJCgiYm9zeEdv
-b2dsZVNpZ25JbiIpOwogIGlmIChzaWduSW4pIHNpZ25Jbi5vbmNsaWNrID0g
-c2lnbkluR29vZ2xlOwogIGNvbnN0IHJvdyA9IGRvY3VtZW50LnF1ZXJ5U2Vs
-ZWN0b3IoIltkYXRhLWJvc3gtY2xvdWQtc3luY10iKTsKICBpZiAocm93KSBy
-b3cub25jbGljayA9IG9wZW5TeW5jUGFuZWw7CiAgd2luZG93LmJvc3hPcGVu
-R29vZ2xlQWNjb3VudCA9IG9wZW5TeW5jUGFuZWw7CiAgYWN0aW9ucygpOwog
-IHJlYWRUb2tlbnMoKS50aGVuKGFzeW5jICh0b2tlbnMpID0+IHsKICAgIGlm
-ICghdG9rZW5zKSByZXR1cm47CiAgICB0cnkgewogICAgICBjb25zdCBmcmVz
-aCA9IGF3YWl0IHJlZnJlc2hBY2Nlc3ModG9rZW5zKTsKICAgICAgY29uc3Qg
-dXNlciA9IGF3YWl0IHJlcXVlc3QoImh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMu
-Y29tL29hdXRoMi92Mi91c2VyaW5mbyIsIHsKICAgICAgICBoZWFkZXJzOiB7
-IEF1dGhvcml6YXRpb246ICJCZWFyZXIgIiArIGZyZXNoLmFjY2Vzc190b2tl
-biB9CiAgICAgIH0pOwogICAgICBzZXRTaWduZWRJbih1c2VyLmVtYWlsIHx8
-ICJHb29nbGUgYWNjb3VudCIpOwogICAgfSBjYXRjaCB7IC8qIEtlZXAgbG9j
-YWwgbW9kZSB1bnRpbCB0aGUgdXNlciBvcGVucyBTZXR0aW5ncyBhbmQgc2ln
-bnMgaW4gYWdhaW4uICovIH0KICB9KS5jYXRjaCgoKSA9PiB7fSk7Cn0KZnVu
-Y3Rpb24gc2lnbkluR29vZ2xlKCkgeyByZXR1cm4gc2lnbkluKCk7IH0KaWYg
-KGRvY3VtZW50LnJlYWR5U3RhdGUgPT09ICJsb2FkaW5nIikgZG9jdW1lbnQu
-YWRkRXZlbnRMaXN0ZW5lcigiRE9NQ29udGVudExvYWRlZCIsIGluaXQsIHsg
-b25jZTogdHJ1ZSB9KTsKZWxzZSBpbml0KCk7Cg==
+import { start as startAuthSession } from "tauri-plugin-auth-session-api";
+import { fetch as nativeFetch } from "@tauri-apps/plugin-http";
+import { getItem, setItem, deleteItem } from "tauri-plugin-secure-keystore";
+
+const CLIENT_ID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleusercontent.com";
+const REDIRECT_SCHEME = "com.googleusercontent.apps.992722983409-v95basvmf0b41hsctac4nga5kpcapigt";
+const REDIRECT_URI = REDIRECT_SCHEME + ":/oauth2redirect";
+const TOKEN_KEY = "budgetos.google.drive.tokens.v1";
+const BACKUP_NAME = "BudgetOS Backup.json";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const EMAIL_SCOPE = "openid email";
+const $ = (id) => document.getElementById(id);
+let busy = false;
+
+function status(message) {
+  const el = $("bosxAuthStatus");
+  if (el) el.textContent = message || "";
+}
+function actions() {
+  let host = $("bosxDriveActions");
+  if (!host) {
+    const anchor = $("bosxGoogleSignIn");
+    if (!anchor) return null;
+    host = document.createElement("div");
+    host.id = "bosxDriveActions";
+    host.style.cssText = "display:none;width:100%;max-width:330px;margin-top:12px;gap:9px;flex-direction:column";
+    host.innerHTML = '<button type="button" class="primary" id="bosxBackupNow">Back up to Google Drive</button><button type="button" class="secondary" id="bosxRestoreNow">Restore from Google Drive</button><button type="button" class="link" id="bosxDisconnect">Disconnect Google</button>';
+    anchor.insertAdjacentElement("afterend", host);
+    $("bosxBackupNow").onclick = () => runTask(backupToDrive);
+    $("bosxRestoreNow").onclick = () => runTask(restoreFromDrive);
+    $("bosxDisconnect").onclick = disconnect;
+  }
+  return host;
+}
+function setSignedIn(email) {
+  const signIn = $("bosxGoogleSignIn");
+  const local = $("bosxContinueLocal");
+  const host = actions();
+  if (signIn) signIn.style.display = email ? "none" : "flex";
+  if (local) local.style.display = email ? "none" : "block";
+  if (host) host.style.display = email ? "flex" : "none";
+  status(email ? "Connected as " + email + ". Your data stays on this device until you choose to back it up." : "");
+}
+function randomBytes(n = 32) {
+  const bytes = new Uint8Array(n);
+  crypto.getRandomValues(bytes);
+  return bytes;
+}
+function base64Url(bytes) {
+  let s = "";
+  bytes.forEach((b) => s += String.fromCharCode(b));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+async function sha256url(value) {
+  return base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
+}
+async function readTokens() {
+  const raw = await getItem(TOKEN_KEY);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+async function saveTokens(tokens) {
+  await setItem(TOKEN_KEY, JSON.stringify(tokens));
+}
+async function request(url, init = {}) {
+  const response = await nativeFetch(url, { connectTimeout: 30000, ...init });
+  const body = await response.text();
+  let parsed = {};
+  try { parsed = body ? JSON.parse(body) : {}; } catch { parsed = { raw: body }; }
+  if (!response.ok) throw new Error(parsed.error_description || parsed.error?.message || parsed.error || ("Google request failed (" + response.status + ")"));
+  return parsed;
+}
+async function exchangeCode(code, verifier) {
+  const form = new URLSearchParams({
+    client_id: CLIENT_ID,
+    code,
+    code_verifier: verifier,
+    grant_type: "authorization_code",
+    redirect_uri: REDIRECT_URI
+  });
+  return request("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString()
+  });
+}
+async function refreshAccess(tokens) {
+  if (tokens.access_token && Date.now() < Number(tokens.expires_at || 0) - 60000) return tokens;
+  if (!tokens.refresh_token) throw new Error("Google session expired. Please sign in again.");
+  const form = new URLSearchParams({
+    client_id: CLIENT_ID,
+    refresh_token: tokens.refresh_token,
+    grant_type: "refresh_token"
+  });
+  const refreshed = await request("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString()
+  });
+  const next = { ...tokens, ...refreshed, refresh_token: tokens.refresh_token, expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000 };
+  await saveTokens(next);
+  return next;
+}
+async function api(path, tokens, init = {}) {
+  const fresh = await refreshAccess(tokens);
+  return request("https://www.googleapis.com/drive/v3/" + path, {
+    ...init,
+    headers: { ...(init.headers || {}), Authorization: "Bearer " + fresh.access_token }
+  });
+}
+async function signIn() {
+  if (busy) return;
+  busy = true;
+  const button = $("bosxGoogleSignIn");
+  if (button) button.disabled = true;
+  status("Opening secure Google sign-in…");
+  try {
+    const verifier = base64Url(randomBytes(48));
+    const challenge = await sha256url(verifier);
+    const state = base64Url(randomBytes(24));
+    const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authUrl.searchParams.set("client_id", CLIENT_ID);
+    authUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+    authUrl.searchParams.set("response_type", "code");
+    authUrl.searchParams.set("scope", EMAIL_SCOPE + " " + DRIVE_SCOPE);
+    authUrl.searchParams.set("access_type", "offline");
+    authUrl.searchParams.set("prompt", "consent");
+    authUrl.searchParams.set("include_granted_scopes", "true");
+    authUrl.searchParams.set("state", state);
+    authUrl.searchParams.set("code_challenge", challenge);
+    authUrl.searchParams.set("code_challenge_method", "S256");
+    const callback = await startAuthSession(authUrl.toString(), REDIRECT_SCHEME, { ephemeral: false });
+    const returned = new URL(callback);
+    if (returned.searchParams.get("state") !== state) throw new Error("Google sign-in state check failed. Please try again.");
+    const error = returned.searchParams.get("error");
+    if (error) throw new Error(returned.searchParams.get("error_description") || error);
+    const code = returned.searchParams.get("code");
+    if (!code) throw new Error("Google did not return an authorization code.");
+    const tokenResult = await exchangeCode(code, verifier);
+    const tokens = { ...tokenResult, expires_at: Date.now() + Number(tokenResult.expires_in || 3600) * 1000 };
+    if (!tokens.refresh_token) {
+      const previous = await readTokens();
+      if (previous?.refresh_token) tokens.refresh_token = previous.refresh_token;
+    }
+    await saveTokens(tokens);
+    const user = await request("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: "Bearer " + tokens.access_token }
+    });
+    db.auth = { ...(db.auth || {}), mode: "google-drive", localOnly: false, email: user.email || "", connectedAt: new Date().toISOString() };
+    saveData();
+    setSignedIn(user.email || "Google account");
+    status("Connected as " + (user.email || "Google account") + ". Choose backup or restore below.");
+  } catch (error) {
+    const message = String(error?.message || error);
+    status(message === "user_cancelled" ? "Sign-in cancelled." : message);
+  } finally {
+    busy = false;
+    if (button) button.disabled = false;
+  }
+}
+async function findBackup(tokens) {
+  const q = encodeURIComponent("name = '" + BACKUP_NAME.replace(/'/g, "\\'") + "' and trashed = false");
+  const result = await api("files?q=" + q + "&spaces=drive&pageSize=20&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)", tokens);
+  return result.files?.[0] || null;
+}
+function backupSnapshot() {
+  const snapshot = JSON.parse(JSON.stringify(db));
+  delete snapshot.auth;
+  return { app: "BudgetOS", formatVersion: 1, updatedAt: new Date().toISOString(), data: snapshot };
+}
+async function uploadBackup(tokens, existing, payload) {
+  const boundary = "budgetos_" + base64Url(randomBytes(18));
+  const metadata = JSON.stringify({ name: BACKUP_NAME, mimeType: "application/json" });
+  const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + metadata +
+    "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(payload) +
+    "\r\n--" + boundary + "--";
+  const endpoint = existing
+    ? "https://www.googleapis.com/upload/drive/v3/files/" + encodeURIComponent(existing.id) + "?uploadType=multipart"
+    : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+  const fresh = await refreshAccess(tokens);
+  return request(endpoint, {
+    method: existing ? "PATCH" : "POST",
+    headers: { Authorization: "Bearer " + fresh.access_token, "Content-Type": "multipart/related; boundary=" + boundary },
+    body
+  });
+}
+async function backupToDrive() {
+  const tokens = await readTokens();
+  if (!tokens) throw new Error("Please sign in with Google first.");
+  status("Preparing a secure backup…");
+  const existing = await findBackup(tokens);
+  const result = await uploadBackup(tokens, existing, backupSnapshot());
+  db.auth = { ...(db.auth || {}), lastDriveBackupAt: new Date().toISOString(), driveFileId: result.id || existing?.id || "" };
+  saveData();
+  status("Backup complete. Your latest BudgetOS data is saved in Google Drive.");
+  if (typeof toast === "function") toast("Google Drive backup complete");
+}
+async function restoreFromDrive() {
+  const tokens = await readTokens();
+  if (!tokens) throw new Error("Please sign in with Google first.");
+  status("Looking for your BudgetOS backup…");
+  const file = await findBackup(tokens);
+  if (!file) throw new Error("No BudgetOS backup was found in this Google Drive account.");
+  if (!confirm("Restore the BudgetOS backup from " + new Date(file.modifiedTime).toLocaleString() + "? This replaces the data currently on this iPhone. Export a local backup first if you need one.")) {
+    status("Restore cancelled. Your current data was not changed.");
+    return;
+  }
+  const fresh = await refreshAccess(tokens);
+  const backup = await request("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(file.id) + "?alt=media", {
+    headers: { Authorization: "Bearer " + fresh.access_token }
+  });
+  if (backup.app !== "BudgetOS" || backup.formatVersion !== 1 || !backup.data || typeof backup.data !== "object") {
+    throw new Error("The Drive file is not a supported BudgetOS backup.");
+  }
+  const auth = db.auth || {};
+  db = { ...backup.data, auth: { ...auth, mode: "google-drive", localOnly: false, driveFileId: file.id, lastDriveRestoreAt: new Date().toISOString() } };
+  saveData();
+  status("Restore complete. BudgetOS will reload with the restored data.");
+  if (typeof toast === "function") toast("BudgetOS restore complete");
+  setTimeout(() => location.reload(), 900);
+}
+async function disconnect() {
+  if (!confirm("Disconnect Google Drive on this iPhone? Your local BudgetOS data and Drive backup will not be deleted.")) return;
+  await deleteItem(TOKEN_KEY);
+  db.auth = { ...(db.auth || {}), mode: "local", localOnly: true, email: "", disconnectedAt: new Date().toISOString() };
+  saveData();
+  setSignedIn("");
+  status("Google Drive disconnected. Your local data and existing Drive backup are unchanged.");
+}
+async function runTask(task) {
+  if (busy) return;
+  busy = true;
+  const buttons = ["bosxBackupNow", "bosxRestoreNow", "bosxDisconnect"].map($);
+  buttons.forEach((b) => { if (b) b.disabled = true; });
+  try { await task(); }
+  catch (error) { status(String(error?.message || error)); }
+  finally { busy = false; buttons.forEach((b) => { if (b) b.disabled = false; }); }
+}
+function openSyncPanel() {
+  $("bosxAuthGate")?.classList.add("open");
+  status("Checking Google account…");
+  readTokens().then(async (tokens) => {
+    if (!tokens) { setSignedIn(""); return; }
+    try {
+      const fresh = await refreshAccess(tokens);
+      const user = await request("https://www.googleapis.com/oauth2/v2/userinfo", {
+        headers: { Authorization: "Bearer " + fresh.access_token }
+      });
+      setSignedIn(user.email || "Google account");
+    } catch {
+      setSignedIn("");
+      status("Your Google session needs to be refreshed. Sign in again to continue.");
+    }
+  }).catch((error) => status(String(error?.message || error)));
+}
+function init() {
+  const signIn = $("bosxGoogleSignIn");
+  if (signIn) signIn.onclick = signInGoogle;
+  const row = document.querySelector("[data-bosx-cloud-sync]");
+  if (row) row.onclick = openSyncPanel;
+  window.bosxOpenGoogleAccount = openSyncPanel;
+  actions();
+  readTokens().then(async (tokens) => {
+    if (!tokens) return;
+    try {
+      const fresh = await refreshAccess(tokens);
+      const user = await request("https://www.googleapis.com/oauth2/v2/userinfo", {
+        headers: { Authorization: "Bearer " + fresh.access_token }
+      });
+      setSignedIn(user.email || "Google account");
+    } catch { /* Keep local mode until the user opens Settings and signs in again. */ }
+  }).catch(() => {});
+}
+function signInGoogle() { return signIn(); }
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+else init();
