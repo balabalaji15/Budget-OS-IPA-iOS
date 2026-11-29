@@ -299,10 +299,15 @@ struct BudgetOSRootView: View {
 }
 
 enum NativeDestination: String, CaseIterable, Identifiable {
+    case home = "Home", budget = "Budget", spending = "Spending", netWorth = "Net Worth"
     case emi = "EMI Tracker", jarvis = "JARVIS", insights = "Insights", settings = "Settings", appearance = "Appearance", goals = "Savings Goals", recurring = "Recurring Payments", cards = "Payment Cards", coach = "Budget Coach"
     var id: String { rawValue }
     var symbol: String {
         switch self {
+        case .home: "house.fill"
+        case .budget: "square.grid.2x2.fill"
+        case .spending: "chart.pie.fill"
+        case .netWorth: "diamond.fill"
         case .emi: "calendar.badge.clock"
         case .jarvis: "sparkles"
         case .insights: "lightbulb"
@@ -371,6 +376,13 @@ struct DashboardScreen: View {
             .padding(.horizontal, 18)
             .padding(.top, 72)
             .padding(.bottom, 24)
+        }
+    }
+    private func sectionHeader(_ title: String, action: String, onTap: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(AppPalette.text)
+            Spacer()
+            Button(action, action: onTap).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
         }
     }
     private var monthPicker: some View {
@@ -465,7 +477,7 @@ struct SpendingScreen: View {
                 if categoryTotals.isEmpty { EmptyCard(text: "Transactions will appear here when you record spending.") }
                 else {
                     Chart(categoryTotals, id: \.0) { item in
-                        SectorMark(angle: .value("Amount", item.1), innerRadius: .ratio(0.62), angularSpacing: 3)
+                        SectorMark(angle: .value("Amount", item.1), innerRadius: .ratio(0.62), angularInset: 3)
                             .foregroundStyle(by: .value("Category", item.0))
                     }
                     .frame(height: 210)
@@ -641,6 +653,7 @@ struct DestinationDetailScreen: View {
     var body: some View {
         Group {
             switch destination {
+            case .home, .budget, .spending, .netWorth: Text("Open this section from the main navigation.")
             case .emi: emiView
             case .jarvis: jarvisView
             case .insights: insightsView
