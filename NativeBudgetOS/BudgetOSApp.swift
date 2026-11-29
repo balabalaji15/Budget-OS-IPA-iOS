@@ -234,7 +234,7 @@ struct BudgetOSRootView: View {
             .padding(.top, 5)
             .padding(.bottom, 9)
             // Extend the toolbar surface behind the iPhone status-bar/notch region.
-            .background(.ultraThinMaterial.ignoresSafeArea(edges: .top))
+            .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
         }
         .background(AppPalette.background.ignoresSafeArea())
         .sheet(item: $sheet) { item in
@@ -273,7 +273,7 @@ struct BudgetOSRootView: View {
         .padding(.top, 9)
         .padding(.bottom, 5)
         // The dock's material must continue behind the home-indicator safe area.
-        .background(.ultraThinMaterial.ignoresSafeArea(edges: .bottom))
+        .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
     }
 
