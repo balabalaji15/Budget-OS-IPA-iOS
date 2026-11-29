@@ -329,6 +329,53 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         }
     }
 
+    // Pull-to-refresh sync: the newest Drive backup is the source of truth.
+    // When no remote backup exists yet, seed Drive with this device's local data.
+    func syncFromCloud(store: BudgetStore) async {
+        guard isSignedIn else {
+            statusMessage = "Connect Google Drive in Settings to sync your data."
+            return
+        }
+        guard !isBusy else { return }
+        isBusy = true
+        statusMessage = "Syncing latest BudgetOS data from Google Drive…"
+        defer { isBusy = false }
+        do {
+            let tokens = try await validTokens()
+            guard let file = try await findBackup(token: tokens.accessToken),
+                  let fileID = file["id"] as? String else {
+                statusMessage = "No cloud backup found yet. Uploading this device's data to start sync…"
+                // Release this operation's busy lock before using the normal upload path.
+                isBusy = false
+                await backup(store: store)
+                return
+            }
+            let url = URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+            let data = try await performData(request)
+            guard let wrapper = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  wrapper["app"] as? String == "BudgetOS",
+                  wrapper["formatVersion"] as? Int == 1,
+                  let remoteData = wrapper["data"] as? [String: Any] else {
+                throw DriveError.unsupportedBackup
+            }
+            let localData = try JSONSerialization.data(withJSONObject: remoteData, options: [.sortedKeys])
+            try store.restore(localData)
+            store.db["auth"] = [
+                "mode": "google-drive",
+                "localOnly": false,
+                "email": email,
+                "driveFileId": fileID,
+                "lastDriveSyncAt": ISO8601DateFormatter().string(from: Date())
+            ]
+            store.persist()
+            statusMessage = "Sync complete. Your latest BudgetOS data was loaded from Google Drive."
+        } catch {
+            statusMessage = "Sync failed: \(error.localizedDescription)"
+        }
+    }
+
     func restore(store: BudgetStore) async {
         guard !isBusy else { return }
         isBusy = true
