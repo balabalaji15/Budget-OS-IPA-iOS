@@ -62,6 +62,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: BudgetOS-Native-Swift-${{ github.run_number }}
-          path: |\n            BudgetOS-Native-Swift-unsigned.ipa\n            build/preview/BudgetOS-iPhone-Simulator.png
+          path: |
+            BudgetOS-Native-Swift-unsigned.ipa
+            build/preview/BudgetOS-iPhone-Simulator.png
           if-no-files-found: error
           retention-days: 30
