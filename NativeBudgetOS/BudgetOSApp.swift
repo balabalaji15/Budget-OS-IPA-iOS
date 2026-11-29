@@ -14,7 +14,6 @@ struct BudgetOSNativeApp: App {
                 .environmentObject(store)
                 .preferredColorScheme(store.isLight ? .light : .dark)
                 .background(AppPalette.background.ignoresSafeArea())
-                .ignoresSafeArea(.all)
         }
     }
 }
@@ -209,39 +208,36 @@ struct BudgetOSRootView: View {
 
     var body: some View {
         ZStack {
-            AppPalette.background
-            Group {
-                switch tab {
-                case .home: DashboardScreen(onOpen: open)
-                case .budget: BudgetScreen(onAdd: { sheet = .category })
-                case .spending: SpendingScreen()
-                case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability })
+            AppPalette.background.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack {
+                    BrandMark()
+                    Spacer()
+                    Button { open(.jarvis) } label: { Image(systemName: "sparkles") }
+                    Button { open(.emi) } label: { Image(systemName: "calendar.badge.clock") }
+                    Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
+                    Button { showMore = true } label: { Image(systemName: "ellipsis.circle") }
                 }
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(AppPalette.lavender)
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 9)
+                .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
+
+                Group {
+                    switch tab {
+                    case .home: DashboardScreen(onOpen: open)
+                    case .budget: BudgetScreen(onAdd: { sheet = .category })
+                    case .spending: SpendingScreen()
+                    case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability })
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                bottomDock
+                    .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        // Lay out against the physical screen bounds first; place the chrome as overlays.
-        .ignoresSafeArea(.all)
-        .overlay(alignment: .top) {
-            HStack {
-                BrandMark()
-                Spacer()
-                Button { open(.jarvis) } label: { Image(systemName: "sparkles") }
-                Button { open(.emi) } label: { Image(systemName: "calendar.badge.clock") }
-                Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
-                Button { showMore = true } label: { Image(systemName: "ellipsis.circle") }
-            }
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(AppPalette.lavender)
-            .padding(.horizontal, 18)
-            .padding(.top, 58)
-            .padding(.bottom, 9)
-            .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
-        }
-        .overlay(alignment: .bottom) {
-            bottomDock
-                .padding(.bottom, 28)
-                .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
         }
         .sheet(item: $sheet) { item in
             NativeFormSheet(kind: item)
@@ -380,7 +376,7 @@ struct DashboardScreen: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 72)
+            .padding(.top, 18)
             .padding(.bottom, 24)
         }
     }
