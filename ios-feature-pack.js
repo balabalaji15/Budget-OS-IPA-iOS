@@ -218,7 +218,7 @@ document.body.appendChild(authOverlay);
 function authMessage(message){const host=$('bosxAuthStatus');if(host)host.textContent=message||''}
 let needsWelcomeSetup=false;
 function continueLocally(){
- db.auth={...(db.auth||{}),mode:'local',localOnly:true,iosWelcomeFlowVersion:3,continuedAt:new Date().toISOString()};
+ db.auth={...(db.auth||{}),mode:'local',localOnly:true,iosWelcomeFlowVersion:4,continuedAt:new Date().toISOString()};
  saveData();
  authOverlay.classList.remove('open');
  if(needsWelcomeSetup||!db.onboarding?.completed||!db.profile?.onboardingCompleted){needsWelcomeSetup=false;startOnboarding(true)}
@@ -232,5 +232,7 @@ window.bosxOpenGoogleAccount=openGoogleAccountGate;
 $('bosxGoogleSignIn').onclick=openGoogleAccountGate;
 $('bosxContinueLocal').onclick=continueLocally;
 
-window.addEventListener('load',()=>{ensure();const menu=$('settingsMenu');if(menu&&!menu.querySelector('[data-bosx-cloud-sync]')){const row=document.createElement('button');row.type='button';row.className='menurow';row.dataset.bosxCloudSync='1';row.style.cssText='width:100%;text-align:left';row.innerHTML='<span class="ico">☁</span><span class="grow">Google Account & Cloud Sync</span><span class="tiny">Manage</span>›';row.onclick=openGoogleAccountGate;menu.appendChild(row)}needsWelcomeSetup=db.auth?.iosWelcomeFlowVersion!==3;if(needsWelcomeSetup||!db.auth?.mode){authOverlay.classList.add('open');return}if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)});
+function bootWelcomeFlow(){ensure();const menu=$('settingsMenu');if(menu&&!menu.querySelector('[data-bosx-cloud-sync]')){const row=document.createElement('button');row.type='button';row.className='menurow';row.dataset.bosxCloudSync='1';row.style.cssText='width:100%;text-align:left';row.innerHTML='<span class="ico">☁</span><span class="grow">Google Account & Cloud Sync</span><span class="tiny">Manage</span>›';row.onclick=openGoogleAccountGate;menu.appendChild(row)}needsWelcomeSetup=db.auth?.iosWelcomeFlowVersion!==4;if(needsWelcomeSetup||!db.auth?.mode){authOverlay.classList.add('open');return}if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)}
+/* Run immediately: waiting for window.load can miss the gate inside a cached WKWebView. */
+bootWelcomeFlow();
 })();
