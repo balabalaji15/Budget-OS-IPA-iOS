@@ -826,11 +826,7 @@ struct OnboardingFlowScreen: View {
                 Task {
                     errorMessage = ""
                     await drive.signIn()
-                    if drive.isSignedIn {
-                        await drive.syncFromCloud(store: store)
-                    } else {
-                        errorMessage = drive.statusMessage
-                    }
+                    if !drive.isSignedIn { errorMessage = drive.statusMessage }
                 }
             } label: {
                 HStack(spacing: 11) {
@@ -1143,10 +1139,7 @@ struct SettingsScreen: View {
                             .font(.system(size: 12))
                     } else {
                         Button {
-                            Task {
-                                await drive.signIn()
-                                if drive.isSignedIn { await drive.syncFromCloud(store: store) }
-                            }
+                            Task { await drive.signIn() }
                         } label: {
                             Label(drive.isBusy ? "Connecting…" : "Sign in with Google", systemImage: "g.circle.fill")
                                 .frame(maxWidth: .infinity).padding(.vertical, 5)
@@ -1603,6 +1596,14 @@ struct BudgetOSRootView: View {
         .onChange(of: store.syncRevision) { _, _ in
             guard drive.isSignedIn else { return }
             Task { await drive.backup(store: store) }
+        }
+        .onChange(of: drive.isSignedIn) { _, connected in
+            guard connected else { return }
+            Task {
+                // Let the interactive sign-in/Keychain restore finish before starting Drive sync.
+                await Task.yield()
+                await drive.syncFromCloud(store: store)
+            }
         }
     }
 
