@@ -46,12 +46,19 @@ struct BudgetOSRootView: View {
     private let background = Color(red: 9/255, green: 7/255, blue: 20/255)
 
     var body: some View {
-        VStack(spacing: 0) {
-            NativeTopBar(bridge: bridge)
-            BudgetOSWebView(bridge: bridge)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                NativeTopBar(bridge: bridge)
+                    .frame(maxWidth: .infinity)
+                BudgetOSWebView(bridge: bridge)
+                    .frame(width: geometry.size.width, height: geometry.size.height - 62)
+                    .clipped()
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+            .background(background)
         }
-        .background(background)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             NativeTabBar(
                 selectedTab: $bridge.selectedTab,
@@ -103,12 +110,16 @@ struct NativeTopBar: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("BUDGET OS")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .tracking(1.1)
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .tracking(0.8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundStyle(.white)
                 Text("PLAN · TRACK · GROW")
-                    .font(.system(size: 8, weight: .medium, design: .rounded))
-                    .tracking(2.0)
+                    .font(.system(size: 7, weight: .medium, design: .rounded))
+                    .tracking(1.0)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(.white.opacity(0.55))
             }
 
@@ -130,7 +141,7 @@ struct NativeTopBar: View {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color(red: 0.85, green: 0.77, blue: 1.0))
-                .frame(width: 38, height: 40)
+                .frame(width: 34, height: 38)
                 .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.10), lineWidth: 1))
         }
@@ -293,9 +304,10 @@ struct BudgetOSWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 9/255, green: 4/255, blue: 20/255, alpha: 1)
         webView.scrollView.backgroundColor = webView.backgroundColor
-        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.alwaysBounceVertical = true
         webView.scrollView.contentInset = .zero
+        webView.scrollView.scrollIndicatorInsets = .zero
         webView.scrollView.verticalScrollIndicatorInsets = .zero
         webView.scrollView.horizontalScrollIndicatorInsets = .zero
         webView.scrollView.minimumZoomScale = 1
