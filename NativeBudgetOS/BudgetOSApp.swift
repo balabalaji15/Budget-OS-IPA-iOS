@@ -579,63 +579,109 @@ struct OnboardingFlowScreen: View {
     @State private var priority = "debt"
     @State private var loaded = false
     @State private var errorMessage = ""
-    private let options = ["Housing", "Food & Groceries", "Transport", "Bills & Utilities", "Subscriptions", "Health", "Personal", "Education", "Savings", "Debt / EMI"]
+    @State private var categoriesExpanded = false
+    @State private var isAddingCategory = false
+    @State private var newCategoryName = ""
+    @State private var customCategories: [String] = []
+    private let suggestedOptions = ["Housing", "Food & Groceries", "Transport", "Bills & Utilities", "Subscriptions", "Health", "Personal", "Education", "Savings", "Debt / EMI"]
+    private var options: [String] { suggestedOptions + customCategories }
 
     var body: some View {
         ZStack {
             AppPalette.background.ignoresSafeArea()
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 17) {
-                    Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 86, height: 86)
-                        .clipShape(RoundedRectangle(cornerRadius: 23))
-                    Text("BUDGET OS").font(.system(size: 12, weight: .heavy, design: .rounded))
-                        .tracking(1.6).foregroundStyle(AppPalette.lavender)
-                    Text(stepTitle).font(.system(size: 25, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppPalette.text).multilineTextAlignment(.center)
-                    Text(stepSubtitle).font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    if step > 0 {
+            VStack(spacing: 0) {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 17) {
+                        Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 86, height: 86)
+                            .clipShape(RoundedRectangle(cornerRadius: 23))
+                        Text("BUDGET OS").font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .tracking(1.6).foregroundStyle(AppPalette.lavender)
+                        Text(stepTitle).font(.system(size: 25, weight: .bold, design: .rounded))
+                            .foregroundStyle(AppPalette.text).multilineTextAlignment(.center)
+                        Text(stepSubtitle).font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             ForEach(1...4, id: \.self) { index in
-                                Capsule().fill(index <= step ? AppPalette.purple : AppPalette.card).frame(height: 5)
+                                Capsule().fill(index <= max(1, step) ? AppPalette.purple : AppPalette.card).frame(height: 5)
                             }
                         }
-                    }
-                    Group {
-                        switch step {
-                        case 0: signInStep
-                        case 1: profileStep
-                        case 2: incomeStep
-                        case 3: categoriesStep
-                        default: priorityStep
+                        Group {
+                            switch step {
+                            case 0: signInStep
+                            case 1: profileStep
+                            case 2: incomeStep
+                            case 3: categoriesStep
+                            default: priorityStep
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if !errorMessage.isEmpty {
+                            Text(errorMessage).font(.system(size: 11)).foregroundStyle(AppPalette.pink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if !errorMessage.isEmpty {
-                        Text(errorMessage).font(.system(size: 11)).foregroundStyle(AppPalette.pink)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if step > 0 {
-                        HStack(spacing: 10) {
-                            Button("Back") { step = max(0, step - 1); errorMessage = "" }
-                                .buttonStyle(.bordered).tint(AppPalette.muted)
-                            Button(step == 4 ? "Finish setup" : "Continue") { advance() }
-                                .buttonStyle(.borderedProminent).tint(AppPalette.purple).frame(maxWidth: .infinity)
-                        }
-                    }
-                    Button("Set up later") { skipSetup() }
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(AppPalette.muted)
-                    Text("Your data stays on this iPhone unless you choose to connect Google Drive.")
-                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                        .multilineTextAlignment(.center)
+                    .padding(.horizontal, 22).padding(.top, 34).padding(.bottom, 18)
+                    .frame(maxWidth: 520).frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 22).padding(.top, 34).padding(.bottom, 36)
-                .frame(maxWidth: 520).frame(maxWidth: .infinity)
+                onboardingFooter
             }
         }
         .onAppear(perform: loadCurrentData)
+        .alert("Create category", isPresented: $isAddingCategory) {
+            TextField("Category name", text: $newCategoryName)
+            Button("Cancel", role: .cancel) { newCategoryName = "" }
+            Button("Add") {
+                let value = newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty && !options.contains(where: { $0.caseInsensitiveCompare(value) == .orderedSame }) {
+                    customCategories.append(value)
+                    selected.insert(value)
+                    budgets[value] = ""
+                }
+                newCategoryName = ""
+            }
+        } message: {
+            Text("Add a category to your BudgetOS setup.")
+        }
     }
 
+    private var onboardingFooter: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                Button {
+                    if step > 0 { step -= 1; errorMessage = "" }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(AppPalette.text)
+                        .frame(width: 48, height: 54)
+                        .contentShape(Rectangle())
+                }
+                .disabled(step == 0)
+                .opacity(step == 0 ? 0.35 : 1)
+                Button(action: advance) {
+                    HStack(spacing: 12) {
+                        Text(step == 4 ? "Finish setup" : "Continue")
+                            .font(.system(size: 16, weight: .bold))
+                        Image(systemName: "arrow.right").font(.system(size: 22, weight: .medium))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).frame(height: 58)
+                    .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x5424C8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
+                    .shadow(color: AppPalette.purple.opacity(0.28), radius: 12, y: 5)
+                }
+                .buttonStyle(.plain)
+            }
+            Button("Set up later") { skipSetup() }
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(AppPalette.muted)
+            Text("Your data stays on this iPhone unless you choose to connect.")
+                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 12)
+        .frame(maxWidth: 520).frame(maxWidth: .infinity)
+        .background(AppPalette.background)
+    }
     private var stepTitle: String {
         ["Sign in & Sync", "Welcome", "Monthly income", "Choose your categories", "Set your priority"][min(step, 4)]
     }
@@ -701,29 +747,86 @@ struct OnboardingFlowScreen: View {
     }
 
     private var categoriesStep: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(options, id: \.self) { item in
-                Toggle(item, isOn: Binding(
-                    get: { selected.contains(item) },
-                    set: { isOn in if isOn { selected.insert(item) } else { selected.remove(item) } }
-                )).tint(AppPalette.purple)
-            }
-            Divider()
-            ForEach(options.filter { selected.contains($0) }, id: \.self) { item in
-                HStack {
-                    Text(item).font(.system(size: 11))
-                    Spacer()
-                    TextField("Monthly ₹", text: Binding(
-                        get: { budgets[item] ?? "" },
-                        set: { budgets[item] = $0 }
-                    ))
-                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 100)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(spacing: 14) {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { categoriesExpanded.toggle() } } label: {
+                    HStack(spacing: 13) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: 22, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                        Text("Suggested Categories").font(.system(size: 16, weight: .semibold)).foregroundStyle(AppPalette.text)
+                        Spacer()
+                        Image(systemName: categoriesExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 17, weight: .semibold)).foregroundStyle(AppPalette.text)
+                    }
+                    .padding(.horizontal, 16).frame(height: 58)
+                    .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 17))
+                    .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                if categoriesExpanded {
+                    VStack(spacing: 8) {
+                        ForEach(suggestedOptions, id: \.self) { item in
+                            Toggle(item, isOn: Binding(
+                                get: { selected.contains(item) },
+                                set: { isOn in
+                                    if isOn { selected.insert(item) } else { selected.remove(item) }
+                                }
+                            ))
+                            .tint(AppPalette.purple)
+                            .font(.system(size: 13, weight: .medium))
+                        }
+                    }
+                    .padding(12)
+                    .background(AppPalette.card.opacity(0.8), in: RoundedRectangle(cornerRadius: 13))
+                }
+
+                Button { isAddingCategory = true } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "plus").font(.system(size: 27, weight: .medium))
+                        Text("Create Category").font(.system(size: 17, weight: .semibold))
+                        Spacer()
+                    }
+                    .foregroundStyle(AppPalette.lavender)
+                    .padding(.horizontal, 18).frame(height: 62)
+                    .background(Color.clear, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppPalette.purple, lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+
+                Rectangle().fill(AppPalette.stroke.opacity(0.8)).frame(height: 1).padding(.vertical, 4)
+
+                if selected.isEmpty {
+                    Text("Choose suggested categories or create your own.")
+                        .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                } else {
+                    ForEach(options.filter { selected.contains($0) }, id: \.self) { item in
+                        HStack(spacing: 12) {
+                            Text(item).font(.system(size: 14, weight: .medium)).foregroundStyle(AppPalette.text)
+                            Spacer()
+                            TextField("0", text: Binding(
+                                get: { budgets[item] ?? "" },
+                                set: { budgets[item] = $0 }
+                            ))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(AppPalette.text)
+                            .frame(width: 105)
+                        }
+                        .padding(.vertical, 5)
+                    }
                 }
             }
+            .padding(16)
+            .background(
+                LinearGradient(colors: [AppPalette.card.opacity(0.96), AppPalette.background.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 25, style: .continuous)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
         }
-        .padding(15).nativeCard()
     }
-
     private var priorityStep: some View {
         VStack(spacing: 8) {
             ForEach([("debt", "Debt first"), ("balance", "Balanced budget"), ("savings", "Build savings"), ("goals", "Reach a goal")], id: \.0) { item in
