@@ -92,7 +92,10 @@ final class BudgetStore: ObservableObject {
             !(profile["name"] as? String ?? "").isEmpty
     }
 
-    var monthKey: String { selectedMonth.formatted(.iso8601.year().month().dateSeparator(.dash)) }
+    var monthKey: String {
+        let parts = Calendar.current.dateComponents([.year, .month], from: selectedMonth)
+        return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+    }
     var monthEntries: [[String: Any]] { entries.filter { (($0["date"] as? String) ?? "").hasPrefix(monthKey) } }
     var monthlyIncome: Double { number(db["income"]) + monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) } }
     var expenses: Double { monthEntries.filter { ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) } }
@@ -101,10 +104,19 @@ final class BudgetStore: ObservableObject {
     var liabilitiesTotal: Double { liabilities.reduce(0) { $0 + number($1["amount"]) } + loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) } }
 
     func addEntry(type: String, amount: Double, category: String, date: Date, note: String, method: String) {
+        guard amount.isFinite, amount > 0 else { return }
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
         var rows = entries
-        rows.append(["id": UUID().uuidString, "type": type, "amount": amount, "category": category,
-                     "date": date.formatted(.iso8601.year().month().day().dateSeparator(.dash)),
-                     "note": note, "paymentMethod": method])
+        rows.append([
+            "id": UUID().uuidString,
+            "type": type,
+            "amount": amount,
+            "category": category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Other" : category,
+            "date": dateKey,
+            "note": String(note.prefix(200)),
+            "paymentMethod": method
+        ])
         db["entries"] = rows
         persist()
     }
@@ -2005,7 +2017,6 @@ struct SpendingScreen: View {
                     .reduce(0) { $0 + number($1["amount"]) }
                 return (name, number(item["budget"]), spent, (item["icon"] as? String) ?? "•")
             }
-            .sorted { $0.budget > $1.budget }
     }
     private var totalPlan: Double { plannedItems.reduce(0) { $0 + $1.budget } }
     private var plannedSpend: Double { plannedItems.reduce(0) { $0 + $1.spent } }
@@ -2127,6 +2138,8 @@ struct SpendingScreen: View {
                 .frame(width: 108)
             }
             .frame(width: 160, height: 176)
+
+            Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 176)
 
             VStack(alignment: .leading, spacing: 11) {
                 ForEach(Array(plannedItems.enumerated().prefix(5)), id: \.offset) { index, item in
@@ -2328,7 +2341,12 @@ struct NativeFormSheet: View {
         }
         .tint(AppPalette.purple)
         .background(AppPalette.background.ignoresSafeArea())
-        .onAppear(perform: loadExistingCategory)
+        .onAppear {
+            loadExistingCategory()
+            if isEntryForm && category.isEmpty {
+                category = store.categories.first.flatMap { $0["name"] as? String } ?? ""
+            }
+        }
         .onChange(of: note) { _, value in
             if value.count > 200 { note = String(value.prefix(200)) }
         }
