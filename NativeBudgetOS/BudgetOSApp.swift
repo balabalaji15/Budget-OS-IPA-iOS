@@ -217,6 +217,9 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     private let backupName = "BudgetOS Backup.json"
     private let keychainService = "com.balabalaji.budgetos.google-drive"
     private let keychainAccount = "oauth-tokens"
+    // Keychain items may survive app deletion/reinstallation. This local preference
+    // records that the user explicitly connected Google in this installation.
+    private let explicitConnectionKey = "budgetos-google-drive-explicit-connection-v1"
     private var authSession: ASWebAuthenticationSession?
 
     override init() {
@@ -265,6 +268,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             saveTokens(tokens)
             let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
             email = user["email"] as? String ?? "Google account"
+            UserDefaults.standard.set(true, forKey: explicitConnectionKey)
             isSignedIn = true
             statusMessage = "Connected as \(email). Backups are saved only when you choose Back up."
         } catch {
@@ -365,6 +369,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             kSecAttrAccount as String: keychainAccount
         ]
         SecItemDelete(query as CFDictionary)
+        UserDefaults.standard.set(false, forKey: explicitConnectionKey)
         isSignedIn = false
         email = ""
         store.db["auth"] = ["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())]
@@ -373,7 +378,22 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     }
 
     private func restoreSavedSession() async {
-        guard let saved = readTokens() else { return }
+        // Do not treat an old Keychain token as a newly authorised connection.
+        // iOS can retain Keychain records after an app is removed and reinstalled.
+        guard UserDefaults.standard.bool(forKey: explicitConnectionKey) else {
+            deleteSavedTokens()
+            isSignedIn = false
+            email = ""
+            statusMessage = "Google Drive is not connected. Sign in when you are ready to sync."
+            return
+        }
+        guard let saved = readTokens() else {
+            isSignedIn = false
+            email = ""
+            UserDefaults.standard.set(false, forKey: explicitConnectionKey)
+            statusMessage = "Google Drive is not connected. Sign in again to use backup and sync."
+            return
+        }
         do {
             let tokens = try await currentTokens(saved)
             let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
@@ -385,6 +405,15 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             email = ""
             statusMessage = "Google session expired. Sign in again to use Drive."
         }
+    }
+
+    private func deleteSavedTokens() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 
     private func authorizationCallback(for url: URL, expectedState: String) async throws -> URL {
