@@ -1183,6 +1183,8 @@ struct BudgetOSRootView: View {
     @State private var showQuickAdd = false
     @State private var pendingQuickSheet: NativeSheet?
     @State private var isLocked = false
+    @State private var didApplyInitialLock = false
+    @State private var enteredBackground = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var backupDocument: BudgetBackupDocument?
     @State private var showingImporter = false
@@ -1209,7 +1211,7 @@ struct BudgetOSRootView: View {
                         .padding(.horizontal, 18)
                         .padding(.top, 8)
                         .padding(.bottom, 9)
-                        .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
+                        .background { AppPalette.card.ignoresSafeArea(edges: .top) }
 
                         HStack(spacing: 16) {
                             Button {
@@ -1238,7 +1240,7 @@ struct BudgetOSRootView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
-                            .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
+                            .background { AppPalette.card.ignoresSafeArea(edges: .bottom) }
                     }
                 }
             } else {
@@ -1295,10 +1297,19 @@ struct BudgetOSRootView: View {
             }
         }
         .onAppear {
+            guard !didApplyInitialLock else { return }
+            didApplyInitialLock = true
             if store.appLockEnabled { isLocked = true }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && store.appLockEnabled { isLocked = true }
+            // Face ID / passcode presentation can make the scene inactive.
+            // Only relock after the app genuinely entered the background.
+            if phase == .background {
+                enteredBackground = true
+            } else if phase == .active {
+                if enteredBackground && store.appLockEnabled { isLocked = true }
+                enteredBackground = false
+            }
         }
     }
 
@@ -1427,13 +1438,7 @@ struct DashboardScreen: View {
                 let fixed = store.categories.filter { ($0["fixedEnabled"] as? Bool) == true }
                 if fixed.isEmpty { EmptyCard(text: "No fixed commitments added yet.") }
                 else { ForEach(fixed.indices, id: \.self) { i in CategoryRow(category: fixed[i]) } }
-                sectionHeader("Quick access", action: "More") { onOpen(.settings) }
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    QuickLink(title: "EMI Tracker", symbol: "calendar.badge.clock") { onOpen(.emi) }
-                    QuickLink(title: "JARVIS AI", symbol: "sparkles") { onOpen(.jarvis) }
-                    QuickLink(title: "Insights", symbol: "lightbulb") { onOpen(.insights) }
-                    QuickLink(title: "Savings Goals", symbol: "target") { onOpen(.goals) }
-                }
+                // Quick-access tiles removed from the Home dashboard as requested.
             }
             .padding(.horizontal, 18)
             .padding(.top, 18)
@@ -1538,11 +1543,22 @@ struct SpendingScreen: View {
                 Text("Category breakdown").font(.system(size: 18, weight: .bold))
                 if categoryTotals.isEmpty { EmptyCard(text: "Transactions will appear here when you record spending.") }
                 else {
-                    Chart(categoryTotals, id: \.0) { item in
-                        SectorMark(angle: .value("Amount", item.1), innerRadius: .ratio(0.62), angularInset: 3)
-                            .foregroundStyle(by: .value("Category", item.0))
+                    ZStack {
+                        Chart(categoryTotals, id: \.0) { item in
+                            SectorMark(angle: .value("Amount", item.1), innerRadius: .ratio(0.58), angularInset: 3)
+                                .cornerRadius(4)
+                                .foregroundStyle(by: .value("Category", item.0))
+                        }
+                        .chartLegend(.hidden)
+                        .frame(height: 230)
+                        VStack(spacing: 4) {
+                            Text("TOTAL SPENT").font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(AppPalette.muted)
+                            Text(money(categoryTotals.reduce(0) { $0 + $1.1 }))
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundStyle(AppPalette.text)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
                     }
-                    .frame(height: 210)
                     .padding(12).nativeCard()
                     ForEach(categoryTotals, id: \.0) { item in HStack { Circle().fill(AppPalette.purple).frame(width: 8, height: 8); Text(item.0); Spacer(); Text(money(item.1)).fontWeight(.semibold) }.font(.system(size: 12)).padding(.vertical, 4) }
                 }
