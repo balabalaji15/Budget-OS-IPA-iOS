@@ -1,1 +1,24 @@
-{"$schema":"../gen/schemas/desktop-schema.json","identifier":"default","description":"Default BudgetOS capability","windows":["main"],"permissions":["core:default"]}
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "BudgetOS native OAuth, secure token storage, and Google Drive access",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "auth-session:default",
+    "secure-keystore:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://oauth2.googleapis.com/**"
+        },
+        {
+          "url": "https://www.googleapis.com/**"
+        }
+      ]
+    }
+  ]
+}
