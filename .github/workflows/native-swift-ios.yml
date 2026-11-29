@@ -28,7 +28,23 @@ jobs:
           sips -z 1024 1024 "$ICON" --out /tmp/BudgetOS-AppIcon-1024.png >/dev/null
           cp /tmp/BudgetOS-AppIcon-1024.png "$ICON"
       - name: Build for iPhone Simulator
-        run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/SimulatorDerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Launch app and capture iPhone simulator screenshot
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; preferred=next((x for x in devices if "Pro" in x["name"]), devices[0] if devices else None); print(preferred["udid"] if preferred else "")')"
+          test -n "$DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          APP_PATH="build/SimulatorDerivedData/Build/Products/Release-iphonesimulator/BudgetOS.app"
+          test -d "$APP_PATH"
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl status_bar "$DEVICE_ID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          xcrun simctl launch "$DEVICE_ID" com.balabalaji.budgetos.native
+          sleep 10
+          mkdir -p build/preview
+          xcrun simctl io "$DEVICE_ID" screenshot build/preview/BudgetOS-iPhone-Simulator.png
+          test -s build/preview/BudgetOS-iPhone-Simulator.png
       - name: Archive native Swift app
         run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/BudgetOS.xcarchive CODE_SIGNING_ALLOWED=NO archive
       - name: Package unsigned IPA
@@ -46,6 +62,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: BudgetOS-Native-Swift-${{ github.run_number }}
-          path: BudgetOS-Native-Swift-unsigned.ipa
+          path: |\n            BudgetOS-Native-Swift-unsigned.ipa\n            build/preview/BudgetOS-iPhone-Simulator.png
           if-no-files-found: error
           retention-days: 30
