@@ -32,6 +32,7 @@ final class BudgetStore: ObservableObject {
     @Published var selectedMonth = Calendar.current.startOfMonth
     @Published var alertMessage: String?
     @Published var showingAlert = false
+    @Published private(set) var syncRevision = 0
 
     private let key = "budgetos-local-v1"
     private let legacyKey = "budgetos-webview-v3"
@@ -67,10 +68,11 @@ final class BudgetStore: ObservableObject {
         if !(db["profile"] is [String: Any]) { db["profile"] = [:] }
     }
 
-    func persist() {
+    func persist(syncable: Bool = true) {
         guard JSONSerialization.isValidJSONObject(db),
               let data = try? JSONSerialization.data(withJSONObject: db, options: [.sortedKeys]) else { return }
         UserDefaults.standard.set(data, forKey: key)
+        if syncable { syncRevision += 1 }
         objectWillChange.send()
     }
 
@@ -166,14 +168,14 @@ final class BudgetStore: ObservableObject {
         try? JSONSerialization.data(withJSONObject: db, options: [.prettyPrinted, .sortedKeys])
     }
 
-    func restore(_ data: Data) throws {
+    func restore(_ data: Data, syncable: Bool = true) throws {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["categories"] is [[String: Any]], object["entries"] is [[String: Any]] else {
             throw NSError(domain: "BudgetOS", code: 1, userInfo: [NSLocalizedDescriptionKey: "This backup is not a supported BudgetOS backup."])
         }
         db = object
         normalize()
-        persist()
+        persist(syncable: syncable)
     }
 
     func jarvisAnswer(_ prompt: String) -> String {
@@ -211,6 +213,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     @Published private(set) var isSignedIn = false
     @Published private(set) var isBusy = false
     @Published var statusMessage = "Google Drive is not connected."
+    private var backupRequestedWhileBusy = false
 
     private let clientID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleusercontent.com"
     private let callbackScheme = "com.googleusercontent.apps.992722983409-v95basvmf0b41hsctac4nga5kpcapigt"
@@ -277,10 +280,19 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     }
 
     func backup(store: BudgetStore) async {
-        guard !isBusy else { return }
+        guard !isBusy else {
+            backupRequestedWhileBusy = true
+            return
+        }
         isBusy = true
         statusMessage = "Preparing your BudgetOS backup…"
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            if backupRequestedWhileBusy {
+                backupRequestedWhileBusy = false
+                Task { await self.backup(store: store) }
+            }
+        }
         do {
             let tokens = try await validTokens()
             let existing = try await findBackup(token: tokens.accessToken)
@@ -322,7 +334,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 "lastDriveBackupAt": ISO8601DateFormatter().string(from: Date()),
                 "driveFileId": result["id"] as? String ?? existing?["id"] as? String ?? ""
             ]
-            store.persist()
+            store.persist(syncable: false)
             statusMessage = "Backup complete. BudgetOS data is saved in Google Drive."
         } catch {
             statusMessage = "Backup failed: \(error.localizedDescription)"
@@ -361,7 +373,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 throw DriveError.unsupportedBackup
             }
             let localData = try JSONSerialization.data(withJSONObject: remoteData, options: [.sortedKeys])
-            try store.restore(localData)
+            try store.restore(localData, syncable: false)
             store.db["auth"] = [
                 "mode": "google-drive",
                 "localOnly": false,
@@ -369,7 +381,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 "driveFileId": fileID,
                 "lastDriveSyncAt": ISO8601DateFormatter().string(from: Date())
             ]
-            store.persist()
+            store.persist(syncable: false)
             statusMessage = "Sync complete. Your latest BudgetOS data was loaded from Google Drive."
         } catch {
             statusMessage = "Sync failed: \(error.localizedDescription)"
@@ -396,13 +408,13 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 throw DriveError.unsupportedBackup
             }
             let local = try JSONSerialization.data(withJSONObject: backup, options: [.sortedKeys])
-            try store.restore(local)
+            try store.restore(local, syncable: false)
             store.db["auth"] = [
                 "mode": "google-drive", "localOnly": false, "email": email,
                 "driveFileId": fileID,
                 "lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())
             ]
-            store.persist()
+            store.persist(syncable: false)
             statusMessage = "Restore complete. BudgetOS data was restored from Google Drive."
         } catch {
             statusMessage = "Restore failed: \(error.localizedDescription)"
@@ -420,7 +432,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         isSignedIn = false
         email = ""
         store.db["auth"] = ["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())]
-        store.persist()
+        store.persist(syncable: false)
         statusMessage = "Google Drive disconnected. Local data and existing Drive backup were not deleted."
     }
 
@@ -814,7 +826,11 @@ struct OnboardingFlowScreen: View {
                 Task {
                     errorMessage = ""
                     await drive.signIn()
-                    if !drive.isSignedIn { errorMessage = drive.statusMessage }
+                    if drive.isSignedIn {
+                        await drive.syncFromCloud(store: store)
+                    } else {
+                        errorMessage = drive.statusMessage
+                    }
                 }
             } label: {
                 HStack(spacing: 11) {
@@ -1126,7 +1142,12 @@ struct SettingsScreen: View {
                         Button("Disconnect Google Drive", role: .destructive) { confirmDisconnect = true }
                             .font(.system(size: 12))
                     } else {
-                        Button { Task { await drive.signIn() } } label: {
+                        Button {
+                            Task {
+                                await drive.signIn()
+                                if drive.isSignedIn { await drive.syncFromCloud(store: store) }
+                            }
+                        } label: {
                             Label(drive.isBusy ? "Connecting…" : "Sign in with Google", systemImage: "g.circle.fill")
                                 .frame(maxWidth: .infinity).padding(.vertical, 5)
                         }
@@ -1578,6 +1599,10 @@ struct BudgetOSRootView: View {
                 if enteredBackground && store.appLockEnabled { isLocked = true }
                 enteredBackground = false
             }
+        }
+        .onChange(of: store.syncRevision) { _, _ in
+            guard drive.isSignedIn else { return }
+            Task { await drive.backup(store: store) }
         }
     }
 
