@@ -1481,7 +1481,7 @@ struct BudgetOSRootView: View {
             NativeFormSheet(kind: item)
                 .environmentObject(store)
                 .environmentObject(drive)
-                .presentationDetents(item == .transaction || item == .income || item == .expense ? [.large] : [.medium, .large])
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(28)
                 .presentationBackground(AppPalette.background)
@@ -1919,7 +1919,7 @@ struct SpendingScreen: View {
     private var totalPlan: Double { plannedItems.reduce(0) { $0 + $1.budget } }
     private var plannedSpend: Double { plannedItems.reduce(0) { $0 + $1.spent } }
     private var entries: [[String: Any]] {
-        store.monthEntries.filter { ($0["type"] as? String) == "expense" }.reversed()
+        store.monthEntries.reversed()
     }
 
     var body: some View {
@@ -1949,14 +1949,17 @@ struct SpendingScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(plannedItems.enumerated()), id: \.offset) { index, item in
                         let color = chartColors[index % chartColors.count]
-                        let share = totalPlan > 0 ? Int((item.budget / totalPlan) * 100) : 0
+                        let percent = item.budget > 0 ? Int(item.spent / item.budget * 100) : 0
                         HStack(spacing: 9) {
                             Circle().fill(color).frame(width: 9, height: 9)
                             Text(item.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
                             Spacer(minLength: 4)
-                            Text("\(share)%").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                            Text(money(item.spent)).font(.system(size: 12, weight: .semibold)).frame(minWidth: 68, alignment: .trailing)
-                            Text("/ \(money(item.budget))").font(.system(size: 10)).foregroundStyle(AppPalette.muted).frame(minWidth: 70, alignment: .trailing)
+                            Text("\(percent)%")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(percent > 100 ? AppPalette.pink : AppPalette.text)
+                            Text("\(money(item.spent)) / \(money(item.budget))")
+                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                .lineLimit(1)
                         }.padding(.vertical, 8)
                         if index < plannedItems.count - 1 { Divider().overlay(AppPalette.stroke) }
                     }
@@ -1995,7 +1998,10 @@ struct SpendingScreen: View {
                                 Text((entry["date"] as? String) ?? "").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                             }
                             Spacer()
-                            Text("−\(money(number(entry["amount"])))").font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.pink)
+                            let entryType = (entry["type"] as? String) ?? "expense"
+                            Text("\(entryType == "income" ? "+" : entryType == "saving" ? "↗" : "−")\(money(number(entry["amount"])))")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(entryType == "income" || entryType == "saving" ? AppPalette.green : AppPalette.pink)
                         }.padding(11)
                         if index < entries.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
                     }
@@ -2019,7 +2025,7 @@ struct SpendingScreen: View {
     }
 
     private var budgetChart: some View {
-        VStack(spacing: 8) {
+        HStack(spacing: 12) {
             ZStack {
                 ForEach(Array(plannedItems.enumerated()), id: \.offset) { index, item in
                     let preceding = plannedItems.prefix(index).reduce(0) { $0 + $1.budget }
@@ -2027,26 +2033,56 @@ struct SpendingScreen: View {
                     let segment = totalPlan > 0 ? item.budget / totalPlan : 0
                     let fraction = item.budget > 0 ? min(1, max(0, item.spent / item.budget)) : 0
                     Circle().trim(from: start + 0.001, to: max(start + 0.002, start + segment - 0.002))
-                        .stroke(chartColors[index % chartColors.count].opacity(0.38), style: StrokeStyle(lineWidth: 25, lineCap: .butt))
+                        .stroke(chartColors[index % chartColors.count].opacity(0.38),
+                                style: StrokeStyle(lineWidth: 23, lineCap: .butt))
+                        .frame(width: 160, height: 160)
                         .rotationEffect(.degrees(-90))
                     if fraction > 0.001 {
-                        Circle().trim(from: start + 0.001, to: max(start + 0.002, min(start + segment - 0.002, start + segment * fraction)))
-                            .stroke(chartColors[index % chartColors.count], style: StrokeStyle(lineWidth: 15, lineCap: .round))
+                        Circle().trim(from: start + 0.001,
+                                      to: max(start + 0.002, min(start + segment - 0.002, start + segment * fraction)))
+                            .stroke(chartColors[index % chartColors.count],
+                                    style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                            .frame(width: 137, height: 137)
                             .rotationEffect(.degrees(-90))
                     }
                 }
                 VStack(spacing: 4) {
-                    Text(money(plannedSpend)).font(.system(size: 19, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.75)
-                    Text("Total Spent").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                    Text("of \(money(totalPlan)) plan").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                }.padding(12)
+                    Text(money(plannedSpend))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+                    Text("Total Spent").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                    Text("of \(money(totalPlan)) Plan").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                }
+                .frame(width: 108)
             }
-            .frame(width: 204, height: 204).padding(.vertical, 8)
-            Text("Light ring = monthly budget  ·  Dark ring = actual spending")
-                .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
-        }.frame(maxWidth: .infinity).padding(13).nativeCard()
-    }
+            .frame(width: 160, height: 176)
 
+            VStack(alignment: .leading, spacing: 11) {
+                ForEach(Array(plannedItems.enumerated().prefix(5)), id: \.offset) { index, item in
+                    let percent = item.budget > 0 ? Int(item.spent / item.budget * 100) : 0
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Circle().fill(chartColors[index % chartColors.count]).frame(width: 8, height: 8)
+                            Text(item.name).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+                            Spacer(minLength: 1)
+                            Text("\(percent)%")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(percent > 100 ? AppPalette.pink : AppPalette.text)
+                        }
+                        Text("\(money(item.spent)) / \(money(item.budget))")
+                            .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
+                    }
+                }
+                if plannedItems.count > 5 {
+                    Text("+\(plannedItems.count - 5) more categories")
+                        .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .nativeCard()
+    }
     private var trendsContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Monthly spending trends").font(.system(size: 17, weight: .bold))
