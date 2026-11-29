@@ -1,0 +1,96 @@
+name: BudgetOS iOS IPA (SideStore)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '.github/workflows/preview-html.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: budgetos-ios-ipa
+  cancel-in-progress: false
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    env:
+      # Only satisfies Tauri project generation. Xcode signing is explicitly disabled below.
+      APPLE_DEVELOPMENT_TEAM: "0000000000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Sync BudgetOS icon for web and in-app branding
+        run: |
+          set -euo pipefail
+          test -s icon-512.png
+          mkdir -p public/icons
+          cp icon-512.png public/icons/icon-512.png
+          sips -z 192 192 icon-512.png --out public/icons/icon-192.png
+      - name: Build frontend
+        run: npm run build
+      - name: Initialize Tauri iOS project
+        run: npx tauri ios init
+      - name: Generate Tauri app icons for all platforms
+        run: npx tauri icon icon-512.png --ios-color "#FFFFFF"
+      - name: Verify generated iOS app icon assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ICON_DIR="src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset"
+          test -s "$ICON_DIR/Contents.json"
+          test -s "$ICON_DIR/AppIcon-512@2x.png"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          icon_dir = Path("src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset")
+          manifest = json.loads((icon_dir / "Contents.json").read_text())
+          images = manifest.get("images", [])
+          missing = [item.get("filename") for item in images if item.get("filename") and not (icon_dir / item["filename"]).is_file()]
+          if missing:
+              raise SystemExit("Missing iOS app icon files: " + ", ".join(missing))
+          if len([item for item in images if item.get("filename")]) < 15:
+              raise SystemExit("iOS AppIcon asset catalog is incomplete.")
+          print(f"Verified {len(images)} iOS AppIcon entries in {icon_dir}")
+          PY
+      - name: Build unsigned iOS IPA for SideStore
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Let the Tauri CLI orchestrate Xcode so its Rust build helper remains available.
+          # --no-sign is supported by current Tauri v2 iOS CLI for SideStore/AltStore workflows.
+          npx tauri ios build --no-sign --ci --target aarch64
+          IPA_PATH="$(find src-tauri/gen/apple/build -type f -name '*.ipa' -print -quit)"
+          if [[ -z "$IPA_PATH" ]]; then
+            echo "Tauri completed but no IPA was found under src-tauri/gen/apple/build."
+            find src-tauri/gen/apple/build -maxdepth 5 -print || true
+            exit 1
+          fi
+          mkdir -p release
+          cp "$IPA_PATH" release/BudgetOS-SideStore-unsigned.ipa
+          test -s release/BudgetOS-SideStore-unsigned.ipa
+          unzip -l release/BudgetOS-SideStore-unsigned.ipa | grep -q 'Payload/BudgetOS.app/'
+      - name: Upload SideStore IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BudgetOS-SideStore-${{ github.run_number }}
+          path: release/BudgetOS-SideStore-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sidestore-ipa-${{ github.run_number }}
+          name: BudgetOS SideStore IPA ${{ github.run_number }}
+          prerelease: true
+          files: release/BudgetOS-SideStore-unsigned.ipa
