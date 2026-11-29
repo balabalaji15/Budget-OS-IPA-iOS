@@ -250,7 +250,8 @@ struct BudgetOSRootView: View {
         }
         .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BudgetOS-Backup") { _ in }
         .alert("BudgetOS", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
-        .ignoresSafeArea(.container, edges: .top)
+        // The entire app shell must occupy the physical display, not only the safe-area content rectangle.
+        .ignoresSafeArea(.all)
     }
 
     private var bottomDock: some View {
