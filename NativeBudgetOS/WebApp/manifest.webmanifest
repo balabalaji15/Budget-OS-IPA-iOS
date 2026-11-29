@@ -1,11 +1,14 @@
-ewogICJuYW1lIjogIkJ1ZGdldE9TIFBlcnNvbmFsIEZpbmFuY2UiLAogICJz
-aG9ydF9uYW1lIjogIkJ1ZGdldE9TIiwKICAic3RhcnRfdXJsIjogIi4vIiwK
-ICAic2NvcGUiOiAiLi8iLAogICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLAog
-ICJiYWNrZ3JvdW5kX2NvbG9yIjogIiMwODA3MTQiLAogICJ0aGVtZV9jb2xv
-ciI6ICIjMDkwODE3IiwKICAiZGVzY3JpcHRpb24iOiAiUGVyc29uYWwgZmlu
-YW5jZSBkYXNoYm9hcmQgd2l0aCBsb2NhbC1maXJzdCBzdG9yYWdlIiwKICAi
-aWNvbnMiOiBbCiAgICB7InNyYyI6ICJpY29ucy9pY29uLTE5Mi5wbmciLCAi
-c2l6ZXMiOiAiMTkyeDE5MiIsICJ0eXBlIjogImltYWdlL3BuZyIsICJwdXJw
-b3NlIjogImFueSJ9LAogICAgeyJzcmMiOiAiaWNvbnMvaWNvbi01MTIucG5n
-IiwgInNpemVzIjogIjUxMng1MTIiLCAidHlwZSI6ICJpbWFnZS9wbmciLCAi
-cHVycG9zZSI6ICJhbnkifQogIF0KfQo=
+{
+  "name": "BudgetOS Personal Finance",
+  "short_name": "BudgetOS",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080714",
+  "theme_color": "#090817",
+  "description": "Personal finance dashboard with local-first storage",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}
