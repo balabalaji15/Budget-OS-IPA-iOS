@@ -1,21 +1,29 @@
 # BudgetOS — Native Swift iOS Experiment
 
-This is an isolated SwiftUI experiment branch. It does not alter the existing Tauri/HTML app or main branch.
+This branch packages the **same BudgetOS iOS web application source used by the repository's main branch** inside a native SwiftUI + WKWebView iOS application shell. The source HTML, feature pack, reference layer, and Drive-sync module are kept under `NativeBudgetOS/WebApp/`.
+
+## Architecture
+
+- Native application lifecycle and window: SwiftUI.
+- Main application UI and feature behaviour: the same bundled HTML/CSS/JavaScript source as the main iOS IPA app.
+- Web rendering: WKWebView with persistent WKWebsiteDataStore.
+- Local app data: the existing app's local-first browser storage.
+- iPhone layout: safe-area-aware responsive viewport, designed around iPhone 13's 390 × 844 pt logical display.
+- Deployment target: iOS 26.0.
+- CI: GitHub Actions on macOS 26 / Xcode 26.
+
+## Parity approach
+
+The native experiment intentionally reuses the source app rather than reimplementing its screens with a smaller set of SwiftUI demo views. This preserves the source app's existing navigation, feature screens, tables, columns, forms, labels, and interaction logic as the baseline.
+
+## Important integration gap
+
+The main app's Google Drive sync module currently imports Tauri-specific authentication, HTTP, and secure-keystore plugins. Those APIs are not automatically available inside a standalone WKWebView shell. A Swift native authentication/secure-storage bridge is still required before Google sign-in and Drive backup/restore can be considered functional in this experiment. Do not treat those cloud-sync controls as verified until that bridge is implemented and tested.
 
 ## Build
-Open NativeBudgetOS/BudgetOS.xcodeproj in Xcode, or use the branch-only GitHub Actions workflow. CI archives for iOS with code signing disabled and packages an unsigned IPA for later SideStore/AltStore signing.
 
-## Implemented native baseline
-- SwiftUI app lifecycle and native navigation.
-- Five primary tabs: Home, Budget, Add Entry, Spending, Net Worth.
-- Secondary screens: EMIs & Loans, JARVIS, Settings, category detail.
-- Local persistence using Codable and UserDefaults.
-- Add transactions, categories and loans; mark EMI paid; calculated budget and net-worth summaries.
-- Purple/dark visual system, theme selector, UI/text scaling controls.
-- Centered Google sign-in entry and centered onboarding.
+Open `NativeBudgetOS/BudgetOS.xcodeproj` in Xcode 26 or use the branch-only GitHub Actions workflow. The workflow builds the iOS Simulator target and archives an unsigned iOS app for later signing. A successful CI archive does not replace a physical iPhone 13 install and UI test.
 
-## Google authentication and cloud sync
-The Google sign-in screen is present, but authentication is not faked. Add Firebase iOS SDK, GoogleService-Info.plist, enable Google provider in Firebase Authentication, configure Google OAuth client ID and URL scheme, then implement Firebase Auth + Firestore sync and security rules. Until configured, device-only mode is available.
+## Branch isolation
 
-## Branch boundary
-Only .github/workflows/native-swift-ios.yml runs for pushes and pull requests targeting experiment/swift-native-ios. The existing main branch and Tauri IPA workflow remain unchanged.
+All experiment work is isolated to `experiment/swift-native-ios`. The existing main branch and its Tauri iOS workflow are not modified.
