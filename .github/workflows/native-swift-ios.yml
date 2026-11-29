@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build-native-ios:
     if: github.ref == 'refs/heads/experiment/swift-native-ios' || github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'experiment/swift-native-ios'
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Show Xcode version
@@ -27,7 +27,7 @@ jobs:
           ICON="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
           sips -z 1024 1024 "$ICON" --out /tmp/BudgetOS-AppIcon-1024.png >/dev/null
           cp /tmp/BudgetOS-AppIcon-1024.png "$ICON"
-      - name: Archive native Swift app
+      - name: Build for iPhone Simulator\n        run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build\n      - name: Archive native Swift app
         run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/BudgetOS.xcarchive CODE_SIGNING_ALLOWED=NO archive
       - name: Package unsigned IPA
         run: |
