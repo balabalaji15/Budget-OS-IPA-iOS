@@ -1,4 +1,5 @@
 import SwiftUI
+import LocalAuthentication
 import Charts
 import UniformTypeIdentifiers
 import UIKit
