@@ -1,462 +1,218 @@
-LyogQnVkZ2V0T1MgaU9TIHJlZmVyZW5jZSBhbGlnbm1lbnQgbGF5ZXIuCiAg
-IEFkZGl0aXZlIHByZXNlbnRhdGlvbiBhbmQgaW50ZXJhY3Rpb24gbGF5ZXI7
-IGtlZXBzIHRoZSBleGlzdGluZyBsb2NhbC1maXJzdCBkYXRhIG1vZGVsLiAq
-LwooKCk9PnsndXNlIHN0cmljdCc7CmNvbnN0ICQ9aWQ9PmRvY3VtZW50Lmdl
-dEVsZW1lbnRCeUlkKGlkKTsKY29uc3Qgc3R5bGU9ZG9jdW1lbnQuY3JlYXRl
-RWxlbWVudCgnc3R5bGUnKTsKc3R5bGUudGV4dENvbnRlbnQ9YAo6cm9vdHst
-LWJnOiMwOTA0MTQ7LS1wYW5lbDojMTcwZDJhOy0tcGFuZWwyOiMyMTEyMzk7
-LS1zdHJva2U6IzU4MzE3YzstLXB1cnBsZTojODIzY2ZmOy0tcHVycGxlMjoj
-YTA0YmZmOy0tbGF2ZW5kZXI6I2Q3YjlmZjstLWdsb3c6MCAwIDIycHggIzli
-NGRmZjU1fQpodG1sLGJvZHl7YmFja2dyb3VuZDojMDkwNDE0IWltcG9ydGFu
-dH0KYm9keXtiYWNrZ3JvdW5kOnJhZGlhbC1ncmFkaWVudChlbGxpcHNlIGF0
-IDUwJSAtNSUsIzM1MTA1MiAwJSwjMTMwYTIyIDQyJSwjMDkwNDE0IDc4JSkh
-aW1wb3J0YW50fQouYXBwe21heC13aWR0aDo1NjBweH0KLnRvcHtwYWRkaW5n
-OjdweCAycHggMTRweH0KLmJyYW5kbWFya3tiYWNrZ3JvdW5kOmxpbmVhci1n
-cmFkaWVudCgxNDVkZWcsI2YwY2FmZiwjODIzY2ZmIDUyJSwjM2EwODczKSFp
-bXBvcnRhbnQ7Ym94LXNoYWRvdzowIDAgMjNweCAjYTA0YmZmODghaW1wb3J0
-YW50fQoudG9wYnRuLC5jYXJkLC5tb250aGJhciwucGlsbHRhYnMsLm1lbnVy
-b3csLmZpZWxkcm93e2JvcmRlci1jb2xvcjojNTUzMDc4IWltcG9ydGFudH0K
-LmNhcmQsLm1lbnVyb3d7Ym94LXNoYWRvdzppbnNldCAwIDFweCAjZmZmZmZm
-MGIsMCA5cHggMjVweCAjMDAwNSwwIDAgMTRweCAjODEzY2ZmMTIhaW1wb3J0
-YW50fQouaGVyb3tib3JkZXItY29sb3I6IzlhNTNkNCFpbXBvcnRhbnQ7YmFj
-a2dyb3VuZDpsaW5lYXItZ3JhZGllbnQoMTI1ZGVnLCMyYzE3NDgsIzE5MGYy
-ZCA2NSUsIzQwMTA1ZSkhaW1wb3J0YW50O2JveC1zaGFkb3c6aW5zZXQgMCAw
-IDI1cHggI2EwNGJmZjJjLDAgMCAyMnB4ICM5MjNiZmYyMiFpbXBvcnRhbnR9
-Ci5wcmltYXJ5LC5waWxsdGFicyBidXR0b24uYWN0aXZlLC5mYWJ7YmFja2dy
-b3VuZDpsaW5lYXItZ3JhZGllbnQoMTA1ZGVnLCM4MjNjZmYsI2EwNGJmZiA2
-MCUsI2QzNGNmZikhaW1wb3J0YW50O2JveC1zaGFkb3c6MCAwIDE4cHggI2Ew
-NGJmZjY2IWltcG9ydGFudH0KLmJvdHRvbXtiYWNrZ3JvdW5kOiMxMjBiMjBl
-RiFpbXBvcnRhbnQ7Ym9yZGVyOjFweCBzb2xpZCAjNzU0NDlhIWltcG9ydGFu
-dDtib3gtc2hhZG93OjAgLTVweCAzMHB4ICNhMDRiZmYyNCwwIDAgMThweCAj
-YTA0YmZmMjIhaW1wb3J0YW50O2JhY2tkcm9wLWZpbHRlcjpibHVyKDI0cHgp
-fQoubmF2YnRuLmFjdGl2ZXtjb2xvcjojZTdjZmZmIWltcG9ydGFudDt0ZXh0
-LXNoYWRvdzowIDAgMTBweCAjYmQ3M2ZmfQouZmFie2JvcmRlcjoycHggc29s
-aWQgI2UxYmFmZiFpbXBvcnRhbnQ7Ym94LXNoYWRvdzowIDAgMjJweCAjYTA0
-YmZmYmIhaW1wb3J0YW50fQouYm9zLXJlZi1xdWlja3tkaXNwbGF5OmdyaWQ7
-Z3JpZC10ZW1wbGF0ZS1jb2x1bW5zOnJlcGVhdCgzLDFmcik7Z2FwOjdweDtt
-YXJnaW46MTJweCAwfQouYm9zLXJlZi1xdWljayBidXR0b257bWluLXdpZHRo
-OjA7Ym9yZGVyOjFweCBzb2xpZCAjNTUzMDc4O2JvcmRlci1yYWRpdXM6MTNw
-eDtwYWRkaW5nOjEwcHggNXB4O2JhY2tncm91bmQ6bGluZWFyLWdyYWRpZW50
-KDE0NWRlZywjMjExNDM3LCMxMzBkMjApO2NvbG9yOiNlOGQ3ZmY7Zm9udC1z
-aXplOjEwcHg7Zm9udC13ZWlnaHQ6NzAwfQouYm9zLXJlZi1xdWljayBidXR0
-b24gc3BhbntkaXNwbGF5OmJsb2NrO2ZvbnQtc2l6ZToxN3B4O21hcmdpbi1i
-b3R0b206NHB4fQouYm9zLXJlZi11c2FnZXtkaXNwbGF5OmdyaWQ7Z3JpZC10
-ZW1wbGF0ZS1jb2x1bW5zOjFmciBhdXRvO2FsaWduLWl0ZW1zOmNlbnRlcjtn
-YXA6MTJweDttYXJnaW4tdG9wOjEwcHh9Ci5ib3MtcmVmLXJpbmd7d2lkdGg6
-NjZweDtoZWlnaHQ6NjZweDtib3JkZXItcmFkaXVzOjUwJTtkaXNwbGF5Omdy
-aWQ7cGxhY2UtaXRlbXM6Y2VudGVyO2JhY2tncm91bmQ6Y29uaWMtZ3JhZGll
-bnQoI2EwNGJmZiB2YXIoLS1wKSwjMzgyNjRlIDApO3Bvc2l0aW9uOnJlbGF0
-aXZlfQouYm9zLXJlZi1yaW5nOmJlZm9yZXtjb250ZW50OiIiO3Bvc2l0aW9u
-OmFic29sdXRlO2luc2V0OjdweDtib3JkZXItcmFkaXVzOjUwJTtiYWNrZ3Jv
-dW5kOiMxYTEwMmJ9Ci5ib3MtcmVmLXJpbmcgYntwb3NpdGlvbjpyZWxhdGl2
-ZTtmb250LXNpemU6MTNweH0KLmJvcy1yZWYtbWV0ZXJ7aGVpZ2h0OjZweDti
-YWNrZ3JvdW5kOiMzYTJhNGQ7Ym9yZGVyLXJhZGl1czo5cHg7b3ZlcmZsb3c6
-aGlkZGVuO21hcmdpbi10b3A6N3B4fQouYm9zLXJlZi1tZXRlciBpe2Rpc3Bs
-YXk6YmxvY2s7aGVpZ2h0OjEwMCU7YmFja2dyb3VuZDpsaW5lYXItZ3JhZGll
-bnQoOTBkZWcsIzgyM2NmZiwjZDM0Y2ZmKTtib3JkZXItcmFkaXVzOjlweH0K
-LmJvcy1yZWYtc2VjdGlvbnttYXJnaW4tdG9wOjEycHh9Ci5ib3MtcmVmLXRh
-YnN7ZGlzcGxheTpmbGV4O2dhcDo2cHg7b3ZlcmZsb3c6YXV0bzttYXJnaW46
-MTBweCAwfQouYm9zLXJlZi10YWJzIGJ1dHRvbnt3aGl0ZS1zcGFjZTpub3dy
-YXA7Ym9yZGVyOjFweCBzb2xpZCAjNTAzMDZjO2JhY2tncm91bmQ6IzFiMTIy
-OTtjb2xvcjojZDhjNGVmO2JvcmRlci1yYWRpdXM6MThweDtwYWRkaW5nOjhw
-eCAxMnB4O2ZvbnQtc2l6ZToxMHB4fQouYm9zLXJlZi10YWJzIGJ1dHRvbi5h
-Y3RpdmV7YmFja2dyb3VuZDpsaW5lYXItZ3JhZGllbnQoMTAwZGVnLCM4MjNj
-ZmYsI2EwNGJmZik7Y29sb3I6d2hpdGV9Ci5ib3MtcmVmLWNhdGVnb3J5LXBy
-b2dyZXNze2hlaWdodDo1cHg7YmFja2dyb3VuZDojM2IyYTRkO2JvcmRlci1y
-YWRpdXM6OXB4O292ZXJmbG93OmhpZGRlbjttYXJnaW4tdG9wOjdweH0KLmJv
-cy1yZWYtY2F0ZWdvcnktcHJvZ3Jlc3MgaXtkaXNwbGF5OmJsb2NrO2hlaWdo
-dDoxMDAlO2JhY2tncm91bmQ6bGluZWFyLWdyYWRpZW50KDkwZGVnLCM4MjNj
-ZmYsI2RmNjNmZil9Ci5ib3MtcmVmLXN0YXRncmlke2Rpc3BsYXk6Z3JpZDtn
-cmlkLXRlbXBsYXRlLWNvbHVtbnM6MWZyIDFmcjtnYXA6OHB4O21hcmdpbjox
-MHB4IDB9Ci5ib3MtcmVmLXN0YXR7Ym9yZGVyOjFweCBzb2xpZCAjNTczNDc3
-O2JvcmRlci1yYWRpdXM6MTRweDtwYWRkaW5nOjEycHg7YmFja2dyb3VuZDps
-aW5lYXItZ3JhZGllbnQoMTQ1ZGVnLCMyMTE0MzcsIzEyMGMyMCl9Ci5ib3Mt
-cmVmLXN0YXQgc21hbGx7ZGlzcGxheTpibG9jaztjb2xvcjojYmJhOWQwO2Zv
-bnQtc2l6ZTo5cHh9Ci5ib3MtcmVmLXN0YXQgYntkaXNwbGF5OmJsb2NrO21h
-cmdpbi10b3A6NnB4O2ZvbnQtc2l6ZToxNnB4fQoub3Jie2JveC1zaGFkb3c6
-MCAwIDMwcHggIzllNDNmZjg4LDAgMCA3MHB4ICM3YjI5Yzk1NSFpbXBvcnRh
-bnR9Ci5zY3JlZW4uYWN0aXZle2FuaW1hdGlvbjpib3NSZWZQYWdlIC4zNHMg
-Y3ViaWMtYmV6aWVyKC4yLC43LC4yLDEpfQpAa2V5ZnJhbWVzIGJvc1JlZlBh
-Z2V7ZnJvbXtvcGFjaXR5Oi40O3RyYW5zZm9ybTp0cmFuc2xhdGVZKDEycHgp
-fXRve29wYWNpdHk6MTt0cmFuc2Zvcm06bm9uZX19CkBtZWRpYShwcmVmZXJz
-LXJlZHVjZWQtbW90aW9uOnJlZHVjZSl7LnNjcmVlbi5hY3RpdmV7YW5pbWF0
-aW9uOm5vbmV9fQpgOwpkb2N1bWVudC5oZWFkLmFwcGVuZENoaWxkKHN0eWxl
-KTsKY29uc3QgdG9wPWRvY3VtZW50LnF1ZXJ5U2VsZWN0b3IoJy50b3AnKTsK
-aWYodG9wJiYhZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2Jvc1JlZlRvcEFj
-dGlvbnMnKSl7CiBjb25zdCBib3g9ZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgn
-ZGl2Jyk7Ym94LmlkPSdib3NSZWZUb3BBY3Rpb25zJztib3guY2xhc3NOYW1l
-PSdyb3cnO2JveC5zdHlsZS5nYXA9JzVweCc7CiBib3guaW5uZXJIVE1MPSc8
-YnV0dG9uIGNsYXNzPSJ0b3BidG4iIGFyaWEtbGFiZWw9IkVNSXMgYW5kIExv
-YW5zIiB0aXRsZT0iRU1JcyAmIExvYW5zIiBvbmNsaWNrPSJuYXZpZ2F0ZShc
-J2VtaVwnKSI+4pakPC9idXR0b24+PGJ1dHRvbiBjbGFzcz0idG9wYnRuIiBh
-cmlhLWxhYmVsPSJKQVJWSVMiIHRpdGxlPSJKQVJWSVMiIG9uY2xpY2s9Im5h
-dmlnYXRlKFwnamFydmlzXCcpIj7inKc8L2J1dHRvbj48YnV0dG9uIGNsYXNz
-PSJ0b3BidG4iIGFyaWEtbGFiZWw9IlNldHRpbmdzIiB0aXRsZT0iU2V0dGlu
-Z3MiIG9uY2xpY2s9Im5hdmlnYXRlKFwnc2V0dGluZ3NcJykiPuKamTwvYnV0
-dG9uPic7CiB0b3AuYXBwZW5kQ2hpbGQoYm94KTsKfQpjb25zdCBob21lPSQo
-J2hvbWUnKTsKaWYoaG9tZSYmISQoJ2Jvc1JlZkhvbWVVc2FnZScpKXsKIGNv
-bnN0IGNhcmQ9ZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgnZGl2Jyk7Y2FyZC5p
-ZD0nYm9zUmVmSG9tZVVzYWdlJztjYXJkLmNsYXNzTmFtZT0nY2FyZCBib3Mt
-cmVmLXNlY3Rpb24nOwogY2FyZC5pbm5lckhUTUw9JzxkaXYgY2xhc3M9InJv
-dyBiZXR3ZWVuIj48YiBzdHlsZT0iZm9udC1zaXplOjExcHgiPlRoaXMgTW9u
-dGggT3ZlcnZpZXc8L2I+PHNtYWxsIGNsYXNzPSJ0aW55Ij5CdWRnZXQgaGVh
-bHRoPC9zbWFsbD48L2Rpdj48ZGl2IGNsYXNzPSJib3MtcmVmLXVzYWdlIj48
-ZGl2PjxkaXYgY2xhc3M9InJvdyBiZXR3ZWVuIj48c21hbGwgY2xhc3M9InRp
-bnkiPkJ1ZGdldCB1c2FnZTwvc21hbGw+PGIgaWQ9ImJvc1JlZlVzYWdlTGFi
-ZWwiIHN0eWxlPSJmb250LXNpemU6MTJweCI+MCU8L2I+PC9kaXY+PGRpdiBj
-bGFzcz0iYm9zLXJlZi1tZXRlciI+PGkgaWQ9ImJvc1JlZlVzYWdlQmFyIiBz
-dHlsZT0id2lkdGg6MCUiPjwvaT48L2Rpdj48ZGl2IGNsYXNzPSJyb3cgYmV0
-d2VlbiIgc3R5bGU9Im1hcmdpbi10b3A6MTBweCI+PHNtYWxsIGNsYXNzPSJ0
-aW55Ij5TYXZpbmdzIHByb2dyZXNzPC9zbWFsbD48YiBpZD0iYm9zUmVmU2F2
-aW5nc0xhYmVsIiBzdHlsZT0iZm9udC1zaXplOjExcHgiPuKAlDwvYj48L2Rp
-dj48ZGl2IGNsYXNzPSJib3MtcmVmLW1ldGVyIj48aSBpZD0iYm9zUmVmU2F2
-aW5nc0JhciIgc3R5bGU9IndpZHRoOjAlIj48L2k+PC9kaXY+PC9kaXY+PGRp
-diBjbGFzcz0iYm9zLXJlZi1yaW5nIiBpZD0iYm9zUmVmUmluZyIgc3R5bGU9
-Ii0tcDowJSI+PGIgaWQ9ImJvc1JlZlJpbmdMYWJlbCI+MCU8L2I+PC9kaXY+
-PC9kaXY+PGRpdiBjbGFzcz0iYm9zLXJlZi1zdGF0Z3JpZCI+PGRpdiBjbGFz
-cz0iYm9zLXJlZi1zdGF0Ij48c21hbGw+QWN0aXZlIEVNSXM8L3NtYWxsPjxi
-IGlkPSJib3NSZWZFbWlDb3VudCI+MDwvYj48L2Rpdj48ZGl2IGNsYXNzPSJi
-b3MtcmVmLXN0YXQiPjxzbWFsbD5VcGNvbWluZyBiaWxsczwvc21hbGw+PGIg
-aWQ9ImJvc1JlZkJpbGxDb3VudCI+MDwvYj48L2Rpdj48L2Rpdj4nOwogY29u
-c3QgYW5jaG9yPWhvbWUucXVlcnlTZWxlY3RvcignLmhlcm8nKTtpZihhbmNo
-b3IpYW5jaG9yLmluc2VydEFkamFjZW50RWxlbWVudCgnYWZ0ZXJlbmQnLGNh
-cmQpOwp9CmNvbnN0IGJ1ZGdldD0kKCdidWRnZXQnKTsKaWYoYnVkZ2V0JiYh
-JCgnYm9zUmVmQnVkZ2V0SGludCcpKXsKIGNvbnN0IGhpbnQ9ZG9jdW1lbnQu
-Y3JlYXRlRWxlbWVudCgnZGl2Jyk7aGludC5pZD0nYm9zUmVmQnVkZ2V0SGlu
-dCc7aGludC5jbGFzc05hbWU9J3RpbnknO2hpbnQudGV4dENvbnRlbnQ9J1Rh
-cCBhbnkgY2F0ZWdvcnkgdG8gdmlldyBpdHMgYnVkZ2V0LCBzcGVuZGluZyBh
-bmQgZWRpdCBvcHRpb25zLic7aGludC5zdHlsZS5tYXJnaW49Jy00cHggMnB4
-IDEwcHgnOyQoJ2J1ZGdldEZpbHRlcnMnKS5pbnNlcnRBZGphY2VudEVsZW1l
-bnQoJ2FmdGVyZW5kJyxoaW50KTsKfQpjb25zdCBzcGVuZGluZz0kKCdzcGVu
-ZGluZycpOwppZihzcGVuZGluZyYmISQoJ2Jvc1JlZkNvbXBhcmVUYWInKSl7
-CiBjb25zdCB0YWJzPXNwZW5kaW5nLnF1ZXJ5U2VsZWN0b3IoJy5waWxsdGFi
-cycpOwogaWYodGFicyl7Y29uc3QgYj1kb2N1bWVudC5jcmVhdGVFbGVtZW50
-KCdidXR0b24nKTtiLmlkPSdib3NSZWZDb21wYXJlVGFiJztiLnRleHRDb250
-ZW50PSdDb21wYXJlJztiLm9uY2xpY2s9KCk9PndpbmRvdy5ib3NSZWZTcGVu
-ZGluZ01vZGUoJ2NvbXBhcmUnLGIpO3RhYnMuYXBwZW5kQ2hpbGQoYil9CiBj
-b25zdCBwYW5lbD1kb2N1bWVudC5jcmVhdGVFbGVtZW50KCdkaXYnKTtwYW5l
-bC5pZD0nYm9zUmVmQ29tcGFyZVBhbmVsJztwYW5lbC5jbGFzc05hbWU9J2Nh
-cmQgaGlkZGVuJztwYW5lbC5pbm5lckhUTUw9JzxkaXYgY2xhc3M9InJvdyBi
-ZXR3ZWVuIj48aDI+TW9udGggQ29tcGFyaXNvbjwvaDI+PHNtYWxsIGNsYXNz
-PSJ0aW55Ij5DdXJyZW50IHZzIHByZXZpb3VzPC9zbWFsbD48L2Rpdj48ZGl2
-IGlkPSJib3NSZWZDb21wYXJlUm93cyI+PC9kaXY+JztzcGVuZGluZy5hcHBl
-bmRDaGlsZChwYW5lbCk7Cn0Kd2luZG93LmJvc1JlZlNwZW5kaW5nTW9kZT0o
-bW9kZSxidXR0b24pPT57CiBjb25zdCBvdmVydmlldz0kKCdzcGVuZFRyYW5z
-YWN0aW9ucycpLHRyZW5kPSQoJ3NwZW5kQ2hhcnRDYXJkJyksY29tcGFyZT0k
-KCdib3NSZWZDb21wYXJlUGFuZWwnKTsKIFsnc3BlbmRPdmVydmlld1RhYics
-J3NwZW5kVHJlbmRzVGFiJywnYm9zUmVmQ29tcGFyZVRhYiddLmZvckVhY2go
-aWQ9PiQoaWQpPy5jbGFzc0xpc3QucmVtb3ZlKCdhY3RpdmUnKSk7CiBidXR0
-b24/LmNsYXNzTGlzdC5hZGQoJ2FjdGl2ZScpOwogb3ZlcnZpZXc/LmNsYXNz
-TGlzdC50b2dnbGUoJ2hpZGRlbicsbW9kZSE9PSdvdmVydmlldycpOwogdHJl
-bmQ/LmNsYXNzTGlzdC50b2dnbGUoJ2hpZGRlbicsbW9kZSE9PSd0cmVuZHMn
-KTsKIGNvbXBhcmU/LmNsYXNzTGlzdC50b2dnbGUoJ2hpZGRlbicsbW9kZSE9
-PSdjb21wYXJlJyk7CiBpZihtb2RlPT09J2NvbXBhcmUnKXdpbmRvdy5ib3NS
-ZWZSZW5kZXJDb21wYXJlKCk7Cn07CndpbmRvdy5ib3NSZWZSZW5kZXJDb21w
-YXJlPSgpPT57CiBjb25zdCBob3N0PSQoJ2Jvc1JlZkNvbXBhcmVSb3dzJyk7
-aWYoIWhvc3QpcmV0dXJuOwogY29uc3Qgbm93PW5ldyBEYXRlKGN1cnJlbnRE
-YXRlLmdldEZ1bGxZZWFyKCksY3VycmVudERhdGUuZ2V0TW9udGgoKSwxKSxw
-cmV2PW5ldyBEYXRlKG5vdy5nZXRGdWxsWWVhcigpLG5vdy5nZXRNb250aCgp
-LTEsMSk7CiBjb25zdCBzdW09ZD0+ZGIuZW50cmllcy5maWx0ZXIoZT0+ZS50
-eXBlPT09J2V4cGVuc2UnJiZTdHJpbmcoZS5kYXRlfHwnJykuc2xpY2UoMCw3
-KT09PWQuZ2V0RnVsbFllYXIoKSsnLScrU3RyaW5nKGQuZ2V0TW9udGgoKSsx
-KS5wYWRTdGFydCgyLCcwJykpLnJlZHVjZSgobixlKT0+bitOdW1iZXIoZS5h
-bW91bnR8fDApLDApOwogY29uc3QgYT1zdW0obm93KSxiPXN1bShwcmV2KSxk
-aWZmPWEtYixwY3Q9Yj9NYXRoLnJvdW5kKGRpZmYvYioxMDApOjA7CiBob3N0
-LmlubmVySFRNTD0nPGRpdiBjbGFzcz0iYm9zLXJlZi1zdGF0Z3JpZCI+PGRp
-diBjbGFzcz0iYm9zLXJlZi1zdGF0Ij48c21hbGw+Jytub3cudG9Mb2NhbGVE
-YXRlU3RyaW5nKCdlbi1JTicse21vbnRoOidzaG9ydCcseWVhcjonbnVtZXJp
-Yyd9KSsnPC9zbWFsbD48Yj4nK21vbmV5KGEpKyc8L2I+PC9kaXY+PGRpdiBj
-bGFzcz0iYm9zLXJlZi1zdGF0Ij48c21hbGw+JytwcmV2LnRvTG9jYWxlRGF0
-ZVN0cmluZygnZW4tSU4nLHttb250aDonc2hvcnQnLHllYXI6J251bWVyaWMn
-fSkrJzwvc21hbGw+PGI+Jyttb25leShiKSsnPC9iPjwvZGl2PjwvZGl2Pjxw
-IGNsYXNzPSJ0aW55Ij4nKyhkaWZmPjA/J1NwZW5kaW5nIGluY3JlYXNlZCBi
-eSAnOmRpZmY8MD8nU3BlbmRpbmcgZGVjcmVhc2VkIGJ5ICc6J1NwZW5kaW5n
-IGlzIHVuY2hhbmdlZCBieSAnKSttb25leShNYXRoLmFicyhkaWZmKSkrKGI/
-JyAoJytNYXRoLmFicyhwY3QpKyclKSc6JyDCtyBubyBwcmV2aW91cy1tb250
-aCByZWNvcmRzJykrJzwvcD4nOwp9Owpjb25zdCBlbWk9JCgnZW1pJyk7Cmlm
-KGVtaSYmISQoJ2Jvc1JlZkVtaUZpbHRlcnMnKSl7CiBjb25zdCBmaWx0ZXI9
-ZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgnZGl2Jyk7ZmlsdGVyLmlkPSdib3NS
-ZWZFbWlGaWx0ZXJzJztmaWx0ZXIuY2xhc3NOYW1lPSdib3MtcmVmLXRhYnMn
-O2ZpbHRlci5pbm5lckhUTUw9JzxidXR0b24gY2xhc3M9ImFjdGl2ZSIgZGF0
-YS1lbWktZmlsdGVyPSJhbGwiPkFsbDwvYnV0dG9uPjxidXR0b24gZGF0YS1l
-bWktZmlsdGVyPSJhY3RpdmUiPkFjdGl2ZTwvYnV0dG9uPjxidXR0b24gZGF0
-YS1lbWktZmlsdGVyPSJjbG9zZWQiPkNsb3NlZDwvYnV0dG9uPic7CiBjb25z
-dCBsaXN0PSQoJ2xvYW5DYXJkcycpO2lmKGxpc3QpbGlzdC5pbnNlcnRBZGph
-Y2VudEVsZW1lbnQoJ2JlZm9yZWJlZ2luJyxmaWx0ZXIpOwogZmlsdGVyLmFk
-ZEV2ZW50TGlzdGVuZXIoJ2NsaWNrJyxlPT57Y29uc3QgYj1lLnRhcmdldC5j
-bG9zZXN0KCdidXR0b25bZGF0YS1lbWktZmlsdGVyXScpO2lmKCFiKXJldHVy
-bjtmaWx0ZXIucXVlcnlTZWxlY3RvckFsbCgnYnV0dG9uJykuZm9yRWFjaCh4
-PT54LmNsYXNzTGlzdC50b2dnbGUoJ2FjdGl2ZScseD09PWIpKTtjb25zdCBm
-PWIuZGF0YXNldC5lbWlGaWx0ZXI7bGlzdD8ucXVlcnlTZWxlY3RvckFsbCgn
-LmVtaS1jYXJkJykuZm9yRWFjaCgoY2FyZCxpKT0+e2NvbnN0IGxvYW49ZGIu
-bG9hbnNbaV07Y29uc3QgY2xvc2VkPWxvYW4mJihOdW1iZXIobG9hbi5wYWlk
-KT49TnVtYmVyKGxvYW4udG90YWwpfHxOdW1iZXIobG9hbi5iYWxhbmNlKTw9
-MCk7Y2FyZC5jbGFzc0xpc3QudG9nZ2xlKCdoaWRkZW4nLGY9PT0nYWN0aXZl
-JyYmY2xvc2VkfHxmPT09J2Nsb3NlZCcmJiFjbG9zZWQpfSl9KTsKfQpjb25z
-dCBqYXJ2aXM9JCgnamFydmlzJyk7CmlmKGphcnZpcyYmISQoJ2Jvc1JlZkph
-cnZpc1F1aWNrJykpewogY29uc3QgcXVpY2s9ZG9jdW1lbnQuY3JlYXRlRWxl
-bWVudCgnZGl2Jyk7cXVpY2suaWQ9J2Jvc1JlZkphcnZpc1F1aWNrJztxdWlj
-ay5jbGFzc05hbWU9J2Jvcy1yZWYtcXVpY2snOwogY29uc3QgcHJvbXB0cz1b
-J1BsYW4gbmV4dCBtb250aCcsJ0hvdyBjYW4gSSBzYXZlIG1vcmU/JywnQW5h
-bHl6ZSBteSBzcGVuZGluZycsJ0NoZWNrIEVNSSBzdGF0dXMnLCdDcmVhdGUg
-c2F2aW5ncyBwbGFuJywnUmV2aWV3IG15IGJ1ZGdldCddOwogcXVpY2suaW5u
-ZXJIVE1MPXByb21wdHMubWFwKChwLGkpPT4nPGJ1dHRvbiB0eXBlPSJidXR0
-b24iIGRhdGEtamFydmlzLXByb21wdD0iJytwLnJlcGxhY2UoLyIvZywnJnF1
-b3Q7JykrJyI+PHNwYW4+JytbJ+KcpicsJ+KZoScsJ+KXiScsJ+KWpCcsJ+KX
-jicsJ+KWpiddW2ldKyc8L3NwYW4+JytwKyc8L2J1dHRvbj4nKS5qb2luKCcn
-KTsKIGNvbnN0IGxvZz0kKCdjaGF0TG9nJyk7aWYobG9nKWxvZy5pbnNlcnRB
-ZGphY2VudEVsZW1lbnQoJ2JlZm9yZWJlZ2luJyxxdWljayk7CiBxdWljay5h
-ZGRFdmVudExpc3RlbmVyKCdjbGljaycsZT0+e2NvbnN0IGI9ZS50YXJnZXQu
-Y2xvc2VzdCgnW2RhdGEtamFydmlzLXByb21wdF0nKTtpZighYilyZXR1cm47
-JCgnamFydmlzSW5wdXQnKS52YWx1ZT1iLmRhdGFzZXQuamFydmlzUHJvbXB0
-OyQoJ2phcnZpc0lucHV0JykuZm9jdXMoKX0pOwp9CmNvbnN0IHNldHRpbmdz
-PSQoJ3NldHRpbmdzJyk7CmlmKHNldHRpbmdzKXtjb25zdCBsYWJlbHM9W1sn
-UHJvZmlsZScsJ1Byb2ZpbGUgJiBBY2NvdW50J10sWydUaGVtZXMnLCdBcHBl
-YXJhbmNlICYgVGhlbWVzJ10sWydOb3RpZmljYXRpb25zJywnTm90aWZpY2F0
-aW9ucyAmIEFsZXJ0cyddLFsnQmFja3VwICYgUmVzdG9yZScsJ0JhY2t1cCAm
-IFJlc3RvcmUnXSxbJ01hbmFnZSBEYXRhJywnTWFuYWdlIERhdGEnXSxbJ0Fw
-cCBMb2NrJywnQXBwIExvY2snXSxbJ0Fib3V0JywnU2VjdXJpdHksIFByaXZh
-Y3kgJiBBYm91dCddXTtjb25zdCBtZW51PSQoJ3NldHRpbmdzTWVudScpO2lm
-KG1lbnUpbWVudS5xdWVyeVNlbGVjdG9yQWxsKCcubWVudXJvdycpLmZvckVh
-Y2goKGIsaSk9PntpZihsYWJlbHNbaV0pe2NvbnN0IHRleHQ9Yi5xdWVyeVNl
-bGVjdG9yKCcuZ3JvdycpO2lmKHRleHQpdGV4dC50ZXh0Q29udGVudD1sYWJl
-bHNbaV1bMV19fSl9CmZ1bmN0aW9uIHVwZGF0ZUhvbWUoKXsKIGlmKCEkKCdi
-b3NSZWZIb21lVXNhZ2UnKSlyZXR1cm47CiBjb25zdCBleHBlbnNlQ2F0cz1k
-Yi5jYXRlZ29yaWVzLmZpbHRlcihjPT5jLmtpbmQ9PT0nZXhwZW5zZScpLHBs
-YW49ZXhwZW5zZUNhdHMucmVkdWNlKChuLGMpPT5uK051bWJlcihjLmJ1ZGdl
-dHx8MCksMCksYWN0dWFsPXR5cGVvZiBzcGVudD09PSdmdW5jdGlvbic/c3Bl
-bnQoKTowOwogY29uc3QgcGN0PXBsYW4/TWF0aC5taW4oMTAwLE1hdGgucm91
-bmQoYWN0dWFsL3BsYW4qMTAwKSk6MDsKICQoJ2Jvc1JlZlVzYWdlTGFiZWwn
-KS50ZXh0Q29udGVudD1wY3QrJyUnOyQoJ2Jvc1JlZlVzYWdlQmFyJykuc3R5
-bGUud2lkdGg9cGN0KyclJzskKCdib3NSZWZSaW5nJykuc3R5bGUuc2V0UHJv
-cGVydHkoJy0tcCcscGN0KyclJyk7JCgnYm9zUmVmUmluZ0xhYmVsJykudGV4
-dENvbnRlbnQ9cGN0KyclJzsKIGNvbnN0IHNhdmluZ3M9bW9udGhFbnRyaWVz
-KCkuZmlsdGVyKGU9PmUudHlwZT09PSdzYXZpbmcnKS5yZWR1Y2UoKG4sZSk9
-Pm4rTnVtYmVyKGUuYW1vdW50fHwwKSwwKSx0YXJnZXQ9ZGIuY2F0ZWdvcmll
-cy5maWx0ZXIoYz0+Yy5raW5kPT09J3NhdmluZycpLnJlZHVjZSgobixjKT0+
-bitOdW1iZXIoYy5idWRnZXR8fDApLDApLHNwPXRhcmdldD9NYXRoLm1pbigx
-MDAsTWF0aC5yb3VuZChzYXZpbmdzL3RhcmdldCoxMDApKTowOwogJCgnYm9z
-UmVmU2F2aW5nc0xhYmVsJykudGV4dENvbnRlbnQ9dGFyZ2V0P3NwKyclJzon
-Tm90IHNldCc7JCgnYm9zUmVmU2F2aW5nc0JhcicpLnN0eWxlLndpZHRoPXNw
-KyclJzsKICQoJ2Jvc1JlZkVtaUNvdW50JykudGV4dENvbnRlbnQ9ZGIubG9h
-bnMuZmlsdGVyKGw9Pk51bWJlcihsLmJhbGFuY2UpPjAmJk51bWJlcihsLnBh
-aWQpPE51bWJlcihsLnRvdGFsKSkubGVuZ3RoOwogJCgnYm9zUmVmQmlsbENv
-dW50JykudGV4dENvbnRlbnQ9ZGIuY2F0ZWdvcmllcy5maWx0ZXIoYz0+Yy5m
-aXhlZEVuYWJsZWR8fGMuZHVlRGF5KS5sZW5ndGg7Cn0KY29uc3Qgb2xkUmVu
-ZGVyQWxsPXdpbmRvdy5yZW5kZXJBbGw7CmlmKHR5cGVvZiBvbGRSZW5kZXJB
-bGw9PT0nZnVuY3Rpb24nKXt3aW5kb3cucmVuZGVyQWxsPWZ1bmN0aW9uKCl7
-Y29uc3Qgcj1vbGRSZW5kZXJBbGwuYXBwbHkodGhpcyxhcmd1bWVudHMpO3Vw
-ZGF0ZUhvbWUoKTtyZXR1cm4gcn19CmNvbnN0IG9sZE5hdmlnYXRlPXdpbmRv
-dy5uYXZpZ2F0ZTsKaWYodHlwZW9mIG9sZE5hdmlnYXRlPT09J2Z1bmN0aW9u
-Jyl7d2luZG93Lm5hdmlnYXRlPWZ1bmN0aW9uKGlkKXtjb25zdCByPW9sZE5h
-dmlnYXRlLmFwcGx5KHRoaXMsYXJndW1lbnRzKTtpZihpZD09PSdlbWknKXdp
-bmRvdy5yZW5kZXJMb2Fucz8uKCk7aWYoaWQ9PT0naG9tZScpdXBkYXRlSG9t
-ZSgpO3JldHVybiByfX0KY29uc3Qgb2xkUmVuZGVyQnVkZ2V0PXdpbmRvdy5y
-ZW5kZXJCdWRnZXQ7CmlmKHR5cGVvZiBvbGRSZW5kZXJCdWRnZXQ9PT0nZnVu
-Y3Rpb24nKXt3aW5kb3cucmVuZGVyQnVkZ2V0PWZ1bmN0aW9uKCl7Y29uc3Qg
-cj1vbGRSZW5kZXJCdWRnZXQuYXBwbHkodGhpcyxhcmd1bWVudHMpO2NvbnN0
-IGxpc3Q9JCgnYnVkZ2V0TGlzdCcpO2xpc3Q/LnF1ZXJ5U2VsZWN0b3JBbGwo
-JzpzY29wZSA+IGJ1dHRvbi5jYXJkJykuZm9yRWFjaCgoZWwsaSk9Pntjb25z
-dCBjPWRiLmNhdGVnb3JpZXMuZmlsdGVyKHg9PmJ1ZGdldEZpbHRlcj09PSdh
-bGwnfHx4LmtpbmQ9PT1idWRnZXRGaWx0ZXIpW2ldO2lmKCFjKXJldHVybjtj
-b25zdCB1c2VkPW1vbnRoRW50cmllcygpLmZpbHRlcihlPT5lLnR5cGU9PT0n
-ZXhwZW5zZScmJmUuY2F0ZWdvcnk9PT1jLm5hbWUpLnJlZHVjZSgobixlKT0+
-bitOdW1iZXIoZS5hbW91bnR8fDApLDApLHBjdD1jLmJ1ZGdldD9NYXRoLm1p
-bigxMDAsdXNlZC9OdW1iZXIoYy5idWRnZXQpKjEwMCk6MDtsZXQgYmFyPWVs
-LnF1ZXJ5U2VsZWN0b3IoJy5ib3MtcmVmLWNhdGVnb3J5LXByb2dyZXNzJyk7
-aWYoIWJhcil7YmFyPWRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoJ2RpdicpO2Jh
-ci5jbGFzc05hbWU9J2Jvcy1yZWYtY2F0ZWdvcnktcHJvZ3Jlc3MnO2NvbnN0
-IGdyb3c9ZWwucXVlcnlTZWxlY3RvcignLmdyb3cnKTtncm93Py5hcHBlbmRD
-aGlsZChiYXIpfWJhci5pbm5lckhUTUw9JzxpIHN0eWxlPSJ3aWR0aDonK3Bj
-dCsnJSI+PC9pPic7fSk7cmV0dXJuIHJ9fQpjb25zdCBvbGRSZW5kZXJTcGVu
-ZGluZz13aW5kb3cucmVuZGVyU3BlbmRpbmc7CmlmKHR5cGVvZiBvbGRSZW5k
-ZXJTcGVuZGluZz09PSdmdW5jdGlvbicpe3dpbmRvdy5yZW5kZXJTcGVuZGlu
-Zz1mdW5jdGlvbigpe2NvbnN0IHI9b2xkUmVuZGVyU3BlbmRpbmcuYXBwbHko
-dGhpcyxhcmd1bWVudHMpO2lmKCQoJ3NwZW5kT3ZlcnZpZXdUYWInKT8uY2xh
-c3NMaXN0LmNvbnRhaW5zKCdhY3RpdmUnKSl3aW5kb3cuYm9zUmVmU3BlbmRp
-bmdNb2RlKCdvdmVydmlldycsJCgnc3BlbmRPdmVydmlld1RhYicpKTtyZXR1
-cm4gcn19CmNvbnN0IG9sZFJlbmRlckxvYW5zPXdpbmRvdy5yZW5kZXJMb2Fu
-czsKaWYodHlwZW9mIG9sZFJlbmRlckxvYW5zPT09J2Z1bmN0aW9uJyl7d2lu
-ZG93LnJlbmRlckxvYW5zPWZ1bmN0aW9uKCl7Y29uc3Qgcj1vbGRSZW5kZXJM
-b2Fucy5hcHBseSh0aGlzLGFyZ3VtZW50cyk7cmV0dXJuIHJ9fVxuCi8qIFNl
-dHRpbmdzIGNsZWFudXAsIGFjY2Vzc2libGUgc2NhbGluZywgY29uc2lzdGVu
-dCBsaWdodCB0aGVtZSBhbmQgc2FmZSBmbG9hdGluZyBkb2NrLiAqLwpjb25z
-dCBwb2xpc2hTdHlsZT1kb2N1bWVudC5jcmVhdGVFbGVtZW50KCdzdHlsZScp
-Owpwb2xpc2hTdHlsZS50ZXh0Q29udGVudD1gCjpyb290ey0tYm9zLXVpLXNj
-YWxlOjE7LS1ib3MtdGV4dC1zY2FsZToxfQpodG1se2ZvbnQtc2l6ZTpjYWxj
-KDE2cHggKiB2YXIoLS1ib3MtdGV4dC1zY2FsZSkpfQpib2R5e292ZXJmbG93
-LXg6aGlkZGVufQouc2NyZWVuLmFjdGl2ZXt6b29tOnZhcigtLWJvcy11aS1z
-Y2FsZSl9Ci5zY3JlZW4uYWN0aXZlPi5zZWN0aW9uLC5zY3JlZW4uYWN0aXZl
-Pi5jYXJkLC5zY3JlZW4uYWN0aXZlPi5tZW51cm93e21heC13aWR0aDoxMDAl
-fQouYm90dG9te2JvdHRvbTpjYWxjKDdweCArIGVudihzYWZlLWFyZWEtaW5z
-ZXQtYm90dG9tKSkhaW1wb3J0YW50O3pvb206dmFyKC0tYm9zLXVpLXNjYWxl
-KTt3aWR0aDpjYWxjKCgxMDAlIC0gMjhweCkvdmFyKC0tYm9zLXVpLXNjYWxl
-KSkhaW1wb3J0YW50O21heC13aWR0aDo1MjBweCFpbXBvcnRhbnQ7bWluLWhl
-aWdodDo3NnB4IWltcG9ydGFudDtoZWlnaHQ6NzZweCFpbXBvcnRhbnQ7cGFk
-ZGluZzo3cHggMTJweCFpbXBvcnRhbnQ7Ym9yZGVyLXJhZGl1czo5OTlweCFp
-bXBvcnRhbnR9Ci5ib3R0b20gLm5hdmJ0bnt0cmFuc2Zvcm06bm9uZSFpbXBv
-cnRhbnR9Ci5ib3R0b20gLmZhYnt0cmFuc2Zvcm06bm9uZSFpbXBvcnRhbnR9
-Ci5hcHB7cGFkZGluZy1ib3R0b206Y2FsYygxMDBweCArIGVudihzYWZlLWFy
-ZWEtaW5zZXQtYm90dG9tKSkhaW1wb3J0YW50fQoudG9hc3R7Ym90dG9tOmNh
-bGMoOTZweCArIGVudihzYWZlLWFyZWEtaW5zZXQtYm90dG9tKSkhaW1wb3J0
-YW50fQojc2V0dGluZ3NNZW51e2Rpc3BsYXk6Z3JpZDtnYXA6OHB4O21hcmdp
-bi10b3A6MTJweH0KLmJvcy1zZXR0aW5ncy1ncm91cHtkaXNwbGF5OmdyaWQ7
-Z2FwOjdweDttYXJnaW46MCAwIDlweH0KLmJvcy1zZXR0aW5ncy1oZWFkaW5n
-e2ZvbnQtc2l6ZToxMHB4O2ZvbnQtd2VpZ2h0OjgwMDtsZXR0ZXItc3BhY2lu
-ZzouMTJlbTt0ZXh0LXRyYW5zZm9ybTp1cHBlcmNhc2U7Y29sb3I6dmFyKC0t
-bXV0ZWQpO3BhZGRpbmc6OXB4IDRweCAycHh9CiNzZXR0aW5nc01lbnUgLm1l
-bnVyb3d7bWFyZ2luOjAhaW1wb3J0YW50O21pbi1oZWlnaHQ6NTRweDtwYWRk
-aW5nOjExcHggMTNweCFpbXBvcnRhbnQ7Ym9yZGVyLXJhZGl1czoxNXB4IWlt
-cG9ydGFudDtkaXNwbGF5OmZsZXg7YWxpZ24taXRlbXM6Y2VudGVyfQojc2V0
-dGluZ3NQYW5lbHtwYWRkaW5nOjE2cHghaW1wb3J0YW50O2xpbmUtaGVpZ2h0
-OjEuNX0KI3NldHRpbmdzUGFuZWwgbGFiZWx7ZGlzcGxheTpibG9jaztmb250
-LXNpemU6MTFweDtjb2xvcjp2YXIoLS1tdXRlZCk7bWFyZ2luOjEycHggMCA1
-cHh9CiNzZXR0aW5nc1BhbmVsIGlucHV0Om5vdChbdHlwZT1maWxlXSksI3Nl
-dHRpbmdzUGFuZWwgc2VsZWN0LCNzZXR0aW5nc1BhbmVsIHRleHRhcmVhe3dp
-ZHRoOjEwMCU7bWluLWhlaWdodDo0NHB4O3BhZGRpbmc6MTFweCAxMnB4O2Jv
-cmRlci1yYWRpdXM6MTJweDtib3JkZXI6MXB4IHNvbGlkIHZhcigtLXN0cm9r
-ZSk7YmFja2dyb3VuZDp2YXIoLS1wYW5lbDIpO2NvbG9yOnZhcigtLXRleHQp
-fQouYm9zLXNjYWxlLWNhcmR7bWFyZ2luLXRvcDoxMnB4O3BhZGRpbmc6MTVw
-eDtib3JkZXItcmFkaXVzOjE2cHg7Ym9yZGVyOjFweCBzb2xpZCB2YXIoLS1z
-dHJva2UpO2JhY2tncm91bmQ6dmFyKC0tcGFuZWwpfQouYm9zLXNjYWxlLXJv
-d3tkaXNwbGF5OmdyaWQ7Z3JpZC10ZW1wbGF0ZS1jb2x1bW5zOjFmciBhdXRv
-O2dhcDo4cHg7YWxpZ24taXRlbXM6Y2VudGVyO21hcmdpbjoxMnB4IDB9Ci5i
-b3Mtc2NhbGUtcm93IGlucHV0W3R5cGU9cmFuZ2Vde2dyaWQtY29sdW1uOjEv
-LTE7d2lkdGg6MTAwJTthY2NlbnQtY29sb3I6dmFyKC0tcHVycGxlKTttYXJn
-aW46NHB4IDAgOHB4fQouYm9zLXNjYWxlLXZhbHVle2ZvbnQtc2l6ZToxMXB4
-O2ZvbnQtd2VpZ2h0OjgwMDtjb2xvcjp2YXIoLS1wdXJwbGUpfQouYm9zLXNj
-YWxlLWhlbHB7Zm9udC1zaXplOjEwcHg7bGluZS1oZWlnaHQ6MS40NTtjb2xv
-cjp2YXIoLS1tdXRlZCl9Cjpyb290W2RhdGEtbW9kZT0ibGlnaHQiXSBib2R5
-e2JhY2tncm91bmQ6bGluZWFyLWdyYWRpZW50KDEzNWRlZywjZjRlZGZmIDAl
-LCNmOGY3ZmMgNTIlLCNlYWYwZmYgMTAwJSkhaW1wb3J0YW50O2NvbG9yOiMy
-ODIxM2MhaW1wb3J0YW50fQo6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmJv
-dHRvbXtiYWNrZ3JvdW5kOnJnYmEoMjU1LDI1NSwyNTUsLjk0KSFpbXBvcnRh
-bnQ7Ym9yZGVyOjFweCBzb2xpZCAjZTVkZGVmIWltcG9ydGFudDtib3JkZXIt
-Ym90dG9tOjFweCBzb2xpZCAjZTVkZGVmIWltcG9ydGFudDtib3gtc2hhZG93
-OjAgN3B4IDI0cHggcmdiYSg2OSw0OCwxMDAsLjE2KSFpbXBvcnRhbnR9Cjpy
-b290W2RhdGEtbW9kZT0ibGlnaHQiXSAubWVudXJvdyw6cm9vdFtkYXRhLW1v
-ZGU9ImxpZ2h0Il0gLmNhcmQsOnJvb3RbZGF0YS1tb2RlPSJsaWdodCJdIC5h
-c3NldGJveCw6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmVtaS1jYXJkLDpy
-b290W2RhdGEtbW9kZT0ibGlnaHQiXSAuYWNjb3VudC1kZXRhaWwtY2FyZCw6
-cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmZpZWxkcm93LDpyb290W2RhdGEt
-bW9kZT0ibGlnaHQiXSAubW9udGhiYXIsOnJvb3RbZGF0YS1tb2RlPSJsaWdo
-dCJdIC5waWxsdGFicyw6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmNoYXRp
-bnB1dCw6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmJ1YmJsZSw6cm9vdFtk
-YXRhLW1vZGU9ImxpZ2h0Il0gLnF1aWNrcGFuZWwsOnJvb3RbZGF0YS1tb2Rl
-PSJsaWdodCJdIC5tb2RhbCw6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLm5l
-dC1leHBhbmR7YmFja2dyb3VuZDojZmZmIWltcG9ydGFudDtjb2xvcjojMjky
-MTNkIWltcG9ydGFudDtib3JkZXItY29sb3I6I2U1ZGRlZiFpbXBvcnRhbnQ7
-Ym94LXNoYWRvdzowIDVweCAxOHB4IHJnYmEoNjksNDgsMTAwLC4wOCkhaW1w
-b3J0YW50fQo6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmhlcm97YmFja2dy
-b3VuZDpsaW5lYXItZ3JhZGllbnQoMTIwZGVnLCNmZmYsI2VlZTZmZikhaW1w
-b3J0YW50O2NvbG9yOiMyOTIxM2QhaW1wb3J0YW50O2JvcmRlci1jb2xvcjoj
-ZGVkMmVmIWltcG9ydGFudH0KOnJvb3RbZGF0YS1tb2RlPSJsaWdodCJdIC5o
-ZXJvLWZvb3Qgc3Bhbiw6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmhlcm8t
-Zm9vdCBiLDpyb290W2RhdGEtbW9kZT0ibGlnaHQiXSAuaGVybyAudGlueSw6
-cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLmhlcm8gLm1vbmV5e2NvbG9yOiMz
-MDI3NDQhaW1wb3J0YW50fQo6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLnRv
-cGJ0bntiYWNrZ3JvdW5kOiNmZmYhaW1wb3J0YW50O2NvbG9yOiM2ODQ1OGEh
-aW1wb3J0YW50O2JvcmRlci1jb2xvcjojZTVkZGVmIWltcG9ydGFudH0KOnJv
-b3RbZGF0YS1tb2RlPSJsaWdodCJdIC5maWVsZHJvdyBpbnB1dCw6cm9vdFtk
-YXRhLW1vZGU9ImxpZ2h0Il0gLmZpZWxkcm93IHNlbGVjdCw6cm9vdFtkYXRh
-LW1vZGU9ImxpZ2h0Il0gaW5wdXQsOnJvb3RbZGF0YS1tb2RlPSJsaWdodCJd
-IHNlbGVjdCw6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gdGV4dGFyZWF7Y29s
-b3I6IzI5MjEzZCFpbXBvcnRhbnQ7YmFja2dyb3VuZDojZmZmIWltcG9ydGFu
-dDtib3JkZXItY29sb3I6I2RlZDVlYiFpbXBvcnRhbnR9Cjpyb290W2RhdGEt
-bW9kZT0ibGlnaHQiXSAuc2Vjb25kYXJ5e2JhY2tncm91bmQ6I2Y1ZWZmYyFp
-bXBvcnRhbnQ7Y29sb3I6IzU4MzU3OCFpbXBvcnRhbnQ7Ym9yZGVyLWNvbG9y
-OiNlMmQ1ZWYhaW1wb3J0YW50fQo6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0g
-LnBpbGx0YWJzIGJ1dHRvbntjb2xvcjojNzE2NzgwIWltcG9ydGFudH0KOnJv
-b3RbZGF0YS1tb2RlPSJsaWdodCJdIC5waWxsdGFicyBidXR0b24uYWN0aXZl
-e2NvbG9yOiNmZmYhaW1wb3J0YW50fQo6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0
-Il0gLmJ1YmJsZS51c2Vye2JhY2tncm91bmQ6I2VmZTJmZiFpbXBvcnRhbnQ7
-Y29sb3I6IzM5MjI0ZiFpbXBvcnRhbnQ7Ym9yZGVyLWNvbG9yOiNkZmM4ZjUh
-aW1wb3J0YW50fQo6cm9vdFtkYXRhLW1vZGU9ImxpZ2h0Il0gLm9yYntiYWNr
-Z3JvdW5kOnJhZGlhbC1ncmFkaWVudChjaXJjbGUsI2ZmZiwjZTlkOGZmKSFp
-bXBvcnRhbnR9Cjpyb290W2RhdGEtbW9kZT0ibGlnaHQiXSAucHJvZ3Jlc3Ms
-OnJvb3RbZGF0YS1tb2RlPSJsaWdodCJdIC5lbWktdHJhY2t7YmFja2dyb3Vu
-ZDojZTZkZmVmIWltcG9ydGFudH0KOnJvb3RbZGF0YS1tb2RlPSJsaWdodCJd
-IC5lbWktbWV0YSBzdHJvbmcsOnJvb3RbZGF0YS1tb2RlPSJsaWdodCJdIC5s
-aW5laXRlbSBiLDpyb290W2RhdGEtbW9kZT0ibGlnaHQiXSAubWVudXJvdyAu
-Z3Jvd3tjb2xvcjojMzAyNzQ0IWltcG9ydGFudH0KOnJvb3RbZGF0YS1tb2Rl
-PSJsaWdodCJdIC5ib3R0b20gLm5hdmJ0bntjb2xvcjojNzc2Yjg5IWltcG9y
-dGFudH0KOnJvb3RbZGF0YS1tb2RlPSJsaWdodCJdIC5ib3R0b20gLm5hdmJ0
-bi5hY3RpdmV7Y29sb3I6dmFyKC0tcHVycGxlKSFpbXBvcnRhbnR9CkBtZWRp
-YShtYXgtd2lkdGg6MzgwcHgpey5ib3R0b217d2lkdGg6Y2FsYygoMTAwJSAt
-IDE4cHgpL3ZhcigtLWJvcy11aS1zY2FsZSkpIWltcG9ydGFudH19CmA7CmRv
-Y3VtZW50LmhlYWQuYXBwZW5kQ2hpbGQocG9saXNoU3R5bGUpOwpmdW5jdGlv
-biBidWlsZFNldHRpbmdzR3JvdXBzKCl7CiBjb25zdCBtZW51PSQoJ3NldHRp
-bmdzTWVudScpO2lmKCFtZW51fHxtZW51LmRhdGFzZXQub3JnYW5pemVkPT09
-JzEnKXJldHVybjsKIGNvbnN0IHJvd3M9Wy4uLm1lbnUucXVlcnlTZWxlY3Rv
-ckFsbCgnOnNjb3BlID4gLm1lbnVyb3cnKV07CiBpZihyb3dzLmxlbmd0aDw2
-KXJldHVybjsKIGNvbnN0IGdyb3Vwcz1bCiAgWydQRVJTT05BTCcsW3Jvd3Nb
-MF0scm93c1sxXV1dLAogIFsnUFJFRkVSRU5DRVMnLFtyb3dzWzJdXV0sCiAg
-WydEQVRBICYgQkFDS1VQJyxbcm93c1szXSxyb3dzWzRdXV0sCiAgWydTRUNV
-UklUWScsW3Jvd3NbNV1dXSwKICBbJ0lORk9STUFUSU9OJyxbcm93c1s2XV1d
-CiBdOwogbWVudS5pbm5lckhUTUw9Jyc7CiBncm91cHMuZm9yRWFjaCgoW3Rp
-dGxlLGl0ZW1zXSk9PnsKICBjb25zdCB2YWxpZD1pdGVtcy5maWx0ZXIoQm9v
-bGVhbik7aWYoIXZhbGlkLmxlbmd0aClyZXR1cm47CiAgY29uc3Qgc2VjdGlv
-bj1kb2N1bWVudC5jcmVhdGVFbGVtZW50KCdkaXYnKTtzZWN0aW9uLmNsYXNz
-TmFtZT0nYm9zLXNldHRpbmdzLWdyb3VwJzsKICBjb25zdCBoZWFkaW5nPWRv
-Y3VtZW50LmNyZWF0ZUVsZW1lbnQoJ2RpdicpO2hlYWRpbmcuY2xhc3NOYW1l
-PSdib3Mtc2V0dGluZ3MtaGVhZGluZyc7aGVhZGluZy50ZXh0Q29udGVudD10
-aXRsZTtzZWN0aW9uLmFwcGVuZENoaWxkKGhlYWRpbmcpOwogIHZhbGlkLmZv
-ckVhY2gocm93PT5zZWN0aW9uLmFwcGVuZENoaWxkKHJvdykpO21lbnUuYXBw
-ZW5kQ2hpbGQoc2VjdGlvbik7CiB9KTsKIG1lbnUuZGF0YXNldC5vcmdhbml6
-ZWQ9JzEnOwp9CmZ1bmN0aW9uIGFwcGx5U2NhbGUoKXsKIGNvbnN0IHM9ZGIu
-c2V0dGluZ3N8fHt9OwogY29uc3QgdWk9TWF0aC5taW4oMS4xNSxNYXRoLm1h
-eCguODUsTnVtYmVyKHMudWlTY2FsZSl8fDEpKTsKIGNvbnN0IHR4PU1hdGgu
-bWluKDEuMjUsTWF0aC5tYXgoLjg1LE51bWJlcihzLnRleHRTY2FsZSl8fDEp
-KTsKIGRvY3VtZW50LmRvY3VtZW50RWxlbWVudC5zdHlsZS5zZXRQcm9wZXJ0
-eSgnLS1ib3MtdWktc2NhbGUnLFN0cmluZyh1aSkpOwogZG9jdW1lbnQuZG9j
-dW1lbnRFbGVtZW50LnN0eWxlLnNldFByb3BlcnR5KCctLWJvcy10ZXh0LXNj
-YWxlJyxTdHJpbmcodHgpKTsKIGNvbnN0IHVpSW5wdXQ9JCgnYm9zVWlTY2Fs
-ZScpLHR4SW5wdXQ9JCgnYm9zVGV4dFNjYWxlJyk7CiBpZih1aUlucHV0KXVp
-SW5wdXQudmFsdWU9U3RyaW5nKE1hdGgucm91bmQodWkqMTAwKSk7CiBpZih0
-eElucHV0KXR4SW5wdXQudmFsdWU9U3RyaW5nKE1hdGgucm91bmQodHgqMTAw
-KSk7CiBpZigkKCdib3NVaVNjYWxlVmFsdWUnKSkkKCdib3NVaVNjYWxlVmFs
-dWUnKS50ZXh0Q29udGVudD1NYXRoLnJvdW5kKHVpKjEwMCkrJyUnOwogaWYo
-JCgnYm9zVGV4dFNjYWxlVmFsdWUnKSkkKCdib3NUZXh0U2NhbGVWYWx1ZScp
-LnRleHRDb250ZW50PU1hdGgucm91bmQodHgqMTAwKSsnJSc7Cn0KZnVuY3Rp
-b24gc2F2ZVNjYWxlKGtleSx2YWx1ZSl7CiBkYi5zZXR0aW5ncz1kYi5zZXR0
-aW5nc3x8e307CiBkYi5zZXR0aW5nc1trZXldPU1hdGgubWluKGtleT09PSd1
-aVNjYWxlJz8xLjE1OjEuMjUsTWF0aC5tYXgoLjg1LE51bWJlcih2YWx1ZSkv
-MTAwKSk7CiBhcHBseVNjYWxlKCk7c2F2ZURhdGEoKTsKfQpmdW5jdGlvbiBh
-ZGRTY2FsZUNvbnRyb2xzKCl7CiBjb25zdCBhcHBlYXJhbmNlPSQoJ2FwcGVh
-cmFuY2UnKTtpZighYXBwZWFyYW5jZXx8JCgnYm9zU2NhbGVDb250cm9scycp
-KXJldHVybjsKIGNvbnN0IGNhcmQ9ZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgn
-ZGl2Jyk7Y2FyZC5pZD0nYm9zU2NhbGVDb250cm9scyc7Y2FyZC5jbGFzc05h
-bWU9J2Jvcy1zY2FsZS1jYXJkJzsKIGNhcmQuaW5uZXJIVE1MPSc8ZGl2IGNs
-YXNzPSJyb3cgYmV0d2VlbiI+PGIgc3R5bGU9ImZvbnQtc2l6ZToxM3B4Ij5E
-aXNwbGF5IFNjYWxpbmc8L2I+PHNwYW4gY2xhc3M9InRpbnkiPkFkanVzdCB0
-byB5b3VyIGNvbWZvcnQ8L3NwYW4+PC9kaXY+JysKICc8ZGl2IGNsYXNzPSJi
-b3Mtc2NhbGUtcm93Ij48bGFiZWwgZm9yPSJib3NVaVNjYWxlIiBzdHlsZT0i
-Zm9udC1zaXplOjExcHg7Zm9udC13ZWlnaHQ6NzAwIj5VSSBTaXplPC9sYWJl
-bD48c3BhbiBjbGFzcz0iYm9zLXNjYWxlLXZhbHVlIiBpZD0iYm9zVWlTY2Fs
-ZVZhbHVlIj4xMDAlPC9zcGFuPjxpbnB1dCBpZD0iYm9zVWlTY2FsZSIgdHlw
-ZT0icmFuZ2UiIG1pbj0iODUiIG1heD0iMTE1IiBzdGVwPSI1IiB2YWx1ZT0i
-MTAwIj48L2Rpdj4nKwogJzxkaXYgY2xhc3M9ImJvcy1zY2FsZS1yb3ciPjxs
-YWJlbCBmb3I9ImJvc1RleHRTY2FsZSIgc3R5bGU9ImZvbnQtc2l6ZToxMXB4
-O2ZvbnQtd2VpZ2h0OjcwMCI+VGV4dCBTaXplPC9sYWJlbD48c3BhbiBjbGFz
-cz0iYm9zLXNjYWxlLXZhbHVlIiBpZD0iYm9zVGV4dFNjYWxlVmFsdWUiPjEw
-MCU8L3NwYW4+PGlucHV0IGlkPSJib3NUZXh0U2NhbGUiIHR5cGU9InJhbmdl
-IiBtaW49Ijg1IiBtYXg9IjEyNSIgc3RlcD0iNSIgdmFsdWU9IjEwMCI+PC9k
-aXY+JysKICc8ZGl2IGNsYXNzPSJib3Mtc2NhbGUtaGVscCI+VUkgU2l6ZSBh
-ZGp1c3RzIHNjcmVlbiBsYXlvdXQgYW5kIGNvbnRyb2xzLiBUZXh0IFNpemUg
-YWRqdXN0cyB0aGUgYmFzZSB0ZXh0IHNjYWxlLiBZb3VyIGNob2ljZXMgYXJl
-IHNhdmVkIG9uIHRoaXMgZGV2aWNlLjwvZGl2Pic7CiBjb25zdCB0b2dnbGVz
-PSQoJ2FwcGVhcmFuY2VUb2dnbGVzJyk7aWYodG9nZ2xlcyl0b2dnbGVzLmlu
-c2VydEFkamFjZW50RWxlbWVudCgnYmVmb3JlYmVnaW4nLGNhcmQpO2Vsc2Ug
-YXBwZWFyYW5jZS5hcHBlbmRDaGlsZChjYXJkKTsKIGNhcmQucXVlcnlTZWxl
-Y3RvcignI2Jvc1VpU2NhbGUnKS5hZGRFdmVudExpc3RlbmVyKCdpbnB1dCcs
-ZT0+c2F2ZVNjYWxlKCd1aVNjYWxlJyxlLnRhcmdldC52YWx1ZSkpOwogY2Fy
-ZC5xdWVyeVNlbGVjdG9yKCcjYm9zVGV4dFNjYWxlJykuYWRkRXZlbnRMaXN0
-ZW5lcignaW5wdXQnLGU9PnNhdmVTY2FsZSgndGV4dFNjYWxlJyxlLnRhcmdl
-dC52YWx1ZSkpOwp9CmNvbnN0IG9yaWdpbmFsUmVuZGVyQXBwZWFyYW5jZT13
-aW5kb3cucmVuZGVyQXBwZWFyYW5jZTsKaWYodHlwZW9mIG9yaWdpbmFsUmVu
-ZGVyQXBwZWFyYW5jZT09PSdmdW5jdGlvbicpewogd2luZG93LnJlbmRlckFw
-cGVhcmFuY2U9ZnVuY3Rpb24oKXtjb25zdCByZXN1bHQ9b3JpZ2luYWxSZW5k
-ZXJBcHBlYXJhbmNlLmFwcGx5KHRoaXMsYXJndW1lbnRzKTthZGRTY2FsZUNv
-bnRyb2xzKCk7YXBwbHlTY2FsZSgpO3JldHVybiByZXN1bHR9Owp9CmJ1aWxk
-U2V0dGluZ3NHcm91cHMoKTsKYWRkU2NhbGVDb250cm9scygpOwphcHBseVNj
-YWxlKCk7ClxudXBkYXRlSG9tZSgpO1xufSkoKTs=
+/* BudgetOS iOS reference alignment layer.
+   Additive presentation and interaction layer; keeps the existing local-first data model. */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const style=document.createElement('style');
+style.textContent=`
+:root{--bg:#090414;--panel:#170d2a;--panel2:#211239;--stroke:#58317c;--purple:#823cff;--purple2:#a04bff;--lavender:#d7b9ff;--glow:0 0 22px #9b4dff55}
+html,body{background:#090414!important}
+body{background:radial-gradient(ellipse at 50% -5%,#351052 0%,#130a22 42%,#090414 78%)!important}
+.app{max-width:560px}
+.top{padding:7px 2px 14px}
+.brandmark{background:linear-gradient(145deg,#f0caff,#823cff 52%,#3a0873)!important;box-shadow:0 0 23px #a04bff88!important}
+.topbtn,.card,.monthbar,.pilltabs,.menurow,.fieldrow{border-color:#553078!important}
+.card,.menurow{box-shadow:inset 0 1px #ffffff0b,0 9px 25px #0005,0 0 14px #813cff12!important}
+.hero{border-color:#9a53d4!important;background:linear-gradient(125deg,#2c1748,#190f2d 65%,#40105e)!important;box-shadow:inset 0 0 25px #a04bff2c,0 0 22px #923bff22!important}
+.primary,.pilltabs button.active,.fab{background:linear-gradient(105deg,#823cff,#a04bff 60%,#d34cff)!important;box-shadow:0 0 18px #a04bff66!important}
+.bottom{background:#120b20eF!important;border:1px solid #75449a!important;box-shadow:0 -5px 30px #a04bff24,0 0 18px #a04bff22!important;backdrop-filter:blur(24px)}
+.navbtn.active{color:#e7cfff!important;text-shadow:0 0 10px #bd73ff}
+.fab{border:2px solid #e1baff!important;box-shadow:0 0 22px #a04bffbb!important}
+.bos-ref-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}
+.bos-ref-quick button{min-width:0;border:1px solid #553078;border-radius:13px;padding:10px 5px;background:linear-gradient(145deg,#211437,#130d20);color:#e8d7ff;font-size:10px;font-weight:700}
+.bos-ref-quick button span{display:block;font-size:17px;margin-bottom:4px}
+.bos-ref-usage{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;margin-top:10px}
+.bos-ref-ring{width:66px;height:66px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#a04bff var(--p),#38264e 0);position:relative}
+.bos-ref-ring:before{content:"";position:absolute;inset:7px;border-radius:50%;background:#1a102b}
+.bos-ref-ring b{position:relative;font-size:13px}
+.bos-ref-meter{height:6px;background:#3a2a4d;border-radius:9px;overflow:hidden;margin-top:7px}
+.bos-ref-meter i{display:block;height:100%;background:linear-gradient(90deg,#823cff,#d34cff);border-radius:9px}
+.bos-ref-section{margin-top:12px}
+.bos-ref-tabs{display:flex;gap:6px;overflow:auto;margin:10px 0}
+.bos-ref-tabs button{white-space:nowrap;border:1px solid #50306c;background:#1b1229;color:#d8c4ef;border-radius:18px;padding:8px 12px;font-size:10px}
+.bos-ref-tabs button.active{background:linear-gradient(100deg,#823cff,#a04bff);color:white}
+.bos-ref-category-progress{height:5px;background:#3b2a4d;border-radius:9px;overflow:hidden;margin-top:7px}
+.bos-ref-category-progress i{display:block;height:100%;background:linear-gradient(90deg,#823cff,#df63ff)}
+.bos-ref-statgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.bos-ref-stat{border:1px solid #573477;border-radius:14px;padding:12px;background:linear-gradient(145deg,#211437,#120c20)}
+.bos-ref-stat small{display:block;color:#bba9d0;font-size:9px}
+.bos-ref-stat b{display:block;margin-top:6px;font-size:16px}
+.orb{box-shadow:0 0 30px #9e43ff88,0 0 70px #7b29c955!important}
+.screen.active{animation:bosRefPage .34s cubic-bezier(.2,.7,.2,1)}
+@keyframes bosRefPage{from{opacity:.4;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.screen.active{animation:none}}
+`;
+document.head.appendChild(style);
+const top=document.querySelector('.top');
+if(top&&!document.getElementById('bosRefTopActions')){
+ const box=document.createElement('div');box.id='bosRefTopActions';box.className='row';box.style.gap='5px';
+ box.innerHTML='<button class="topbtn" aria-label="EMIs and Loans" title="EMIs & Loans" onclick="navigate(\'emi\')">▤</button><button class="topbtn" aria-label="JARVIS" title="JARVIS" onclick="navigate(\'jarvis\')">✧</button><button class="topbtn" aria-label="Settings" title="Settings" onclick="navigate(\'settings\')">⚙</button>';
+ top.appendChild(box);
+}
+const home=$('home');
+if(home&&!$('bosRefHomeUsage')){
+ const card=document.createElement('div');card.id='bosRefHomeUsage';card.className='card bos-ref-section';
+ card.innerHTML='<div class="row between"><b style="font-size:11px">This Month Overview</b><small class="tiny">Budget health</small></div><div class="bos-ref-usage"><div><div class="row between"><small class="tiny">Budget usage</small><b id="bosRefUsageLabel" style="font-size:12px">0%</b></div><div class="bos-ref-meter"><i id="bosRefUsageBar" style="width:0%"></i></div><div class="row between" style="margin-top:10px"><small class="tiny">Savings progress</small><b id="bosRefSavingsLabel" style="font-size:11px">—</b></div><div class="bos-ref-meter"><i id="bosRefSavingsBar" style="width:0%"></i></div></div><div class="bos-ref-ring" id="bosRefRing" style="--p:0%"><b id="bosRefRingLabel">0%</b></div></div><div class="bos-ref-statgrid"><div class="bos-ref-stat"><small>Active EMIs</small><b id="bosRefEmiCount">0</b></div><div class="bos-ref-stat"><small>Upcoming bills</small><b id="bosRefBillCount">0</b></div></div>';
+ const anchor=home.querySelector('.hero');if(anchor)anchor.insertAdjacentElement('afterend',card);
+}
+const budget=$('budget');
+if(budget&&!$('bosRefBudgetHint')){
+ const hint=document.createElement('div');hint.id='bosRefBudgetHint';hint.className='tiny';hint.textContent='Tap any category to view its budget, spending and edit options.';hint.style.margin='-4px 2px 10px';$('budgetFilters').insertAdjacentElement('afterend',hint);
+}
+const spending=$('spending');
+if(spending&&!$('bosRefCompareTab')){
+ const tabs=spending.querySelector('.pilltabs');
+ if(tabs){const b=document.createElement('button');b.id='bosRefCompareTab';b.textContent='Compare';b.onclick=()=>window.bosRefSpendingMode('compare',b);tabs.appendChild(b)}
+ const panel=document.createElement('div');panel.id='bosRefComparePanel';panel.className='card hidden';panel.innerHTML='<div class="row between"><h2>Month Comparison</h2><small class="tiny">Current vs previous</small></div><div id="bosRefCompareRows"></div>';spending.appendChild(panel);
+}
+window.bosRefSpendingMode=(mode,button)=>{
+ const overview=$('spendTransactions'),trend=$('spendChartCard'),compare=$('bosRefComparePanel');
+ ['spendOverviewTab','spendTrendsTab','bosRefCompareTab'].forEach(id=>$(id)?.classList.remove('active'));
+ button?.classList.add('active');
+ overview?.classList.toggle('hidden',mode!=='overview');
+ trend?.classList.toggle('hidden',mode!=='trends');
+ compare?.classList.toggle('hidden',mode!=='compare');
+ if(mode==='compare')window.bosRefRenderCompare();
+};
+window.bosRefRenderCompare=()=>{
+ const host=$('bosRefCompareRows');if(!host)return;
+ const now=new Date(currentDate.getFullYear(),currentDate.getMonth(),1),prev=new Date(now.getFullYear(),now.getMonth()-1,1);
+ const sum=d=>db.entries.filter(e=>e.type==='expense'&&String(e.date||'').slice(0,7)===d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')).reduce((n,e)=>n+Number(e.amount||0),0);
+ const a=sum(now),b=sum(prev),diff=a-b,pct=b?Math.round(diff/b*100):0;
+ host.innerHTML='<div class="bos-ref-statgrid"><div class="bos-ref-stat"><small>'+now.toLocaleDateString('en-IN',{month:'short',year:'numeric'})+'</small><b>'+money(a)+'</b></div><div class="bos-ref-stat"><small>'+prev.toLocaleDateString('en-IN',{month:'short',year:'numeric'})+'</small><b>'+money(b)+'</b></div></div><p class="tiny">'+(diff>0?'Spending increased by ':diff<0?'Spending decreased by ':'Spending is unchanged by ')+money(Math.abs(diff))+(b?' ('+Math.abs(pct)+'%)':' · no previous-month records')+'</p>';
+};
+const emi=$('emi');
+if(emi&&!$('bosRefEmiFilters')){
+ const filter=document.createElement('div');filter.id='bosRefEmiFilters';filter.className='bos-ref-tabs';filter.innerHTML='<button class="active" data-emi-filter="all">All</button><button data-emi-filter="active">Active</button><button data-emi-filter="closed">Closed</button>';
+ const list=$('loanCards');if(list)list.insertAdjacentElement('beforebegin',filter);
+ filter.addEventListener('click',e=>{const b=e.target.closest('button[data-emi-filter]');if(!b)return;filter.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const f=b.dataset.emiFilter;list?.querySelectorAll('.emi-card').forEach((card,i)=>{const loan=db.loans[i];const closed=loan&&(Number(loan.paid)>=Number(loan.total)||Number(loan.balance)<=0);card.classList.toggle('hidden',f==='active'&&closed||f==='closed'&&!closed)})});
+}
+const jarvis=$('jarvis');
+if(jarvis&&!$('bosRefJarvisQuick')){
+ const quick=document.createElement('div');quick.id='bosRefJarvisQuick';quick.className='bos-ref-quick';
+ const prompts=['Plan next month','How can I save more?','Analyze my spending','Check EMI status','Create savings plan','Review my budget'];
+ quick.innerHTML=prompts.map((p,i)=>'<button type="button" data-jarvis-prompt="'+p.replace(/"/g,'&quot;')+'"><span>'+['✦','♡','◉','▤','◎','▦'][i]+'</span>'+p+'</button>').join('');
+ const log=$('chatLog');if(log)log.insertAdjacentElement('beforebegin',quick);
+ quick.addEventListener('click',e=>{const b=e.target.closest('[data-jarvis-prompt]');if(!b)return;$('jarvisInput').value=b.dataset.jarvisPrompt;$('jarvisInput').focus()});
+}
+const settings=$('settings');
+if(settings){const labels=[['Profile','Profile & Account'],['Themes','Appearance & Themes'],['Notifications','Notifications & Alerts'],['Backup & Restore','Backup & Restore'],['Manage Data','Manage Data'],['App Lock','App Lock'],['About','Security, Privacy & About']];const menu=$('settingsMenu');if(menu)menu.querySelectorAll('.menurow').forEach((b,i)=>{if(labels[i]){const text=b.querySelector('.grow');if(text)text.textContent=labels[i][1]}})}
+function updateHome(){
+ if(!$('bosRefHomeUsage'))return;
+ const expenseCats=db.categories.filter(c=>c.kind==='expense'),plan=expenseCats.reduce((n,c)=>n+Number(c.budget||0),0),actual=typeof spent==='function'?spent():0;
+ const pct=plan?Math.min(100,Math.round(actual/plan*100)):0;
+ $('bosRefUsageLabel').textContent=pct+'%';$('bosRefUsageBar').style.width=pct+'%';$('bosRefRing').style.setProperty('--p',pct+'%');$('bosRefRingLabel').textContent=pct+'%';
+ const savings=monthEntries().filter(e=>e.type==='saving').reduce((n,e)=>n+Number(e.amount||0),0),target=db.categories.filter(c=>c.kind==='saving').reduce((n,c)=>n+Number(c.budget||0),0),sp=target?Math.min(100,Math.round(savings/target*100)):0;
+ $('bosRefSavingsLabel').textContent=target?sp+'%':'Not set';$('bosRefSavingsBar').style.width=sp+'%';
+ $('bosRefEmiCount').textContent=db.loans.filter(l=>Number(l.balance)>0&&Number(l.paid)<Number(l.total)).length;
+ $('bosRefBillCount').textContent=db.categories.filter(c=>c.fixedEnabled||c.dueDay).length;
+}
+const oldRenderAll=window.renderAll;
+if(typeof oldRenderAll==='function'){window.renderAll=function(){const r=oldRenderAll.apply(this,arguments);updateHome();return r}}
+const oldNavigate=window.navigate;
+if(typeof oldNavigate==='function'){window.navigate=function(id){const r=oldNavigate.apply(this,arguments);if(id==='emi')window.renderLoans?.();if(id==='home')updateHome();return r}}
+const oldRenderBudget=window.renderBudget;
+if(typeof oldRenderBudget==='function'){window.renderBudget=function(){const r=oldRenderBudget.apply(this,arguments);const list=$('budgetList');list?.querySelectorAll(':scope > button.card').forEach((el,i)=>{const c=db.categories.filter(x=>budgetFilter==='all'||x.kind===budgetFilter)[i];if(!c)return;const used=monthEntries().filter(e=>e.type==='expense'&&e.category===c.name).reduce((n,e)=>n+Number(e.amount||0),0),pct=c.budget?Math.min(100,used/Number(c.budget)*100):0;let bar=el.querySelector('.bos-ref-category-progress');if(!bar){bar=document.createElement('div');bar.className='bos-ref-category-progress';const grow=el.querySelector('.grow');grow?.appendChild(bar)}bar.innerHTML='<i style="width:'+pct+'%"></i>';});return r}}
+const oldRenderSpending=window.renderSpending;
+if(typeof oldRenderSpending==='function'){window.renderSpending=function(){const r=oldRenderSpending.apply(this,arguments);if($('spendOverviewTab')?.classList.contains('active'))window.bosRefSpendingMode('overview',$('spendOverviewTab'));return r}}
+const oldRenderLoans=window.renderLoans;
+if(typeof oldRenderLoans==='function'){window.renderLoans=function(){const r=oldRenderLoans.apply(this,arguments);return r}}\n
+/* Settings cleanup, accessible scaling, consistent light theme and safe floating dock. */
+const polishStyle=document.createElement('style');
+polishStyle.textContent=`
+:root{--bos-ui-scale:1;--bos-text-scale:1}
+html{font-size:calc(16px * var(--bos-text-scale))}
+body{overflow-x:hidden}
+.screen.active{zoom:var(--bos-ui-scale)}
+.screen.active>.section,.screen.active>.card,.screen.active>.menurow{max-width:100%}
+.bottom{bottom:calc(7px + env(safe-area-inset-bottom))!important;zoom:var(--bos-ui-scale);width:calc((100% - 28px)/var(--bos-ui-scale))!important;max-width:520px!important;min-height:76px!important;height:76px!important;padding:7px 12px!important;border-radius:999px!important}
+.bottom .navbtn{transform:none!important}
+.bottom .fab{transform:none!important}
+.app{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}
+.toast{bottom:calc(96px + env(safe-area-inset-bottom))!important}
+#settingsMenu{display:grid;gap:8px;margin-top:12px}
+.bos-settings-group{display:grid;gap:7px;margin:0 0 9px}
+.bos-settings-heading{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:9px 4px 2px}
+#settingsMenu .menurow{margin:0!important;min-height:54px;padding:11px 13px!important;border-radius:15px!important;display:flex;align-items:center}
+#settingsPanel{padding:16px!important;line-height:1.5}
+#settingsPanel label{display:block;font-size:11px;color:var(--muted);margin:12px 0 5px}
+#settingsPanel input:not([type=file]),#settingsPanel select,#settingsPanel textarea{width:100%;min-height:44px;padding:11px 12px;border-radius:12px;border:1px solid var(--stroke);background:var(--panel2);color:var(--text)}
+.bos-scale-card{margin-top:12px;padding:15px;border-radius:16px;border:1px solid var(--stroke);background:var(--panel)}
+.bos-scale-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:12px 0}
+.bos-scale-row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--purple);margin:4px 0 8px}
+.bos-scale-value{font-size:11px;font-weight:800;color:var(--purple)}
+.bos-scale-help{font-size:10px;line-height:1.45;color:var(--muted)}
+:root[data-mode="light"] body{background:linear-gradient(135deg,#f4edff 0%,#f8f7fc 52%,#eaf0ff 100%)!important;color:#28213c!important}
+:root[data-mode="light"] .bottom{background:rgba(255,255,255,.94)!important;border:1px solid #e5ddef!important;border-bottom:1px solid #e5ddef!important;box-shadow:0 7px 24px rgba(69,48,100,.16)!important}
+:root[data-mode="light"] .menurow,:root[data-mode="light"] .card,:root[data-mode="light"] .assetbox,:root[data-mode="light"] .emi-card,:root[data-mode="light"] .account-detail-card,:root[data-mode="light"] .fieldrow,:root[data-mode="light"] .monthbar,:root[data-mode="light"] .pilltabs,:root[data-mode="light"] .chatinput,:root[data-mode="light"] .bubble,:root[data-mode="light"] .quickpanel,:root[data-mode="light"] .modal,:root[data-mode="light"] .net-expand{background:#fff!important;color:#29213d!important;border-color:#e5ddef!important;box-shadow:0 5px 18px rgba(69,48,100,.08)!important}
+:root[data-mode="light"] .hero{background:linear-gradient(120deg,#fff,#eee6ff)!important;color:#29213d!important;border-color:#ded2ef!important}
+:root[data-mode="light"] .hero-foot span,:root[data-mode="light"] .hero-foot b,:root[data-mode="light"] .hero .tiny,:root[data-mode="light"] .hero .money{color:#302744!important}
+:root[data-mode="light"] .topbtn{background:#fff!important;color:#68458a!important;border-color:#e5ddef!important}
+:root[data-mode="light"] .fieldrow input,:root[data-mode="light"] .fieldrow select,:root[data-mode="light"] input,:root[data-mode="light"] select,:root[data-mode="light"] textarea{color:#29213d!important;background:#fff!important;border-color:#ded5eb!important}
+:root[data-mode="light"] .secondary{background:#f5effc!important;color:#583578!important;border-color:#e2d5ef!important}
+:root[data-mode="light"] .pilltabs button{color:#716780!important}
+:root[data-mode="light"] .pilltabs button.active{color:#fff!important}
+:root[data-mode="light"] .bubble.user{background:#efe2ff!important;color:#39224f!important;border-color:#dfc8f5!important}
+:root[data-mode="light"] .orb{background:radial-gradient(circle,#fff,#e9d8ff)!important}
+:root[data-mode="light"] .progress,:root[data-mode="light"] .emi-track{background:#e6dfef!important}
+:root[data-mode="light"] .emi-meta strong,:root[data-mode="light"] .lineitem b,:root[data-mode="light"] .menurow .grow{color:#302744!important}
+:root[data-mode="light"] .bottom .navbtn{color:#776b89!important}
+:root[data-mode="light"] .bottom .navbtn.active{color:var(--purple)!important}
+@media(max-width:380px){.bottom{width:calc((100% - 18px)/var(--bos-ui-scale))!important}}
+`;
+document.head.appendChild(polishStyle);
+function buildSettingsGroups(){
+ const menu=$('settingsMenu');if(!menu||menu.dataset.organized==='1')return;
+ const rows=[...menu.querySelectorAll(':scope > .menurow')];
+ if(rows.length<6)return;
+ const groups=[
+  ['PERSONAL',[rows[0],rows[1]]],
+  ['PREFERENCES',[rows[2]]],
+  ['DATA & BACKUP',[rows[3],rows[4]]],
+  ['SECURITY',[rows[5]]],
+  ['INFORMATION',[rows[6]]]
+ ];
+ menu.innerHTML='';
+ groups.forEach(([title,items])=>{
+  const valid=items.filter(Boolean);if(!valid.length)return;
+  const section=document.createElement('div');section.className='bos-settings-group';
+  const heading=document.createElement('div');heading.className='bos-settings-heading';heading.textContent=title;section.appendChild(heading);
+  valid.forEach(row=>section.appendChild(row));menu.appendChild(section);
+ });
+ menu.dataset.organized='1';
+}
+function applyScale(){
+ const s=db.settings||{};
+ const ui=Math.min(1.15,Math.max(.85,Number(s.uiScale)||1));
+ const tx=Math.min(1.25,Math.max(.85,Number(s.textScale)||1));
+ document.documentElement.style.setProperty('--bos-ui-scale',String(ui));
+ document.documentElement.style.setProperty('--bos-text-scale',String(tx));
+ const uiInput=$('bosUiScale'),txInput=$('bosTextScale');
+ if(uiInput)uiInput.value=String(Math.round(ui*100));
+ if(txInput)txInput.value=String(Math.round(tx*100));
+ if($('bosUiScaleValue'))$('bosUiScaleValue').textContent=Math.round(ui*100)+'%';
+ if($('bosTextScaleValue'))$('bosTextScaleValue').textContent=Math.round(tx*100)+'%';
+}
+function saveScale(key,value){
+ db.settings=db.settings||{};
+ db.settings[key]=Math.min(key==='uiScale'?1.15:1.25,Math.max(.85,Number(value)/100));
+ applyScale();saveData();
+}
+function addScaleControls(){
+ const appearance=$('appearance');if(!appearance||$('bosScaleControls'))return;
+ const card=document.createElement('div');card.id='bosScaleControls';card.className='bos-scale-card';
+ card.innerHTML='<div class="row between"><b style="font-size:13px">Display Scaling</b><span class="tiny">Adjust to your comfort</span></div>'+
+ '<div class="bos-scale-row"><label for="bosUiScale" style="font-size:11px;font-weight:700">UI Size</label><span class="bos-scale-value" id="bosUiScaleValue">100%</span><input id="bosUiScale" type="range" min="85" max="115" step="5" value="100"></div>'+
+ '<div class="bos-scale-row"><label for="bosTextScale" style="font-size:11px;font-weight:700">Text Size</label><span class="bos-scale-value" id="bosTextScaleValue">100%</span><input id="bosTextScale" type="range" min="85" max="125" step="5" value="100"></div>'+
+ '<div class="bos-scale-help">UI Size adjusts screen layout and controls. Text Size adjusts the base text scale. Your choices are saved on this device.</div>';
+ const toggles=$('appearanceToggles');if(toggles)toggles.insertAdjacentElement('beforebegin',card);else appearance.appendChild(card);
+ card.querySelector('#bosUiScale').addEventListener('input',e=>saveScale('uiScale',e.target.value));
+ card.querySelector('#bosTextScale').addEventListener('input',e=>saveScale('textScale',e.target.value));
+}
+const originalRenderAppearance=window.renderAppearance;
+if(typeof originalRenderAppearance==='function'){
+ window.renderAppearance=function(){const result=originalRenderAppearance.apply(this,arguments);addScaleControls();applyScale();return result};
+}
+buildSettingsGroups();
+addScaleControls();
+applyScale();
+\nupdateHome();\n})();
