@@ -70,7 +70,7 @@ struct BudgetView:View {
 }
 struct SpendingView:View {
  @EnvironmentObject var store:BudgetStore
- var body:some View{VStack(alignment:.leading,spacing:16){SectionTitle("Spending analytics");Text(store.state.spent,format:.currency(code:"INR").precision(.fractionLength(0))).font(.largeTitle.bold());Text("Total spent this month").font(.caption).foregroundStyle(.secondary);Chart(store.state.categories.filter{$0.kind=="Expense"}){c in SectorMark(angle:.value("Spent",c.spent),innerRadius:.ratio(0.62),angularSpacing:3).foregroundStyle(by:.value("Category",c.name))}.frame(height:220);ForEach(store.state.categories.filter{$0.kind=="Expense"}){c in HStack{Text(c.name);Spacer();Text(c.spent,format:.currency(code:"INR").precision(.fractionLength(0))).monospacedDigit()}.font(.subheadline)}}}
+ var body:some View{VStack(alignment:.leading,spacing:16){SectionTitle("Spending analytics");Text(store.state.spent,format:.currency(code:"INR").precision(.fractionLength(0))).font(.largeTitle.bold());Text("Total spent this month").font(.caption).foregroundStyle(.secondary);Chart(store.state.categories.filter{$0.kind=="Expense"}){c in SectorMark(angle:.value("Spent",c.spent),innerRadius:.ratio(0.62),angularInset:3).foregroundStyle(by:.value("Category",c.name))}.frame(height:220);ForEach(store.state.categories.filter{$0.kind=="Expense"}){c in HStack{Text(c.name);Spacer();Text(c.spent,format:.currency(code:"INR").precision(.fractionLength(0))).monospacedDigit()}.font(.subheadline)}}}
 }
 struct NetWorthView:View {
  @EnvironmentObject var store:BudgetStore;var onLoans:()->Void
@@ -78,15 +78,50 @@ struct NetWorthView:View {
  private func summary(_ t:String,_ v:Double)->some View{VStack(alignment:.leading){Text(t).font(.caption);Text(v,format:.currency(code:"INR").precision(.fractionLength(0))).font(.headline)}.frame(maxWidth:.infinity,alignment:.leading).padding(14).glassCard()}
 }
 struct ExtraView:View {
- @EnvironmentObject var store:BudgetStore;let screen:ExtraScreen;var onBack:()->Void
+ @EnvironmentObject var store:BudgetStore
+ let screen:ExtraScreen
+ var onBack:()->Void
  @State private var prompt=""
- var body:some View{VStack(alignment:.leading,spacing:16){Button{onBack()}label:{Label("Back",systemImage:"chevron.left")};SectionTitle(screen.rawValue)
-  switch screen{
-  case .loans:ForEach(store.state.loans){l in VStack(alignment:.leading,spacing:8){HStack{Text(l.name).font(.headline);Spacer();Text(l.isClosed ? "Closed":"Active").font(.caption).foregroundStyle(l.isClosed ? .green:.purple)};Text("\(l.monthlyEMI.formatted(.currency(code:"INR").precision(.fractionLength(0)))) / month");ProgressView(value:Double(l.paid),total:Double(max(1,l.total))).tint(.purple);HStack{Text("\(l.paid) of \(l.total) payments");Spacer();if !l.isClosed{Button("Mark paid"){store.markInstallmentPaid(l)}}}.font(.caption)}.padding(14).glassCard()}
-  case .jarvis:Text("Your AI Financial Assistant").foregroundStyle(.secondary);Image(systemName:"waveform.circle.fill").font(.system(size:80)).foregroundStyle(.purple).frame(maxWidth:.infinity);ForEach(["Analyze my spending","Plan next month's budget","How can I save more?","Check EMI status","Create a savings plan"],id:\.self){s in Button(s){prompt=s}.buttonStyle(SecondaryButton())};TextField("Ask JARVIS…",text:$prompt).textFieldStyle(.roundedBorder);Text("Connect an AI service to enable live financial conversations.")}
-  case .settings:VStack(alignment:.leading,spacing:12){Text("Appearance");Picker("Theme",selection:$store.state.theme){Text("Dark").tag("Dark");Text("Light").tag("Light")}.pickerStyle(.segmented);Text("Display scaling");Slider(value:$store.state.uiScale,in:0.85...1.15);Text("Text size");Slider(value:$store.state.textScale,in:0.85...1.25);Label("Local device storage",systemImage:"iphone");Label("Cloud sync requires Firebase setup",systemImage:"icloud")}
+ var body:some View {
+  VStack(alignment:.leading,spacing:16) {
+   Button(action:onBack){Label("Back",systemImage:"chevron.left")}
+   SectionTitle(screen.rawValue)
+   switch screen {
+   case .loans: loansContent
+   case .jarvis: jarvisContent
+   case .settings: settingsContent
+   }
   }
- }}
+ }
+ @ViewBuilder private var loansContent:some View {
+  ForEach(store.state.loans) { loan in
+   VStack(alignment:.leading,spacing:8) {
+    HStack { Text(loan.name).font(.headline); Spacer(); Text(loan.isClosed ? "Closed":"Active").font(.caption).foregroundStyle(loan.isClosed ? Color.green:Color.purple) }
+    Text("\(loan.monthlyEMI.formatted(.currency(code:"INR").precision(.fractionLength(0)))) / month")
+    ProgressView(value:Double(loan.paid),total:Double(max(1,loan.total))).tint(.purple)
+    HStack { Text("\(loan.paid) of \(loan.total) payments"); Spacer(); if !loan.isClosed { Button("Mark paid"){store.markInstallmentPaid(loan)} } }.font(.caption)
+   }.padding(14).glassCard()
+  }
+ }
+ @ViewBuilder private var jarvisContent:some View {
+  Text("Your AI Financial Assistant").foregroundStyle(.secondary)
+  Image(systemName:"waveform.circle.fill").font(.system(size:80)).foregroundStyle(.purple).frame(maxWidth:.infinity)
+  ForEach(["Analyze my spending","Plan next month's budget","How can I save more?","Check EMI status","Create a savings plan"],id:\.self) { item in Button(item){prompt=item}.buttonStyle(SecondaryButton()) }
+  TextField("Ask JARVIS…",text:$prompt).textFieldStyle(.roundedBorder)
+  Text("Connect an AI service to enable live financial conversations.")
+ }
+ @ViewBuilder private var settingsContent:some View {
+  VStack(alignment:.leading,spacing:12) {
+   Text("Appearance")
+   Picker("Theme",selection:$store.state.theme){Text("Dark").tag("Dark");Text("Light").tag("Light")}.pickerStyle(.segmented)
+   Text("Display scaling")
+   Slider(value:$store.state.uiScale,in:0.85...1.15)
+   Text("Text size")
+   Slider(value:$store.state.textScale,in:0.85...1.25)
+   Label("Local device storage",systemImage:"iphone")
+   Label("Cloud sync requires Firebase setup",systemImage:"icloud")
+  }
+ }
 }
 struct EntryFormView:View {
  @EnvironmentObject var store:BudgetStore;var onDone:()->Void
