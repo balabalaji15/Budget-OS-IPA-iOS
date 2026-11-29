@@ -1780,6 +1780,12 @@ struct BudgetScreen: View {
     }
 }
 
+private struct DailySpendPoint: Identifiable {
+    let day: String
+    let amount: Double
+    var id: String { day }
+}
+
 struct SpendingScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var selectedMode = "Overview"
@@ -1934,12 +1940,12 @@ struct SpendingScreen: View {
             Text("Monthly spending trends").font(.system(size: 17, weight: .bold))
             let daily = Dictionary(grouping: store.monthEntries.filter { ($0["type"] as? String) == "expense" },
                                    by: { String((($0["date"] as? String) ?? "").suffix(2)) })
-                .map { (day: $0.key, amount: $0.value.reduce(0) { $0 + number($1["amount"]) }) }
+                .map { DailySpendPoint(day: $0.key, amount: $0.value.reduce(0) { $0 + number($1["amount"]) }) }
                 .sorted { $0.day < $1.day }
             if daily.isEmpty {
                 EmptyCard(text: "Add expense transactions to see your spending trend.")
             } else {
-                Chart(daily, id: \.day) { item in
+                Chart(daily) { item in
                     LineMark(x: .value("Day", item.day), y: .value("Spent", item.amount))
                         .foregroundStyle(AppPalette.purple).interpolationMethod(.catmullRom)
                     AreaMark(x: .value("Day", item.day), y: .value("Spent", item.amount))
