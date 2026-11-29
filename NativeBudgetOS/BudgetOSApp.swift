@@ -1072,7 +1072,8 @@ struct SettingsScreen: View {
     @State private var confirmDisconnect = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 10) {
                 Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 42, height: 42)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -1136,8 +1137,11 @@ struct SettingsScreen: View {
                 }
                 .padding(14).nativeCard()
             }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .padding(.vertical, 8)
+        .scrollIndicators(.hidden)
         .alert("Restore BudgetOS backup?", isPresented: $confirmRestore) {
             Button("Cancel", role: .cancel) {}
             Button("Restore", role: .destructive) { Task { await drive.restore(store: store) } }
@@ -1491,10 +1495,10 @@ struct BudgetOSRootView: View {
 
                         Group {
                             switch tab {
-                            case .home: DashboardScreen(onOpen: open)
-                            case .budget: BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) })
-                            case .spending: SpendingScreen()
-                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability })
+                            case .home: DashboardScreen(onOpen: open, onRefresh: { await drive.syncFromCloud(store: store) })
+                            case .budget: BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await drive.syncFromCloud(store: store) })
+                            case .spending: SpendingScreen(onRefresh: { await drive.syncFromCloud(store: store) })
+                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onRefresh: { await drive.syncFromCloud(store: store) })
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1685,7 +1689,9 @@ enum NativeSheet: Identifiable, Equatable {
 
 struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
+    @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     let onOpen: (NativeDestination) -> Void
+    let onRefresh: () async -> Void
 
     private var fixedLoans: [(String, String, Double)] {
         if !store.loans.isEmpty {
@@ -1718,7 +1724,7 @@ struct DashboardScreen: View {
                 }
                 balanceCard
                 HStack(spacing: 10) {
-                    MetricCard(title: "Income", amount: money(store.monthlyIncome), symbol: "arrow.down.left", tint: AppPalette.green)
+                    incomeCard
                     MetricCard(title: "Spent", amount: money(store.expenses), symbol: "arrow.up.right", tint: AppPalette.pink)
                 }
                 HStack {
@@ -1791,6 +1797,27 @@ struct DashboardScreen: View {
             }
             .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 24)
         }
+        .refreshable { await onRefresh() }
+    }
+
+    private var incomeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Income", systemImage: "arrow.down.left")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.green)
+                Spacer()
+                Button { hideIncomeValue.toggle() } label: {
+                    Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(AppPalette.lavender)
+                }.buttonStyle(.plain)
+            }
+            Text(hideIncomeValue ? "••••••" : money(store.monthlyIncome))
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14).nativeCard()
     }
 
     private var monthMenu: some View {
@@ -1843,6 +1870,7 @@ struct BudgetScreen: View {
     @EnvironmentObject private var store: BudgetStore
     let onAdd: () -> Void
     let onEdit: (String) -> Void
+    let onRefresh: () async -> Void
     @State private var filter = "all"
     private var rows: [[String: Any]] {
         store.categories.filter { filter == "all" || ($0["kind"] as? String ?? "expense") == filter }
@@ -1863,11 +1891,7 @@ struct BudgetScreen: View {
                             .foregroundStyle(.white).frame(width: 45, height: 45).background(AppPalette.purple, in: Circle())
                     }
                 }
-                HStack(spacing: 3) {
-                    filterButton("All", value: "all")
-                    filterButton("Expenses", value: "expense")
-                    filterButton("Savings", value: "saving")
-                }.padding(4).background(AppPalette.card, in: Capsule())
+                ShiftTabBar(titles: ["All", "Expenses", "Savings"], values: ["all", "expense", "saving"], selection: $filter)
 
                 if rows.isEmpty {
                     EmptyCard(text: "No categories yet. Add your first budget category.")
@@ -1912,6 +1936,7 @@ struct BudgetScreen: View {
                 }
             }.padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 24)
         }
+        .refreshable { await onRefresh() }
     }
 
     private var monthMenu: some View {
@@ -1929,14 +1954,6 @@ struct BudgetScreen: View {
                 .padding(.horizontal, 11).padding(.vertical, 10).background(AppPalette.card, in: Capsule())
         }
     }
-    private func filterButton(_ title: String, value: String) -> some View {
-        Button { withAnimation(.easeInOut(duration: 0.18)) { filter = value } } label: {
-            Text(title).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(filter == value ? AppPalette.text : AppPalette.muted)
-                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                .background(filter == value ? Color.white.opacity(0.23) : .clear, in: Capsule())
-        }.buttonStyle(.plain)
-    }
 }
 
 private struct DailySpendPoint: Identifiable {
@@ -1947,6 +1964,7 @@ private struct DailySpendPoint: Identifiable {
 
 struct SpendingScreen: View {
     @EnvironmentObject private var store: BudgetStore
+    let onRefresh: () async -> Void
     @State private var selectedMode = "Overview"
     private let chartColors: [Color] = [
         Color(hex: 0xA64CFF), Color(hex: 0x269FE8), Color(hex: 0x19C99A),
@@ -1972,19 +1990,11 @@ struct SpendingScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 15) {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Spending").font(.system(size: 27, weight: .bold, design: .rounded))
-                        Text("Track and analyze your monthly spending").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                    }
-                    Spacer()
-                    monthMenu
-                }
-                HStack(spacing: 4) { modeButton("Overview"); modeButton("Trends") }
-                    .padding(4).background(AppPalette.card, in: Capsule())
+                ShiftTabBar(titles: ["Overview", "Trends"], values: ["Overview", "Trends"], selection: $selectedMode)
                 if selectedMode == "Overview" { overviewContent } else { trendsContent }
-            }.padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 24)
+            }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 24)
         }
+        .refreshable { await onRefresh() }
     }
 
     private var overviewContent: some View {
@@ -2055,19 +2065,7 @@ struct SpendingScreen: View {
                 }.nativeCard()
             }
 
-            Text("Category breakdown").font(.system(size: 17, weight: .bold))
-            ForEach(Array(plannedItems.enumerated()), id: \.offset) { index, item in
-                HStack(spacing: 11) {
-                    Text(item.icon).font(.system(size: 19)).frame(width: 39, height: 39)
-                        .background(chartColors[index % chartColors.count].opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.name).font(.system(size: 13, weight: .semibold))
-                        Text("\(money(item.spent)) spent / \(money(item.budget)) plan").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                    }
-                    Spacer()
-                    Text(money(item.budget)).font(.system(size: 13, weight: .bold))
-                }.padding(11).nativeCard()
-            }
+
         }
     }
 
@@ -2151,29 +2149,7 @@ struct SpendingScreen: View {
         }
     }
 
-    private var monthMenu: some View {
-        Menu {
-            ForEach(-6...6, id: \.self) { offset in
-                let date = Calendar.current.date(byAdding: .month, value: offset, to: Date()) ?? Date()
-                Button(date.formatted(.dateTime.month(.abbreviated).year())) { store.selectedMonth = date }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "calendar")
-                Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-            }.font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                .padding(.horizontal, 11).padding(.vertical, 10).background(AppPalette.card, in: Capsule())
-        }
-    }
-    private func modeButton(_ value: String) -> some View {
-        Button { withAnimation(.easeInOut(duration: 0.18)) { selectedMode = value } } label: {
-            Text(value).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(selectedMode == value ? .white : AppPalette.muted)
-                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                .background(selectedMode == value ? AppPalette.purple : .clear, in: Capsule())
-        }.buttonStyle(.plain)
-    }
+
     private func icon(for category: String) -> String {
         store.categories.first(where: { ($0["name"] as? String) == category }).flatMap { $0["icon"] as? String } ?? "💸"
     }
@@ -2183,6 +2159,7 @@ struct NetWorthScreen: View {
     @EnvironmentObject private var store: BudgetStore
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
+    let onRefresh: () async -> Void
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 15) {
@@ -2198,8 +2175,9 @@ struct NetWorthScreen: View {
                 ForEach(store.liabilities.indices, id: \.self) { i in AssetRow(item: store.liabilities[i]) }
                 HStack { Text("Loans and EMIs").font(.system(size: 18, weight: .bold)); Spacer(); Text(money(store.loans.reduce(0) { $0 + number($1["balance"]) })).foregroundStyle(AppPalette.pink) }
                 ForEach(store.loans.indices, id: \.self) { i in AssetRow(item: store.loans[i], amountKey: "balance") }
-            }.padding(.horizontal, 18).padding(.top, 72).padding(.bottom, 24)
+            }.padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 24)
         }
+        .refreshable { await onRefresh() }
     }
 }
 
@@ -2850,7 +2828,7 @@ struct DestinationDetailScreen: View {
 
     private var emiView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Loans", selection: $filter) { Text("All").tag("all"); Text("Active").tag("active"); Text("Closed").tag("closed") }.pickerStyle(.segmented)
+            ShiftTabBar(titles: ["All", "Active", "Closed"], values: ["all", "active", "closed"], selection: $filter)
             ForEach(store.loans.indices, id: \.self) { i in
                 let loan = store.loans[i]
                 let closed = number(loan["balance"]) <= 0
@@ -3007,6 +2985,32 @@ struct BrandMark: View {
         .foregroundStyle(AppPalette.text)
     }
 }
+struct ShiftTabBar: View {
+    let titles: [String]
+    let values: [String]
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(values.indices, id: \.self) { index in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { selection = values[index] }
+                } label: {
+                    Text(titles[index])
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(selection == values[index] ? AppPalette.text : AppPalette.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(selection == values[index] ? Color.white.opacity(0.23) : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(AppPalette.card, in: Capsule())
+    }
+}
+
 struct ScreenTitle: View {
     let title: String
     let subtitle: String
