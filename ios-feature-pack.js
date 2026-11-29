@@ -211,8 +211,8 @@ authOverlay.innerHTML=`
   <button type="button" class="bosx-google-btn" id="bosxGoogleSignIn"><span class="bosx-google-g">G</span><span>Continue with Google</span></button>
   <div class="bosx-auth-status" id="bosxAuthStatus" role="status" aria-live="polite"></div>
   <div class="bosx-auth-divider">OR</div>
-  <button type="button" class="bosx-local-btn" id="bosxContinueLocal">Continue on this device</button>
-  <p class="bosx-auth-note">Device-only mode keeps your data on this iPhone. Google cloud sync requires the app's Firebase and Google sign-in project connection.</p>
+  <button type="button" class="bosx-local-btn" id="bosxContinueLocal">Skip for now</button>
+  <p class="bosx-auth-note">You can use BudgetOS locally and connect Google Drive later from Settings. Your data stays on this iPhone until you choose to sync.</p>
  </div>`;
 document.body.appendChild(authOverlay);
 function authMessage(message){const host=$('bosxAuthStatus');if(host)host.textContent=message||''}
@@ -223,7 +223,10 @@ function continueLocally(){
  if(!db.onboarding?.completed&&!db.profile?.onboardingCompleted)startOnboarding(false);
  else toast('Using this device only · Cloud sync is off');
 }
-function openGoogleAccountGate(){authMessage('Google sign-in is not connected yet. To activate secure Google login and cloud sync, this app needs its Firebase project configuration and Google OAuth client setup.');authOverlay.classList.add('open')}
+function openGoogleAccountGate(){
+ authMessage('Google Drive sign-in is not configured in this iOS build yet. You can skip now and connect Drive later from Settings.');
+ authOverlay.classList.add('open');
+}
 window.bosxOpenGoogleAccount=openGoogleAccountGate;
 $('bosxGoogleSignIn').onclick=openGoogleAccountGate;
 $('bosxContinueLocal').onclick=continueLocally;
