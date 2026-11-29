@@ -1341,7 +1341,7 @@ struct BudgetOSRootView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
-                            .background { AppPalette.card.ignoresSafeArea(edges: .bottom) }
+                            .background { AppPalette.background.ignoresSafeArea(edges: .bottom) }
                     }
                 }
             } else {
@@ -1360,8 +1360,10 @@ struct BudgetOSRootView: View {
                 pendingQuickSheet = selected
                 showQuickAdd = false
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.height(530), .large])
             .presentationDragIndicator(.visible)
+            .presentationCornerRadius(28)
+            .presentationBackground(AppPalette.background)
         }
         .sheet(item: $sheet) { item in
             NativeFormSheet(kind: item)
@@ -1369,6 +1371,8 @@ struct BudgetOSRootView: View {
                 .environmentObject(drive)
                 .presentationDetents(item == .transaction || item == .income || item == .expense ? [.large] : [.medium, .large])
                 .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
+                .presentationBackground(AppPalette.background)
         }
         .sheet(isPresented: $showMore) {
             MoreFeaturesScreen(onOpen: open, onImport: { showingImporter = true }, onExport: { showingExporter = true })
