@@ -2,16 +2,21 @@ import SwiftUI
 import Charts
 import UniformTypeIdentifiers
 import UIKit
+import AuthenticationServices
+import CryptoKit
+import Security
 
 // MARK: - Native app entry
 
 @main
 struct BudgetOSNativeApp: App {
     @StateObject private var store = BudgetStore()
+    @StateObject private var drive = GoogleDriveService()
     var body: some Scene {
         WindowGroup {
             BudgetOSRootView()
                 .environmentObject(store)
+                .environmentObject(drive)
                 .preferredColorScheme(store.isLight ? .light : .dark)
                 .background(AppPalette.background.ignoresSafeArea())
         }
@@ -76,6 +81,12 @@ final class BudgetStore: ObservableObject {
     var goals: [[String: Any]] { db["goals"] as? [[String: Any]] ?? [] }
     var recurring: [[String: Any]] { db["recurringPayments"] as? [[String: Any]] ?? [] }
     var isLight: Bool { (db["settings"] as? [String: Any])?["mode"] as? String == "light" }
+    var onboardingComplete: Bool {
+        if (db["onboarding"] as? [String: Any])?["completed"] as? Bool == true { return true }
+        let profile = db["profile"] as? [String: Any] ?? [:]
+        return !categories.isEmpty || !entries.isEmpty || number(db["income"]) > 0 ||
+            !(profile["name"] as? String ?? "").isEmpty
+    }
 
     var monthKey: String { selectedMonth.formatted(.iso8601.year().month().dateSeparator(.dash)) }
     var monthEntries: [[String: Any]] { entries.filter { (($0["date"] as? String) ?? "").hasPrefix(monthKey) } }
@@ -206,46 +217,78 @@ struct BudgetOSRootView: View {
     @State private var showingImporter = false
     @State private var showingExporter = false
 
-    var body: some View {
-        ZStack {
-            AppPalette.background.ignoresSafeArea()
-            VStack(spacing: 0) {
-                HStack {
-                    BrandMark()
-                    Spacer()
-                    Button { open(.jarvis) } label: { Image(systemName: "sparkles") }
-                    Button { open(.emi) } label: { Image(systemName: "calendar.badge.clock") }
-                    Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
-                    Button { showMore = true } label: { Image(systemName: "ellipsis.circle") }
-                }
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(AppPalette.lavender)
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 9)
-                .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
+    @EnvironmentObject private var drive: GoogleDriveService
 
-                Group {
-                    switch tab {
-                    case .home: DashboardScreen(onOpen: open)
-                    case .budget: BudgetScreen(onAdd: { sheet = .category })
-                    case .spending: SpendingScreen()
-                    case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability })
+    var body: some View {
+        Group {
+            if store.onboardingComplete {
+                ZStack {
+                    AppPalette.background.ignoresSafeArea()
+                    VStack(spacing: 0) {
+                        HStack {
+                            BrandMark()
+                            Spacer()
+                            Button { open(.jarvis) } label: { Image(systemName: "sparkles") }
+                            Button { open(.emi) } label: { Image(systemName: "calendar.badge.clock") }
+                            Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
+                            Button { showMore = true } label: { Image(systemName: "ellipsis.circle") }
+                        }
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(AppPalette.lavender)
+                        .padding(.horizontal, 18)
+                        .padding(.top, 8)
+                        .padding(.bottom, 9)
+                        .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
+
+                        HStack(spacing: 16) {
+                            Button {
+                                store.selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth) ?? store.selectedMonth
+                            } label: { Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold)) }
+                            Spacer()
+                            Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
+                                .font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                            Button {
+                                store.selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: store.selectedMonth) ?? store.selectedMonth
+                            } label: { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
+                        }
+                        .foregroundStyle(AppPalette.lavender)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(AppPalette.card.opacity(0.7))
+
+                        Group {
+                            switch tab {
+                            case .home: DashboardScreen(onOpen: open)
+                            case .budget: BudgetScreen(onAdd: { sheet = .category })
+                            case .spending: SpendingScreen()
+                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability })
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        bottomDock
+                            .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                bottomDock
-                    .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom) }
+            } else {
+                OnboardingFlowScreen()
+                    .environmentObject(store)
+                    .environmentObject(drive)
             }
         }
         .sheet(item: $sheet) { item in
             NativeFormSheet(kind: item)
                 .environmentObject(store)
+                .environmentObject(drive)
                 .presentationDetents(item == .transaction || item == .income || item == .expense ? [.large] : [.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showMore) { MoreFeaturesScreen(onOpen: open, onImport: { showingImporter = true }, onExport: { showingExporter = true }).environmentObject(store).presentationDetents([.large]) }
+        .sheet(isPresented: $showMore) {
+            MoreFeaturesScreen(onOpen: open, onImport: { showingImporter = true }, onExport: { showingExporter = true })
+                .environmentObject(store)
+                .environmentObject(drive)
+                .presentationDetents([.large])
+        }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
             do { let url = try result.get(); let data = try Data(contentsOf: url); try store.restore(data) }
             catch { store.alertMessage = error.localizedDescription; store.showingAlert = true }
@@ -353,7 +396,6 @@ struct DashboardScreen: View {
                         Text("Your finances").font(.system(size: 27, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
                     }
                     Spacer()
-                    monthPicker
                 }
                 balanceCard
                 HStack(spacing: 10) {
@@ -449,7 +491,7 @@ struct BudgetScreen: View {
                         }
                     }.padding(15).nativeCard()
                 }
-            }.padding(.horizontal, 18).padding(.top, 72).padding(.bottom, 24)
+            }.padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 24)
         }
     }
 }
@@ -707,16 +749,7 @@ struct DestinationDetailScreen: View {
             insight("Budget usage", budget > 0 ? "\(Int(store.expenses / budget * 100))% of your category budgets has been used." : "Add category budgets to calculate usage.")
         }
     }
-    private var settingsView: some View {
-        VStack(spacing: 9) {
-            NavigationLink("Profile & Account") { profileView }
-            NavigationLink("Appearance & Themes") { appearanceView }
-            NavigationLink("Backup & Restore") { backupSettings }
-            NavigationLink("Manage Data") { backupSettings }
-            NavigationLink("App Lock") { Text("App Lock settings") }
-            NavigationLink("About BudgetOS") { Text("BudgetOS · Native iOS") }
-        }.buttonStyle(.bordered).tint(AppPalette.purple)
-    }
+    private var settingsView: some View { SettingsScreen() }
     private var appearanceView: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Theme mode").fontWeight(.bold)
@@ -828,7 +861,8 @@ struct MoreFeaturesScreen: View {
 struct BrandMark: View {
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "chart.xyaxis.line").font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(LinearGradient(colors: [AppPalette.purple, AppPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 11))
+            Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 34, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text("BUDGET OS").font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.7)
                 Text("PLAN · TRACK · GROW").font(.system(size: 7, weight: .medium)).tracking(0.8).foregroundStyle(AppPalette.muted)
