@@ -912,6 +912,7 @@ struct SettingsScreen: View {
 }
 
 struct QuickAddMenuScreen: View {
+    @Environment(\.dismiss) private var dismiss
     let onSelect: (NativeSheet) -> Void
     private let actions: [(String, String, NativeSheet)] = [
         ("Add Transaction", "arrow.left.arrow.right", .transaction),
@@ -950,7 +951,7 @@ struct QuickAddMenuScreen: View {
             .background(AppPalette.background)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { onSelect(.transaction) }
+                    Button("Close") { dismiss() }
                 }
             }
         }
