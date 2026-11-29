@@ -1,9 +1,0 @@
-node_modules/
-dist/
-src-tauri/target/
-src-tauri/gen/
-.DS_Store
-*.ipa
-*.mobileprovision
-*.p12
-private_keys/
