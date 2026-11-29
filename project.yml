@@ -1,0 +1,29 @@
+name: BudgetOSNative
+options:
+  bundleIdPrefix: com.balabalaji
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+    IPHONEOS_DEPLOYMENT_TARGET: 17.0
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: BudgetOS
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
+    PRODUCT_BUNDLE_IDENTIFIER: com.balabalaji.budgetos.native
+    PRODUCT_NAME: BudgetOS
+targets:
+  BudgetOSNative:
+    type: application
+    platform: iOS
+    sources:
+      - path: BudgetOSNative
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.balabalaji.budgetos.native
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        SWIFT_EMIT_LOC_STRINGS: YES
