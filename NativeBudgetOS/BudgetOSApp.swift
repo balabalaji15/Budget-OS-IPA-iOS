@@ -13,7 +13,7 @@ struct BudgetOSNativeApp: App {
     }
 }
 
-struct BudgetStore: ObservableObject {
+final class BudgetStore: ObservableObject {
     @Published var transactions: [BudgetTransaction] = [] { didSet { save() } }
     @Published var categories: [BudgetCategory] = BudgetCategory.samples { didSet { save() } }
     @Published var loans: [BudgetLoan] = BudgetLoan.samples { didSet { save() } }
