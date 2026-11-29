@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import UniformTypeIdentifiers
+import UIKit
 
 // MARK: - Native app entry
 
