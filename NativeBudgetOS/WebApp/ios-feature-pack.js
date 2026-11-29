@@ -204,7 +204,7 @@ authOverlay.className='bosx-auth-backdrop';
 authOverlay.id='bosxAuthGate';
 authOverlay.innerHTML=`
  <div class="bosx-auth-card" role="dialog" aria-modal="true" aria-labelledby="bosxAuthTitle">
-  <img class="bosx-auth-logo" src="./icons/icon-192.png" alt="BudgetOS">
+  <img class="bosx-auth-logo" src="./icons/budgetos-mark.svg" alt="BudgetOS">
   <button type="button" class="secondary" style="position:absolute;right:16px;top:16px" onclick="document.getElementById('bosxAuthGate').classList.remove('open')" aria-label="Close">✕</button><div class="eyebrow" style="margin-bottom:10px">PLAN · TRACK · GROW</div>
   <h1 class="bosx-auth-title" id="bosxAuthTitle">Sign in & Sync</h1>
   <p class="bosx-auth-sub">Sign in with Google to keep your budgets, transactions and settings in sync across your devices.</p>
