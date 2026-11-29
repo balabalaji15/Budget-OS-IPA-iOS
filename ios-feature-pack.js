@@ -77,10 +77,10 @@ $('bosxNext').onclick=()=>{
  db.profile={...(db.profile||{}),name:setup.name,onboardingCompleted:true};
  db.income=Number(setup.income)||0;
  db.categories=setup.categories.map(name=>{const prior=old.find(c=>c.name===name)||{};return {...prior,id:prior.id||uid2(),name,kind:prior.kind||(name==='Savings'?'saving':'expense'),budget:Number(setup.categoryBudgets[name]??prior.budget??0)||0,icon:prior.icon||iconMap[name]||'•',group:prior.group||(name==='Savings'?'saving':name==='Debt / EMI'?'fixed':'living')}});
- db.onboarding={completed:true,priority:setup.priority,completedAt:new Date().toISOString()};
+ db.onboarding={completed:true,iosSetupFlowVersion:1,priority:setup.priority,completedAt:new Date().toISOString()};
  saveData();overlay.classList.remove('open');toast('Your BudgetOS setup is complete');
 };
-$('bosxSkip').onclick=()=>{db.onboarding={completed:true,skipped:true};db.profile={...(db.profile||{}),onboardingCompleted:true};saveData();overlay.classList.remove('open');toast('You can complete your profile in Settings')};
+$('bosxSkip').onclick=()=>{db.onboarding={completed:true,iosSetupFlowVersion:1,skipped:true};db.profile={...(db.profile||{}),onboardingCompleted:true};saveData();overlay.classList.remove('open');toast('You can complete your profile in Settings')};
 window.bosxStartSetup=()=>startOnboarding(true);
 function fullAndroidBackup(raw){return !!raw&&typeof raw==='object'&&raw.months&&typeof raw.months==='object'&&!Array.isArray(raw.months)&&Object.keys(raw.months).length>0}
 function convertAndroidBackup(raw){
@@ -205,10 +205,10 @@ authOverlay.id='bosxAuthGate';
 authOverlay.innerHTML=`
  <div class="bosx-auth-card" role="dialog" aria-modal="true" aria-labelledby="bosxAuthTitle">
   <img class="bosx-auth-logo" src="./icons/icon-192.png" alt="BudgetOS">
-  <div class="eyebrow" style="margin-bottom:10px">PLAN · TRACK · GROW</div>
-  <h1 class="bosx-auth-title" id="bosxAuthTitle">Welcome to BudgetOS</h1>
+  <button type="button" class="secondary" style="position:absolute;right:16px;top:16px" onclick="document.getElementById('bosxAuthGate').classList.remove('open')" aria-label="Close">✕</button><div class="eyebrow" style="margin-bottom:10px">PLAN · TRACK · GROW</div>
+  <h1 class="bosx-auth-title" id="bosxAuthTitle">Sign in & Sync</h1>
   <p class="bosx-auth-sub">Sign in with Google to keep your budgets, transactions and settings in sync across your devices.</p>
-  <button type="button" class="bosx-google-btn" id="bosxGoogleSignIn"><span class="bosx-google-g">G</span><span>Continue with Google</span></button>
+  <button type="button" class="bosx-google-btn" id="bosxGoogleSignIn"><span class="bosx-google-g">G</span><span>Sign in with Google</span></button>
   <div class="bosx-auth-status" id="bosxAuthStatus" role="status" aria-live="polite"></div>
   <div class="bosx-auth-divider">OR</div>
   <button type="button" class="bosx-local-btn" id="bosxContinueLocal">Skip for now</button>
@@ -232,7 +232,7 @@ window.bosxOpenGoogleAccount=openGoogleAccountGate;
 $('bosxGoogleSignIn').onclick=openGoogleAccountGate;
 $('bosxContinueLocal').onclick=continueLocally;
 
-function bootWelcomeFlow(){ensure();const menu=$('settingsMenu');if(menu&&!menu.querySelector('[data-bosx-cloud-sync]')){const row=document.createElement('button');row.type='button';row.className='menurow';row.dataset.bosxCloudSync='1';row.style.cssText='width:100%;text-align:left';row.innerHTML='<span class="ico">☁</span><span class="grow">Google Account & Cloud Sync</span><span class="tiny">Manage</span>›';row.onclick=openGoogleAccountGate;menu.appendChild(row)}needsWelcomeSetup=db.auth?.iosWelcomeFlowVersion!==4;if(needsWelcomeSetup||!db.auth?.mode){authOverlay.classList.add('open');return}if(!db.onboarding.completed&&!db.profile?.onboardingCompleted)startOnboarding(false)}
-/* Run immediately: waiting for window.load can miss the gate inside a cached WKWebView. */
+function bootWelcomeFlow(){ensure();const menu=$('settingsMenu');if(menu&&!menu.querySelector('[data-bosx-cloud-sync]')){const row=document.createElement('button');row.type='button';row.className='menurow';row.dataset.bosxCloudSync='1';row.style.cssText='width:100%;text-align:left';row.innerHTML='<span class="ico">☁</span><span class="grow">Sign In & Sync</span><span class="tiny">Google Drive</span>›';row.onclick=openGoogleAccountGate;menu.appendChild(row)}if(db.onboarding?.iosSetupFlowVersion!==1){startOnboarding(true);return}}
+/* Always show first-time onboarding before the dashboard. Account connection lives in Settings. */
 bootWelcomeFlow();
 })();
