@@ -72,6 +72,9 @@ final class BudgetStore: ObservableObject {
         guard JSONSerialization.isValidJSONObject(db),
               let data = try? JSONSerialization.data(withJSONObject: db, options: [.sortedKeys]) else { return }
         UserDefaults.standard.set(data, forKey: key)
+        if let selectedTheme = db["theme"] as? String {
+            UserDefaults.standard.set(selectedTheme, forKey: "budgetos.visualTheme")
+        }
         if syncable { syncRevision += 1 }
         objectWillChange.send()
     }
@@ -3797,8 +3800,8 @@ struct DestinationDetailScreen: View {
                         .foregroundStyle(selected ? colors[1] : .white.opacity(0.65))
                 }
                 HStack(spacing: 0) {
-                    ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
-                        color.frame(maxWidth: .infinity).frame(height: 34)
+                    ForEach(Array(colors.enumerated()), id: \.offset) { item in
+                        item.element.frame(maxWidth: .infinity).frame(height: 34)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 9))
