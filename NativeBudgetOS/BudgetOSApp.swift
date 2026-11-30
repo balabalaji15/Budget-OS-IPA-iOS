@@ -4200,6 +4200,13 @@ struct NativeFormSheet: View {
 }
 struct DestinationDetailScreen: View {
     @EnvironmentObject private var store: BudgetStore
+    @EnvironmentObject private var drive: GoogleDriveService
+    @State private var presentedSheet: NativeSheet?
+    @State private var jarvisVoiceActivation = true
+    @State private var jarvisLanguage = "English"
+    @State private var jarvisVoice = "Male"
+    @State private var jarvisMemory = true
+    @State private var jarvisSuggestions = true
     let destination: NativeDestination
     @State private var prompt = ""
     @State private var response = "Hello! I’m JARVIS. Ask about your budget, spending, savings or EMIs."
@@ -4229,37 +4236,174 @@ struct DestinationDetailScreen: View {
             }
         }
         .padding(.horizontal, 4)
+        .sheet(item: $presentedSheet) { item in
+            NativeFormSheet(kind: item)
+                .environmentObject(store)
+                .environmentObject(drive)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
+                .presentationBackground(AppPalette.background)
+        }
     }
 
     private var emiView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ShiftTabBar(titles: ["All", "Active", "Closed"], values: ["all", "active", "closed"], selection: $filter)
-            ForEach(store.loans.indices, id: \.self) { i in
-                let loan = store.loans[i]
-                let closed = number(loan["balance"]) <= 0
-                if filter == "all" || (filter == "active" && !closed) || (filter == "closed" && closed) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack { Text((loan["name"] as? String) ?? "Loan").fontWeight(.semibold); Spacer(); Text(money(number(loan["balance"]))).foregroundStyle(AppPalette.pink) }
-                        Text("EMI \(money(number(loan["emi"]))) · \(loan["paid"] ?? 0)/\(loan["total"] ?? 0) paid").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                        ProgressCard(title: "Repayment progress", amount: number(loan["paid"]), target: number(loan["total"]))
-                        Button(role: .destructive) { store.deleteLoan((loan["id"] as? String) ?? "") } label: { Label("Remove loan", systemImage: "trash") }.font(.system(size: 11))
-                    }.padding(13).nativeCard()
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 13) {
+                let activeLoans = store.loans.filter { number($0["balance"] ?? $0["amount"]) > 0 }
+                let monthlyTotal = activeLoans.reduce(0) { $0 + number($1["emi"]) }
+                let longestRemaining = activeLoans.map {
+                    max(0, Int(number($0["total"])) - Int(number($0["paid"])))
+                }.max() ?? 0
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Total EMI per Month").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.8))
+                    HStack {
+                        Text(money(monthlyTotal)).font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                        Spacer()
+                        Image(systemName: "calendar").font(.system(size: 25)).foregroundStyle(.white.opacity(0.8))
+                    }
+                    Divider().overlay(.white.opacity(0.2))
+                    HStack {
+                        VStack(spacing: 3) {
+                            Text(String(activeLoans.count)).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                            Text("Active EMIs").font(.system(size: 10)).foregroundStyle(.white.opacity(0.72))
+                        }.frame(maxWidth: .infinity)
+                        Rectangle().fill(.white.opacity(0.2)).frame(width: 1, height: 32)
+                        VStack(spacing: 3) {
+                            Text("\(longestRemaining) months").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                            Text("Longest Remaining").font(.system(size: 10)).foregroundStyle(.white.opacity(0.72))
+                        }.frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(16)
+                .background(LinearGradient(colors: [Color(hex: 0x7330C8), Color(hex: 0x3E176F)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 19))
+
+                ForEach(Array(store.loans.enumerated()), id: \.offset) { index, loan in
+                    let total = max(1, Int(number(loan["total"])))
+                    let paid = min(total, max(0, Int(number(loan["paid"]))))
+                    let remainingMonths = max(0, total - paid)
+                    let balance = number(loan["balance"] ?? loan["amount"])
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 10) {
+                            Image(systemName: (loan["name"] as? String ?? "").localizedCaseInsensitiveContains("camera") ? "camera.fill" : "bicycle")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(AppPalette.lavender)
+                                .frame(width: 42, height: 42)
+                                .background(AppPalette.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 13))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text((loan["name"] as? String) ?? "Loan").font(.system(size: 13, weight: .semibold))
+                                Text("\(money(number(loan["emi"]))) / month").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer()
+                            Text("\(remainingMonths) months left").font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                        }
+                        ProgressCard(title: "Repayment progress · \(paid)/\(total) paid", amount: Double(paid), target: Double(total))
+                        HStack {
+                            Text("Outstanding").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            Spacer()
+                            Text(money(balance)).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.text)
+                        }
+                        Button(role: .destructive) {
+                            store.deleteLoan((loan["id"] as? String) ?? "")
+                        } label: {
+                            Label("Remove EMI", systemImage: "trash").font(.system(size: 10, weight: .semibold))
+                        }
+                    }
+                    .padding(13).nativeCard()
+                }
+
+                if store.loans.isEmpty {
+                    EmptyCard(text: "No EMIs added yet. Add your first loan or EMI to track repayments.")
+                }
+
+                Button {
+                    presentedSheet = .loan
+                } label: {
+                    Label("Add EMI", systemImage: "plus")
+                        .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                        .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9A45D8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(12)
+        }
+        .background(AppPalette.background)
+    }
+
+    private var jarvisView: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(AppPalette.purple.opacity(0.12)).frame(width: 170, height: 170).blur(radius: 8)
+                    Circle().stroke(AppPalette.purple.opacity(0.4), lineWidth: 1.2).frame(width: 136, height: 136)
+                    Circle().stroke(AppPalette.lavender.opacity(0.55), lineWidth: 1).frame(width: 104, height: 104)
+                    Image(systemName: "sparkles").font(.system(size: 50, weight: .light)).foregroundStyle(AppPalette.lavender)
+                        .shadow(color: AppPalette.purple, radius: 14)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 9)
+
+                SettingsSectionCard("Voice activation") {
+                    SettingsToggleRow(title: "Voice Activation", subtitle: "Use “Hey Jarvis” to give commands", symbol: "mic", isOn: $jarvisVoiceActivation)
+                        .onChange(of: jarvisVoiceActivation) { _, value in store.setSetting("jarvisVoiceActivation", value: value) }
+                }
+                SettingsSectionCard("Voice preferences") {
+                    HStack(spacing: 11) {
+                        Image(systemName: "globe").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Language").font(.system(size: 12, weight: .semibold))
+                            Text("Choose your preferred language").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        Menu {
+                            ForEach(["English", "Tamil"], id: \.self) { value in
+                                Button(value) { jarvisLanguage = value; store.setSetting("jarvisLanguage", value: value) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) { Text(jarvisLanguage).font(.system(size: 11)); Image(systemName: "chevron.right").font(.system(size: 9)) }
+                                .foregroundStyle(AppPalette.muted)
+                        }
+                    }.padding(12)
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    HStack(spacing: 11) {
+                        Image(systemName: "waveform").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Voice").font(.system(size: 12, weight: .semibold))
+                            Text("Select JARVIS voice").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        Menu {
+                            ForEach(["Male", "Female"], id: \.self) { value in
+                                Button(value) { jarvisVoice = value; store.setSetting("jarvisVoice", value: value) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) { Text(jarvisVoice).font(.system(size: 11)); Image(systemName: "chevron.right").font(.system(size: 9)) }
+                                .foregroundStyle(AppPalette.muted)
+                        }
+                    }.padding(12)
+                }
+                SettingsSectionCard("Personalisation") {
+                    SettingsToggleRow(title: "AI Memory", subtitle: "Let JARVIS remember your preferences", symbol: "memorychip", isOn: $jarvisMemory)
+                        .onChange(of: jarvisMemory) { _, value in store.setSetting("jarvisMemoryEnabled", value: value) }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsToggleRow(title: "Suggestions", subtitle: "Get smart budget tips and insights", symbol: "sparkles", isOn: $jarvisSuggestions)
+                        .onChange(of: jarvisSuggestions) { _, value in store.setSetting("jarvisSuggestionsEnabled", value: value) }
                 }
             }
-            if store.loans.isEmpty { EmptyCard(text: "No loans yet. Use Quick Add to record a loan or EMI.") }
+            .padding(12)
+        }
+        .background(AppPalette.background)
+        .onAppear {
+            let settings = store.db["settings"] as? [String: Any] ?? [:]
+            jarvisVoiceActivation = settings["jarvisVoiceActivation"] as? Bool ?? true
+            jarvisLanguage = settings["jarvisLanguage"] as? String ?? "English"
+            jarvisVoice = settings["jarvisVoice"] as? String ?? "Male"
+            jarvisMemory = settings["jarvisMemoryEnabled"] as? Bool ?? true
+            jarvisSuggestions = settings["jarvisSuggestionsEnabled"] as? Bool ?? true
         }
     }
-    private var jarvisView: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "sparkles").font(.system(size: 40)).foregroundStyle(AppPalette.lavender).frame(maxWidth: .infinity).padding(18).background(AppPalette.card, in: RoundedRectangle(cornerRadius: 20))
-            Text(response).font(.system(size: 14)).frame(maxWidth: .infinity, alignment: .leading).padding(14).nativeCard()
-            HStack {
-                TextField("Ask JARVIS anything…", text: $prompt).textFieldStyle(.roundedBorder)
-                Button { response = store.jarvisAnswer(prompt); prompt = "" } label: { Image(systemName: "paperplane.fill").padding(12).background(AppPalette.purple, in: Circle()) }
-            }
-            ForEach(["Plan next month", "Analyze my spending", "Check EMI status", "How can I save more?"], id: \.self) { item in Button(item) { prompt = item; response = store.jarvisAnswer(item) }.font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading).padding(10).nativeCard() }
-        }
-    }
+
     private var insightsView: some View {
         VStack(alignment: .leading, spacing: 10) {
             insight("Spending snapshot", "You have recorded \(money(store.expenses)) in expenses this month.")
@@ -4360,25 +4504,166 @@ struct DestinationDetailScreen: View {
     }
 
     private var goalsView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Goal name", text: $newGoal).textFieldStyle(.roundedBorder)
-            TextField("Target amount (₹)", text: $goalTarget).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-            Button("Add savings goal") {
-                var rows = store.goals
-                rows.append(["id": UUID().uuidString, "name": newGoal, "target": Double(goalTarget) ?? 0, "saved": 0.0])
-                store.db["goals"] = rows; store.persist(); newGoal = ""; goalTarget = ""
-            }.buttonStyle(.borderedProminent)
-            ForEach(store.goals.indices, id: \.self) { i in let goal = store.goals[i]; VStack(alignment: .leading) { Text((goal["name"] as? String) ?? "Goal"); ProgressCard(title: "Saved \(money(number(goal["saved"])))", amount: number(goal["saved"]), target: number(goal["target"])) }.padding(12).nativeCard() }
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 13) {
+                let totalTarget = store.goals.reduce(0) { $0 + number($1["target"]) }
+                let activeCount = store.goals.filter { number($0["saved"]) < number($0["target"]) }.count
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Image(systemName: "target").font(.system(size: 25)).foregroundStyle(AppPalette.lavender)
+                        Spacer()
+                        Text("\(activeCount) Active Goals").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+                    }
+                    Text("Total Goal Amount").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                    Text(money(totalTarget)).font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                }
+                .padding(16)
+                .background(LinearGradient(colors: [Color(hex: 0x6430A6), Color(hex: 0x32134F)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
+
+                SettingsSectionCard("Add a goal") {
+                    VStack(spacing: 9) {
+                        TextField("Goal name", text: $newGoal).font(.system(size: 13)).padding(12)
+                            .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 11))
+                        TextField("Target amount (₹)", text: $goalTarget).keyboardType(.decimalPad)
+                            .font(.system(size: 13)).padding(12).background(AppPalette.background, in: RoundedRectangle(cornerRadius: 11))
+                        Button {
+                            let trimmed = newGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let target = Double(goalTarget) ?? 0
+                            guard !trimmed.isEmpty, target > 0 else { return }
+                            var rows = store.goals
+                            rows.append(["id": UUID().uuidString, "name": trimmed, "target": target, "saved": 0.0])
+                            store.db["goals"] = rows
+                            store.persist()
+                            newGoal = ""
+                            goalTarget = ""
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        } label: {
+                            Label("Add Goal", systemImage: "plus")
+                                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                                .background(AppPalette.purple, in: Capsule())
+                        }.buttonStyle(.plain)
+                    }.padding(12)
+                }
+
+                ForEach(Array(store.goals.enumerated()), id: \.offset) { index, goal in
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 10) {
+                            Image(systemName: (goal["name"] as? String ?? "").localizedCaseInsensitiveContains("travel") ? "airplane" : "target")
+                                .font(.system(size: 18)).foregroundStyle(AppPalette.lavender)
+                                .frame(width: 40, height: 40).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text((goal["name"] as? String) ?? "Goal").font(.system(size: 13, weight: .semibold))
+                                Text("\(money(number(goal["saved"]))) saved · \(money(number(goal["target"]))) target")
+                                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer()
+                            Text(money(number(goal["target"]))).font(.system(size: 11, weight: .bold))
+                        }
+                        ProgressCard(title: "Progress", amount: number(goal["saved"]), target: number(goal["target"]))
+                        HStack {
+                            Spacer()
+                            Button(role: .destructive) {
+                                var rows = store.goals
+                                rows.removeAll { ($0["id"] as? String) == (goal["id"] as? String) }
+                                store.db["goals"] = rows
+                                store.persist()
+                            } label: {
+                                Label("Remove", systemImage: "trash").font(.system(size: 10, weight: .semibold))
+                            }
+                        }
+                    }
+                    .padding(12).nativeCard()
+                }
+                if store.goals.isEmpty { EmptyCard(text: "Add a savings goal to start tracking your progress.") }
+            }
+            .padding(12)
         }
+        .background(AppPalette.background)
     }
+
     private var recurringView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Payment name", text: $recurringName).textFieldStyle(.roundedBorder)
-            TextField("Amount (₹)", text: $recurringAmount).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-            Button("Add recurring payment") { var rows = store.recurring; rows.append(["id": UUID().uuidString, "name": recurringName, "amount": Double(recurringAmount) ?? 0, "day": 1, "frequency": "monthly", "active": true]); store.db["recurringPayments"] = rows; store.persist(); recurringName = ""; recurringAmount = "" }.buttonStyle(.borderedProminent)
-            ForEach(store.recurring.indices, id: \.self) { i in Text("\((store.recurring[i]["name"] as? String) ?? "Payment") · \(money(number(store.recurring[i]["amount"])))").padding(12).frame(maxWidth: .infinity, alignment: .leading).nativeCard() }
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 13) {
+                let activePayments = store.recurring.filter { $0["active"] as? Bool ?? true }
+                let monthlyTotal = activePayments.reduce(0) { $0 + number($1["amount"]) }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Active recurring payments").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.78))
+                    Text(money(monthlyTotal)).font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    Text("\(activePayments.count) active payments").font(.system(size: 10)).foregroundStyle(.white.opacity(0.72))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(LinearGradient(colors: [Color(hex: 0x6630A8), Color(hex: 0x32134F)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
+
+                SettingsSectionCard("Add recurring payment") {
+                    VStack(spacing: 9) {
+                        TextField("Payment name", text: $recurringName).font(.system(size: 13)).padding(12)
+                            .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 11))
+                        TextField("Amount (₹)", text: $recurringAmount).keyboardType(.decimalPad)
+                            .font(.system(size: 13)).padding(12).background(AppPalette.background, in: RoundedRectangle(cornerRadius: 11))
+                        HStack {
+                            Text("Frequency").font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.muted)
+                            Spacer()
+                            Menu {
+                                ForEach(["Monthly", "Weekly", "Yearly"], id: \.self) { value in
+                                    Button(value) { recurringFrequency = value }
+                                }
+                            } label: {
+                                HStack(spacing: 4) { Text(recurringFrequency).font(.system(size: 11, weight: .semibold)); Image(systemName: "chevron.down").font(.system(size: 9)) }
+                                    .foregroundStyle(AppPalette.text)
+                            }
+                        }.padding(.horizontal, 3)
+                        Button {
+                            let trimmed = recurringName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let amount = Double(recurringAmount) ?? 0
+                            guard !trimmed.isEmpty, amount > 0 else { return }
+                            var rows = store.recurring
+                            rows.append(["id": UUID().uuidString, "name": trimmed, "amount": amount, "day": 1, "frequency": recurringFrequency.lowercased(), "active": true])
+                            store.db["recurringPayments"] = rows
+                            store.persist()
+                            recurringName = ""
+                            recurringAmount = ""
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        } label: {
+                            Label("Add Recurring Payment", systemImage: "plus")
+                                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                                .background(AppPalette.purple, in: Capsule())
+                        }.buttonStyle(.plain)
+                    }.padding(12)
+                }
+
+                ForEach(Array(store.recurring.enumerated()), id: \.offset) { index, item in
+                    HStack(spacing: 10) {
+                        Image(systemName: (item["name"] as? String ?? "").localizedCaseInsensitiveContains("cloud") ? "cloud" : "repeat")
+                            .font(.system(size: 18)).foregroundStyle(AppPalette.lavender)
+                            .frame(width: 40, height: 40).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text((item["name"] as? String) ?? "Payment").font(.system(size: 12, weight: .semibold))
+                            Text("\(money(number(item["amount"]))) / \((item["frequency"] as? String ?? "monthly").capitalized)")
+                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        Toggle("Active", isOn: Binding(
+                            get: { store.recurring.indices.contains(index) ? (store.recurring[index]["active"] as? Bool ?? true) : false },
+                            set: { value in
+                                var rows = store.recurring
+                                if rows.indices.contains(index) { rows[index]["active"] = value; store.db["recurringPayments"] = rows; store.persist() }
+                            }
+                        )).labelsHidden().tint(AppPalette.purple)
+                    }
+                    .padding(12).nativeCard()
+                }
+                if store.recurring.isEmpty { EmptyCard(text: "Your subscriptions and regular bills will appear here.") }
+            }
+            .padding(12)
         }
+        .background(AppPalette.background)
     }
+
     private var cardsView: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Card nickname", text: $cardName).textFieldStyle(.roundedBorder)
