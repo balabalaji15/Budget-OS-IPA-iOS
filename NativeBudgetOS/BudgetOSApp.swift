@@ -2088,7 +2088,6 @@ struct CloudRefreshableScrollView<Content: View>: View {
     let onRefresh: () async -> Void
     @ViewBuilder let content: () -> Content
 
-    @State private var scrollTopOffset: CGFloat = 0
     @State private var pullDistance: CGFloat = 0
     @State private var maxPullDistance: CGFloat = 0
     @State private var isDragging = false
@@ -2112,7 +2111,6 @@ struct CloudRefreshableScrollView<Content: View>: View {
         }
         .coordinateSpace(name: "BudgetOSCloudRefreshScroll")
         .onPreferenceChange(CloudRefreshOffsetPreferenceKey.self) { value in
-            scrollTopOffset = value
             let distance = max(0, value)
             pullDistance = distance
             if isDragging { maxPullDistance = max(maxPullDistance, distance) }
