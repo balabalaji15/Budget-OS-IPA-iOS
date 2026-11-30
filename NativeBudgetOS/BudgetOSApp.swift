@@ -1903,11 +1903,11 @@ struct DashboardScreen: View {
                 HStack {
                     Text("Budget balance").font(.system(size: 17, weight: .semibold))
                     Spacer()
-                    Text(money(remaining)).font(.system(size: 21, weight: .bold, design: .rounded)).foregroundStyle(remaining < 0 ? AppPalette.pink : Color(hex: 0x24E7C1))
+                    Text(money(remaining)).font(.system(size: 21, weight: .bold, design: .rounded)).foregroundStyle(remaining < 0 ? AppPalette.pink : Color(hex: 0xB8FFD9))
                 }
                 .padding(.horizontal, 17).padding(.vertical, 18)
-                .background(LinearGradient(colors: [Color(hex: 0x064A3C), Color(hex: 0x06352E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(hex: 0x0D8066), lineWidth: 1))
+                .background(LinearGradient(colors: AppPalette.isLightTheme ? [Color(hex: 0xDDF8E9), Color(hex: 0xC9F0DC)] : [Color(hex: 0x064A3C), Color(hex: 0x06352E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.isLightTheme ? Color(hex: 0xA5DCC0) : Color(hex: 0x0D8066), lineWidth: 1))
             }
             .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 24)
         }
@@ -2206,9 +2206,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isAtTop = true
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // A deliberate, slow, full pull is required. Small downward touches reveal nothing.
     private let triggerDistance: CGFloat = 300
-    private let revealStartDistance: CGFloat = 155
     private let headerHeight: CGFloat = 276
 
     var body: some View {
@@ -2245,7 +2243,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
             }
         }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
+            DragGesture(minimumDistance: 8)
                 .onChanged { gesture in
                     if !isDragging {
                         isDragging = true
@@ -2256,11 +2254,10 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     maxPullDistance = max(maxPullDistance, pullDistance)
                     updatePullFeedback(distance: pullDistance)
 
-                    // A slow reveal: the refresh panel begins only after a firm pull
-                    // and grows at a restrained rate instead of jumping into view.
-                    let revealDistance = max(0, pullDistance - revealStartDistance)
-                    let easedReveal = min(headerHeight, revealDistance * 0.62)
-                    refreshHeaderHeight = easedReveal
+                    // Reveal the solid sync field immediately as the user starts pulling.
+                    // It grows continuously with the gesture; there is no card pop-in.
+                    let reveal = min(headerHeight, pullDistance * 0.92)
+                    refreshHeaderHeight = reveal
                 }
                 .onEnded { _ in
                     let completedPull = max(maxPullDistance, pullDistance)
@@ -2270,7 +2267,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
                         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
                         Task { await runRefresh() }
                     } else {
-                        withAnimation(.easeOut(duration: 0.34)) {
+                        withAnimation(.easeOut(duration: 0.42)) {
                             refreshHeaderHeight = 0
                         }
                         maxPullDistance = 0
@@ -2295,8 +2292,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
         guard !isRefreshing else { return }
         isRefreshing = true
         didTriggerPullHaptic = false
-        withAnimation(.spring(response: 0.58, dampingFraction: 0.9)) {
-            // Hold a full-height refresh panel at the very top until sync is complete.
+        withAnimation(.spring(response: 0.48, dampingFraction: 0.92)) {
             refreshHeaderHeight = headerHeight
         }
         let startedAt = Date()
@@ -2307,10 +2303,10 @@ struct CloudRefreshableScrollView<Content: View>: View {
             try? await Task.sleep(nanoseconds: UInt64((minimumDisplayTime - elapsed) * 1_000_000_000))
         }
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        withAnimation(.easeInOut(duration: 0.58)) {
+        withAnimation(.easeInOut(duration: 0.52)) {
             refreshHeaderHeight = 0
         }
-        try? await Task.sleep(nanoseconds: 590_000_000)
+        try? await Task.sleep(nanoseconds: 530_000_000)
         isRefreshing = false
         pullDistance = 0
         maxPullDistance = 0
@@ -2323,144 +2319,99 @@ private struct CloudRefreshAnimation: View {
     let parallaxOffset: CGFloat
     @State private var orbitRotation = 0.0
     @State private var pulse = false
+    @State private var stringDashPhase: CGFloat = 0
 
     private var parallaxShift: CGFloat {
         min(max(parallaxOffset, 0), 360) * 0.16
     }
 
     var body: some View {
-        ZStack {
-            refreshBackdrop
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                // Full-bleed solid Acid Lime. Deliberately no card, border or rounded panel.
+                Color(hex: 0xC8FF27)
 
-            VStack(spacing: 7) {
-                ZStack {
-                    Rectangle()
-                        .fill(LinearGradient(colors: [AppPalette.purple.opacity(0), AppPalette.lavender, AppPalette.purple.opacity(0)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 2, height: 58)
-                        .shadow(color: AppPalette.purple, radius: 7)
-                        .offset(y: -57)
-
-                    Circle()
-                        .stroke(AppPalette.purple.opacity(0.18), lineWidth: 1)
-                        .frame(width: 106, height: 106)
-                    Circle()
-                        .trim(from: 0.08, to: 0.76)
-                        .stroke(
-                            AngularGradient(colors: [AppPalette.purple.opacity(0), AppPalette.lavender, AppPalette.purple.opacity(0.2)], center: .center),
-                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
-                        )
-                        .frame(width: 106, height: 106)
-                        .rotationEffect(.degrees(orbitRotation))
-                        .shadow(color: AppPalette.purple.opacity(0.7), radius: 6)
-
-                    Circle().fill(AppPalette.lavender).frame(width: 4, height: 4)
-                        .shadow(color: AppPalette.purple, radius: 5).offset(x: -54, y: 0)
-                    Circle().fill(AppPalette.purple).frame(width: 4, height: 4)
-                        .shadow(color: AppPalette.lavender, radius: 5).offset(x: 54, y: -24)
-
+                VStack(spacing: 5) {
                     ZStack {
-                        Image(systemName: "cloud")
-                            .font(.system(size: 72, weight: .light))
-                            .foregroundStyle(.white)
-                            .shadow(color: AppPalette.purple, radius: 12)
-                            .shadow(color: AppPalette.lavender.opacity(0.65), radius: 20)
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 23, weight: .bold))
-                            .foregroundStyle(.white)
-                            .rotationEffect(.degrees(orbitRotation))
-                            .shadow(color: AppPalette.purple, radius: 7)
-                    }
-                    .offset(y: 2)
-                }
-                .frame(height: 112)
+                        Path { path in
+                            path.move(to: CGPoint(x: proxy.size.width / 2, y: -8))
+                            path.addLine(to: CGPoint(x: proxy.size.width / 2, y: 34))
+                        }
+                        .stroke(
+                            Color(hex: 0x071B1B).opacity(0.78),
+                            style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 6], dashPhase: stringDashPhase)
+                        )
+                        .shadow(color: Color(hex: 0x071B1B).opacity(0.18), radius: 2)
 
-                Text("Syncing with Cloud…")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(AppPalette.text)
-                Text("Updating your data across devices")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(AppPalette.muted)
-
-                HStack(spacing: 9) {
-                    ForEach(0..<3, id: \.self) { index in
-                        Circle()
-                            .fill(index == 1 ? AppPalette.purple : AppPalette.lavender.opacity(0.34))
-                            .frame(width: index == 1 ? 8 : 7, height: index == 1 ? 8 : 7)
-                            .scaleEffect(isRefreshing && index == 1 && pulse ? 1.35 : 1)
-                            .opacity(isRefreshing && index == 1 && pulse ? 1 : 0.7)
+                        ZStack {
+                            Circle()
+                                .stroke(Color(hex: 0x071B1B).opacity(0.18), lineWidth: 1)
+                                .frame(width: 100, height: 100)
+                            Circle()
+                                .trim(from: 0.08, to: 0.76)
+                                .stroke(
+                                    AngularGradient(colors: [Color(hex: 0x071B1B).opacity(0.08), Color(hex: 0x071B1B), Color(hex: 0x071B1B).opacity(0.12)], center: .center),
+                                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
+                                )
+                                .frame(width: 100, height: 100)
+                                .rotationEffect(.degrees(orbitRotation))
+                            Image(systemName: "cloud")
+                                .font(.system(size: 65, weight: .light))
+                                .foregroundStyle(Color(hex: 0x071B1B))
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 19, weight: .bold))
+                                .foregroundStyle(Color(hex: 0x071B1B))
+                                .rotationEffect(.degrees(orbitRotation))
+                                .offset(y: 2)
+                        }
+                        .offset(y: 42 + parallaxShift * 0.10)
                     }
+                    .frame(height: 145)
+
+                    Text("Syncing with Cloud…")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color(hex: 0x071B1B))
+                    Text("Updating your data across devices")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color(hex: 0x244A00))
+                    HStack(spacing: 8) {
+                        ForEach(0..<3, id: \.self) { index in
+                            Circle()
+                                .fill(Color(hex: 0x071B1B).opacity(index == 1 ? 0.95 : 0.35))
+                                .frame(width: 6, height: 6)
+                                .scaleEffect(isRefreshing && index == 1 && pulse ? 1.35 : 1)
+                        }
+                    }
+                    .padding(.top, 3)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(AppPalette.card.opacity(0.75), in: Capsule())
+                .frame(maxWidth: .infinity)
+                .padding(.top, 0)
+                .offset(y: -parallaxShift * 0.10)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.vertical, 14)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
         }
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(AppPalette.isLightTheme ? AppPalette.stroke : Color(hex: 0xC8FF27).opacity(0.24), lineWidth: 1)
-        )
         .onAppear { startAnimations() }
         .onChange(of: isRefreshing) { _, active in
             if active { startAnimations() }
             else {
                 orbitRotation = 0
                 pulse = false
+                stringDashPhase = 0
             }
         }
-    }
-
-    @ViewBuilder
-    private var refreshBackdrop: some View {
-        ZStack {
-            LinearGradient(
-                colors: AppPalette.isLightTheme
-                    ? [Color(hex: 0xF8F1FC), Color(hex: 0xEEE2F7), Color(hex: 0xF8F1FC)]
-                    : [Color(hex: 0x080611), Color(hex: 0x111907), Color(hex: 0x080D09)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            if !AppPalette.isLightTheme {
-                GeometryReader { proxy in
-                    ZStack {
-                        Ellipse()
-                            .fill(Color(hex: 0xC8FF27).opacity(0.18))
-                            .frame(width: proxy.size.width * 0.86, height: 120)
-                            .blur(radius: 38)
-                            .offset(x: -proxy.size.width * 0.24 + parallaxShift * 0.30,
-                                    y: -52 - parallaxShift * 0.24)
-
-                        Ellipse()
-                            .fill(Color(hex: 0x789B16).opacity(0.16))
-                            .frame(width: proxy.size.width * 0.72, height: 150)
-                            .blur(radius: 46)
-                            .offset(x: proxy.size.width * 0.27 - parallaxShift * 0.22,
-                                    y: 58 + parallaxShift * 0.18)
-
-                        Rectangle()
-                            .fill(LinearGradient(
-                                colors: [Color(hex: 0xC8FF27).opacity(0.08), .clear, Color(hex: 0xC8FF27).opacity(0.025)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ))
-                            .blur(radius: 12)
-                            .offset(y: -parallaxShift * 0.12)
-                    }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                }
-                .allowsHitTesting(false)
-            }
-        }
-        .background(AppPalette.background)
     }
 
     private func startAnimations() {
         guard isRefreshing else { return }
         orbitRotation = 0
         pulse = false
+        stringDashPhase = 0
         withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
             orbitRotation = 360
+        }
+        withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) {
+            stringDashPhase = -18
         }
         withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
             pulse = true
