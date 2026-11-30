@@ -1423,7 +1423,7 @@ struct AppLockSettingsScreen: View {
                             status = ""
                         }
                     }
-                Text("BudgetOS uses Face ID only. It will not request your iPhone passcode for app unlocking.")
+                Text("Face ID is the only app-unlock method. No BudgetOS password or passcode fallback is used.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if !status.isEmpty { Text(status).foregroundStyle(.orange) }
@@ -1464,35 +1464,42 @@ enum BudgetTab: String, CaseIterable {
 }
 
 private struct BudgetOSSplashScreen: View {
-    @State private var pulse = false
-    @State private var drift = false
+    @State private var glow = false
+    @State private var sweep = false
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
+                // Match the supplied BudgetOS launch reference: a clean,
+                // edge-to-edge violet field without text or extra controls.
                 LinearGradient(
-                    colors: [Color(hex: 0x4B079B), Color(hex: 0x650BB7), Color(hex: 0x4A078F)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
+                    colors: [
+                        Color(hex: 0x650BC2),
+                        Color(hex: 0x5908AE),
+                        Color(hex: 0x4E079F)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
                 )
-                Circle()
-                    .fill(Color(hex: 0xA32BFF).opacity(pulse ? 0.32 : 0.12))
-                    .frame(width: proxy.size.width * 0.82)
-                    .blur(radius: 72)
-                    .offset(x: drift ? proxy.size.width * 0.22 : -proxy.size.width * 0.18,
-                            y: pulse ? -proxy.size.height * 0.18 : proxy.size.height * 0.15)
-                Circle()
-                    .fill(Color(hex: 0x32106F).opacity(0.25))
-                    .frame(width: proxy.size.width * 0.7)
-                    .blur(radius: 84)
-                    .offset(x: drift ? -proxy.size.width * 0.2 : proxy.size.width * 0.16,
-                            y: proxy.size.height * 0.24)
+
+                RadialGradient(
+                    colors: [
+                        Color(hex: 0x8A22E8).opacity(glow ? 0.18 : 0.08),
+                        Color(hex: 0x6A12C4).opacity(0.04),
+                        .clear
+                    ],
+                    center: UnitPoint(x: sweep ? 0.78 : 0.22, y: glow ? 0.34 : 0.68),
+                    startRadius: 8,
+                    endRadius: proxy.size.width * 0.9
+                )
+                .blendMode(.screen)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .ignoresSafeArea()
             .onAppear {
-                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-                    pulse = true
-                    drift = true
+                withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                    glow = true
+                    sweep = true
                 }
             }
         }
