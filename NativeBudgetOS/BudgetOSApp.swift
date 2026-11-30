@@ -101,7 +101,7 @@ final class BudgetStore: ObservableObject {
     var themeMode: String { (db["settings"] as? [String: Any])?["mode"] as? String ?? "dark" }
     var isLight: Bool {
         if themeMode == "light" { return true }
-        if themeMode == "system" { return UITraitCollection.current.userInterfaceStyle == .light }
+        if themeMode == "system" { return UserDefaults.standard.bool(forKey: "budgetos.systemIsLight") }
         return false
     }
     var preferredColorScheme: ColorScheme? {
@@ -2032,6 +2032,7 @@ private struct BudgetOSSplashScreen: View {
 
 struct BudgetOSRootView: View {
     @EnvironmentObject private var store: BudgetStore
+    @Environment(\.colorScheme) private var systemColorScheme
     @State private var tab: BudgetTab = .home
     @State private var sheet: NativeSheet?
     @State private var showMore = false
@@ -2161,9 +2162,17 @@ struct BudgetOSRootView: View {
             }
         }
         .onAppear {
+            if store.themeMode == "system" {
+                UserDefaults.standard.set(systemColorScheme == .light, forKey: "budgetos.systemIsLight")
+            }
             guard !didApplyInitialLock else { return }
             didApplyInitialLock = true
             if store.appLockEnabled { isLocked = true }
+        }
+        .onChange(of: systemColorScheme) { _, scheme in
+            if store.themeMode == "system" {
+                UserDefaults.standard.set(scheme == .light, forKey: "budgetos.systemIsLight")
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             // Face ID / passcode presentation can make the scene inactive.
@@ -5030,7 +5039,7 @@ struct BudgetBackupDocument: FileDocument {
 enum AppPalette {
     static var isLightTheme: Bool {
         let mode = UserDefaults.standard.string(forKey: "budgetos.appearance.mode") ?? "dark"
-        return mode == "light" || (mode == "system" && UITraitCollection.current.userInterfaceStyle == .light)
+        return mode == "light" || (mode == "system" && UserDefaults.standard.bool(forKey: "budgetos.systemIsLight"))
     }
     static var visualTheme: String { UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? "purple" }
     static var background: Color { isLightTheme ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611) }
