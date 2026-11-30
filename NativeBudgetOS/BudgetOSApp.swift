@@ -1624,6 +1624,11 @@ struct BudgetOSRootView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
+            if let id = notification.object as? String {
+                sheet = .editEntry(id)
+            }
+        }
         .onAppear {
             guard !didApplyInitialLock else { return }
             didApplyInitialLock = true
