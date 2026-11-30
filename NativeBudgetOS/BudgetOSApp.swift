@@ -1464,47 +1464,57 @@ enum BudgetTab: String, CaseIterable {
 }
 
 private struct BudgetOSSplashScreen: View {
-    @State private var glow = false
-    @State private var sweep = false
+    @State private var appear = false
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                // Match the supplied BudgetOS launch reference: a clean,
-                // edge-to-edge violet field without text or extra controls.
-                LinearGradient(
-                    colors: [
-                        Color(hex: 0x650BC2),
-                        Color(hex: 0x5908AE),
-                        Color(hex: 0x4E079F)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                RadialGradient(
-                    colors: [
-                        Color(hex: 0x8A22E8).opacity(glow ? 0.18 : 0.08),
-                        Color(hex: 0x6A12C4).opacity(0.04),
-                        .clear
-                    ],
-                    center: UnitPoint(x: sweep ? 0.78 : 0.22, y: glow ? 0.34 : 0.68),
-                    startRadius: 8,
-                    endRadius: proxy.size.width * 0.9
-                )
-                .blendMode(.screen)
+                Color(hex: 0x5B08B8).ignoresSafeArea()
+                VStack(spacing: 0) {
+                    Image("BudgetOSLogo")
+                        .resizable()
+                        .renderingMode(.template)
+                        .scaledToFit()
+                        .foregroundStyle(.white)
+                        .frame(width: min(proxy.size.width * 0.35, 190), height: min(proxy.size.width * 0.35, 190))
+                    HStack(spacing: 0) {
+                        Text("Budget")
+                            .foregroundStyle(.white)
+                        Text("OS")
+                            .foregroundStyle(Color(hex: 0xD8B8FF))
+                    }
+                    .font(.system(size: min(proxy.size.width * 0.095, 48), weight: .bold, design: .rounded))
+                    .tracking(-1.8)
+                    .padding(.top, 7)
+                    SplashUnderline()
+                        .stroke(Color(hex: 0xD8B8FF), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+                        .frame(width: min(proxy.size.width * 0.48, 250), height: 18)
+                        .padding(.top, 13)
+                }
+                .scaleEffect(appear ? 1 : 0.96)
+                .opacity(appear ? 1 : 0)
+                .position(x: proxy.size.width / 2, y: proxy.size.height * 0.5)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .ignoresSafeArea()
             .onAppear {
-                withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
-                    glow = true
-                    sweep = true
-                }
+                withAnimation(.easeOut(duration: 0.65)) { appear = true }
             }
         }
         .ignoresSafeArea()
         .accessibilityLabel("BudgetOS splash screen")
+    }
+}
+
+private struct SplashUnderline: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.maxY * 0.88))
+            path.addQuadCurve(
+                to: CGPoint(x: rect.maxX, y: rect.maxY * 0.72),
+                control: CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.9)
+            )
+        }
     }
 }
 
@@ -2189,6 +2199,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var maxPullDistance: CGFloat = 0
     @State private var isDragging = false
     @State private var isRefreshing = false
+    @State private var didTriggerPullHaptic = false
 
     private let triggerDistance: CGFloat = 82
     private let headerHeight: CGFloat = 154
@@ -2210,7 +2221,15 @@ struct CloudRefreshableScrollView<Content: View>: View {
         .onPreferenceChange(CloudRefreshOffsetPreferenceKey.self) { value in
             let distance = max(0, value)
             pullDistance = distance
-            if isDragging { maxPullDistance = max(maxPullDistance, distance) }
+            if isDragging {
+                maxPullDistance = max(maxPullDistance, distance)
+                if distance >= triggerDistance && !didTriggerPullHaptic {
+                    didTriggerPullHaptic = true
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                } else if distance < triggerDistance {
+                    didTriggerPullHaptic = false
+                }
+            }
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 4)
@@ -2225,9 +2244,11 @@ struct CloudRefreshableScrollView<Content: View>: View {
                         && !isRefreshing
                     isDragging = false
                     if shouldRefresh {
+                        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
                         Task { await runRefresh() }
                     } else {
                         maxPullDistance = 0
+                        didTriggerPullHaptic = false
                     }
                 }
         )
@@ -2249,6 +2270,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
     private func runRefresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
+        didTriggerPullHaptic = false
         let startedAt = Date()
         await onRefresh()
         let elapsed = Date().timeIntervalSince(startedAt)
@@ -2259,6 +2281,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
         isRefreshing = false
         pullDistance = 0
         maxPullDistance = 0
+        didTriggerPullHaptic = false
     }
 }
 
