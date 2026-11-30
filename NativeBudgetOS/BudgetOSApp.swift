@@ -2212,7 +2212,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var refreshHeaderHeight: CGFloat = 0
 
     private let triggerDistance: CGFloat = 300
-    private let headerHeight: CGFloat = 276
+    private let headerHeight: CGFloat = 460
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -2324,101 +2324,129 @@ private struct CloudRefreshAnimation: View {
     let parallaxOffset: CGFloat
     @State private var orbitRotation = 0.0
     @State private var pulse = false
-    @State private var stringDashPhase: CGFloat = 0
+    @State private var tetherDashPhase: CGFloat = 0
+
+    private let violet = Color(hex: 0xB94CFF)
+    private let brightViolet = Color(hex: 0xE6A0FF)
 
     private var parallaxShift: CGFloat {
-        min(max(parallaxOffset, 0), 360) * 0.16
+        min(max(parallaxOffset, 0), 360) * 0.10
     }
 
     var body: some View {
         GeometryReader { proxy in
-            ZStack(alignment: .top) {
-                // Full-bleed solid Acid Lime. Deliberately no card, border or rounded panel.
-                Color(hex: 0xC8FF27)
+            ZStack {
+                // Seamless app background: no card, panel, border or separate colour block.
+                AppPalette.background
 
-                VStack(spacing: 5) {
+                VStack(spacing: 0) {
                     ZStack {
+                        // Animated vertical tether reaching down from the top edge.
                         Path { path in
-                            path.move(to: CGPoint(x: proxy.size.width / 2, y: -8))
-                            path.addLine(to: CGPoint(x: proxy.size.width / 2, y: 34))
+                            path.move(to: CGPoint(x: proxy.size.width / 2, y: -4))
+                            path.addLine(to: CGPoint(x: proxy.size.width / 2, y: 112))
                         }
                         .stroke(
-                            Color(hex: 0x071B1B).opacity(0.78),
-                            style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 6], dashPhase: stringDashPhase)
+                            LinearGradient(
+                                colors: [violet.opacity(0.05), violet, brightViolet, violet.opacity(0.15)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [5, 7], dashPhase: tetherDashPhase)
                         )
-                        .shadow(color: Color(hex: 0x071B1B).opacity(0.18), radius: 2)
+                        .shadow(color: violet.opacity(0.9), radius: 9)
 
+                        // Circular orbital track and its rotating luminous arc.
+                        Circle()
+                            .stroke(violet.opacity(0.16), lineWidth: 1.2)
+                            .frame(width: 198, height: 198)
+                        Circle()
+                            .trim(from: 0.04, to: 0.78)
+                            .stroke(
+                                AngularGradient(
+                                    colors: [violet.opacity(0.08), brightViolet, violet, violet.opacity(0.12)],
+                                    center: .center
+                                ),
+                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                            )
+                            .frame(width: 198, height: 198)
+                            .rotationEffect(.degrees(orbitRotation))
+                            .shadow(color: violet.opacity(0.8), radius: 7)
+
+                        // Glowing connection points around the orbit.
+                        Circle().fill(.white).frame(width: 9, height: 9)
+                            .shadow(color: brightViolet, radius: 8)
+                            .offset(y: -99)
+                        Circle().fill(brightViolet).frame(width: 8, height: 8)
+                            .shadow(color: violet, radius: 9)
+                            .offset(x: 91, y: -44)
+                        Circle().fill(brightViolet).frame(width: 6, height: 6)
+                            .shadow(color: violet, radius: 8)
+                            .offset(x: -99, y: 10)
+
+                        // Cloud with a rotating sync mark inside.
                         ZStack {
-                            Circle()
-                                .stroke(Color(hex: 0x071B1B).opacity(0.18), lineWidth: 1)
-                                .frame(width: 100, height: 100)
-                            Circle()
-                                .trim(from: 0.08, to: 0.76)
-                                .stroke(
-                                    AngularGradient(colors: [Color(hex: 0x071B1B).opacity(0.08), Color(hex: 0x071B1B), Color(hex: 0x071B1B).opacity(0.12)], center: .center),
-                                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
-                                )
-                                .frame(width: 100, height: 100)
-                                .rotationEffect(.degrees(orbitRotation))
                             Image(systemName: "cloud")
-                                .font(.system(size: 65, weight: .light))
-                                .foregroundStyle(Color(hex: 0x071B1B))
+                                .font(.system(size: 126, weight: .light))
+                                .foregroundStyle(Color(hex: 0xFFF8FF))
+                                .shadow(color: violet.opacity(0.95), radius: 13)
+                                .shadow(color: brightViolet.opacity(0.5), radius: 22)
                             Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 19, weight: .bold))
-                                .foregroundStyle(Color(hex: 0x071B1B))
+                                .font(.system(size: 39, weight: .medium))
+                                .foregroundStyle(Color(hex: 0xFFF8FF))
                                 .rotationEffect(.degrees(orbitRotation))
-                                .offset(y: 2)
+                                .shadow(color: violet, radius: 7)
                         }
-                        .offset(y: 42 + parallaxShift * 0.10)
                     }
-                    .frame(height: 145)
+                    .frame(height: 245)
+                    .padding(.top, 2)
+                    .offset(y: -parallaxShift * 0.08)
 
                     Text("Syncing with Cloud…")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color(hex: 0x071B1B))
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(AppPalette.text)
+                        .padding(.top, 4)
                     Text("Updating your data across devices")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(hex: 0x244A00))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(brightViolet.opacity(0.95))
+                        .padding(.top, 7)
+
                     HStack(spacing: 8) {
                         ForEach(0..<3, id: \.self) { index in
                             Circle()
-                                .fill(Color(hex: 0x071B1B).opacity(index == 1 ? 0.95 : 0.35))
-                                .frame(width: 6, height: 6)
-                                .scaleEffect(isRefreshing && index == 1 && pulse ? 1.35 : 1)
+                                .fill(brightViolet.opacity(index == 1 ? 1 : 0.38))
+                                .frame(width: 5, height: 5)
+                                .scaleEffect(isRefreshing && index == 1 && pulse ? 1.45 : 1)
                         }
                     }
-                    .padding(.top, 3)
+                    .padding(.top, 11)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 0)
-                .offset(y: -parallaxShift * 0.10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
         }
         .onAppear { startAnimations() }
         .onChange(of: isRefreshing) { _, active in
-            if active { startAnimations() }
-            else {
-                orbitRotation = 0
+            if active {
+                startAnimations()
+            } else {
                 pulse = false
-                stringDashPhase = 0
             }
         }
     }
 
     private func startAnimations() {
-        guard isRefreshing else { return }
         orbitRotation = 0
+        tetherDashPhase = 0
         pulse = false
-        stringDashPhase = 0
-        withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
+        withAnimation(.linear(duration: 5.2).repeatForever(autoreverses: false)) {
             orbitRotation = 360
         }
-        withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) {
-            stringDashPhase = -18
+        withAnimation(.linear(duration: 0.85).repeatForever(autoreverses: false)) {
+            tetherDashPhase = -24
         }
-        withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+        withAnimation(.easeInOut(duration: 0.65).repeatForever(autoreverses: true)) {
             pulse = true
         }
     }
