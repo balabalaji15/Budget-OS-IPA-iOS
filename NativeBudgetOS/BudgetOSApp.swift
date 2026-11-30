@@ -2604,6 +2604,18 @@ struct NetWorthScreen: View {
                     .foregroundStyle(AppPalette.muted)
             }
             Spacer(minLength: 0)
+            Button {
+                hideIncomeValue.toggle()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(AppPalette.lavender)
+                    .frame(width: 38, height: 38)
+                    .background(AppPalette.card, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(hideIncomeValue ? "Show amounts" : "Hide amounts")
         }
     }
 
@@ -3736,10 +3748,11 @@ struct ScreenTitle: View {
 }
 struct MetricCard: View {
     let title: String; let amount: String; let symbol: String; let tint: Color
+    @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(tint)
-            Text(amount).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(hideIncomeValue ? "••••••" : amount).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
                 .animation(.snappy(duration: 0.85), value: amount)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).nativeCard()
@@ -3783,6 +3796,8 @@ private struct AnimatedMoneyText: View {
         withAnimation(.easeOut(duration: 0.95)) { animatedAmount = value }
         let finalText = money(value)
         revealTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(950))
+            guard !Task.isCancelled else { return }
             for index in 1...finalText.count {
                 guard !Task.isCancelled else { return }
                 try? await Task.sleep(for: .milliseconds(32))
