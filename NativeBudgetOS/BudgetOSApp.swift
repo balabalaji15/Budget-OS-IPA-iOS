@@ -1464,57 +1464,17 @@ enum BudgetTab: String, CaseIterable {
 }
 
 private struct BudgetOSSplashScreen: View {
-    @State private var appear = false
-
     var body: some View {
         GeometryReader { proxy in
-            ZStack {
-                Color(hex: 0x5B08B8).ignoresSafeArea()
-                VStack(spacing: 0) {
-                    Image("BudgetOSLogo")
-                        .resizable()
-                        .renderingMode(.template)
-                        .scaledToFit()
-                        .foregroundStyle(.white)
-                        .frame(width: min(proxy.size.width * 0.35, 190), height: min(proxy.size.width * 0.35, 190))
-                    HStack(spacing: 0) {
-                        Text("Budget")
-                            .foregroundStyle(.white)
-                        Text("OS")
-                            .foregroundStyle(Color(hex: 0xD8B8FF))
-                    }
-                    .font(.system(size: min(proxy.size.width * 0.095, 48), weight: .bold, design: .rounded))
-                    .tracking(-1.8)
-                    .padding(.top, 7)
-                    SplashUnderline()
-                        .stroke(Color(hex: 0xD8B8FF), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-                        .frame(width: min(proxy.size.width * 0.48, 250), height: 18)
-                        .padding(.top, 13)
-                }
-                .scaleEffect(appear ? 1 : 0.96)
-                .opacity(appear ? 1 : 0)
-                .position(x: proxy.size.width / 2, y: proxy.size.height * 0.5)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .ignoresSafeArea()
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.65)) { appear = true }
-            }
+            Image("SplashScreen")
+                .resizable()
+                .scaledToFill()
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+                .ignoresSafeArea()
         }
         .ignoresSafeArea()
         .accessibilityLabel("BudgetOS splash screen")
-    }
-}
-
-private struct SplashUnderline: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: rect.minX, y: rect.maxY * 0.88))
-            path.addQuadCurve(
-                to: CGPoint(x: rect.maxX, y: rect.maxY * 0.72),
-                control: CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.9)
-            )
-        }
     }
 }
 
