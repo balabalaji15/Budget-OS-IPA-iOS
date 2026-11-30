@@ -4124,7 +4124,7 @@ enum AppPalette {
     }
     static var stroke: Color { isLight ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856) }
     static var purple: Color { Color(hex: 0x823CFF) }
-    static let pink = Color(hex: 0xF0445E)
+    static let pink = Color(hex: 0xD7B9FF)
     static var lavender: Color { isLight ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF) }
     static var green: Color { isLight ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
     static var muted: Color { isLight ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
