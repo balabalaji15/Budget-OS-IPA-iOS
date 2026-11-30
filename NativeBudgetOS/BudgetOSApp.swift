@@ -3751,65 +3751,34 @@ struct DestinationDetailScreen: View {
         }
     }
     private var settingsView: some View { SettingsScreen() }
-    @AppStorage("budgetos.visualTheme") private var selectedVisualTheme = "purple"
     @AppStorage("budgetos.appearance.mode") private var selectedAppearanceMode = "dark"
 
     private var appearanceView: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                HStack {
-                    Spacer()
-                    Ellipse().fill(AppPalette.purple.opacity(0.18)).frame(width: 250, height: 90).blur(radius: 35)
-                    Spacer()
-                }
-                Spacer()
-                Ellipse().fill(AppPalette.purple.opacity(0.22)).frame(height: 32).blur(radius: 20)
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(spacing: 4) {
+                Text("Appearance").font(.system(size: 25, weight: .bold))
+                Text("Customize the look and feel of the app.")
+                    .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
             }
-            .allowsHitTesting(false)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 10)
 
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(spacing: 4) {
-                    Text("Appearance").font(.system(size: 25, weight: .bold))
-                    Text("Customize the look and feel of the app.")
-                        .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 16)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        appearanceSectionIcon("moon", colors: [Color(hex: 0x353044), Color(hex: 0x1E1830)])
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Theme Mode").font(.system(size: 16, weight: .bold))
-                            Text("Choose your preferred app theme.").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                        }
-                    }
-                    HStack(spacing: 10) {
-                        modeOption(id: "dark", title: "Dark Theme", symbol: "moon.fill")
-                        modeOption(id: "light", title: "Light Theme", symbol: "sun.max.fill")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    appearanceSectionIcon("moon", colors: [Color(hex: 0x353044), Color(hex: 0x1E1830)])
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Theme Mode").font(.system(size: 16, weight: .bold))
+                        Text("Choose your preferred app theme.").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                     }
                 }
-                .padding(14).nativeCard()
-
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        appearanceSectionIcon("paintpalette.fill", colors: [Color(hex: 0x7134B8), Color(hex: 0x32134F)])
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Theme Style").font(.system(size: 16, weight: .bold))
-                            Text("Pick a colour theme for the app.").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                        }
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        themeOption(id: "purple", title: "Purple", colors: [Color(hex: 0x823CFF), Color(hex: 0xD7B9FF), Color(hex: 0x5424C8)])
-                        themeOption(id: "neon-flow", title: "Neon Flow", colors: [Color(hex: 0x071B1B), Color(hex: 0xC8FF27), Color(hex: 0xF05BEA)])
-                        themeOption(id: "blue", title: "Blue", colors: [Color(hex: 0x06162C), Color(hex: 0x1558C9), Color(hex: 0x38C8F4)])
-                        themeOption(id: "cobalt-lime", title: "Cobalt Lime", colors: [Color(hex: 0x030407), Color(hex: 0x1558C9), Color(hex: 0xD4FF24)])
-                    }
+                HStack(spacing: 10) {
+                    modeOption(id: "dark", title: "Dark Theme", symbol: "moon.fill")
+                    modeOption(id: "light", title: "Light Theme", symbol: "sun.max.fill")
                 }
-                .padding(14).nativeCard()
             }
-            .onAppear { selectedAppearanceMode = store.isLight ? "light" : "dark" }
+            .padding(14).nativeCard()
         }
+        .onAppear { selectedAppearanceMode = store.isLight ? "light" : "dark" }
     }
 
     private func appearanceSectionIcon(_ symbol: String, colors: [Color]) -> some View {
@@ -3822,8 +3791,13 @@ struct DestinationDetailScreen: View {
 
     private func modeOption(id: String, title: String, symbol: String) -> some View {
         let selected = selectedAppearanceMode == id
+        let isLightCard = id == "light"
+        let previewBackground = isLightCard ? Color(hex: 0xF8F1FC) : Color(hex: 0x10091B)
+        let previewCard = isLightCard ? Color(hex: 0xEEE3F7) : Color(hex: 0x21152F)
+        let previewAccent = Color(hex: 0x823CFF)
         return Button {
             selectedAppearanceMode = id
+            UserDefaults.standard.set(id, forKey: "budgetos.appearance.mode")
             store.setSetting("mode", value: id)
             UISelectionFeedbackGenerator().selectionChanged()
         } label: {
@@ -3831,59 +3805,22 @@ struct DestinationDetailScreen: View {
                 HStack {
                     Spacer()
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 19)).foregroundStyle(selected ? AppPalette.text : AppPalette.muted)
+                        .font(.system(size: 19)).foregroundStyle(selected ? (isLightCard ? Color.black : Color.white) : AppPalette.muted)
                 }
                 HStack(spacing: 10) {
                     Image(systemName: symbol).font(.system(size: 19))
-                    miniThemePhone(background: id == "dark" ? Color(hex: 0x171522) : Color(hex: 0xF5F4FA),
-                                   accent: id == "dark" ? Color(hex: 0xA9A4B7) : Color(hex: 0xC9C7D2),
-                                   light: id == "light")
+                    miniThemePhone(background: previewBackground, accent: previewAccent, light: isLightCard)
                 }
                 Text(title).font(.system(size: 12, weight: .semibold))
             }
-            .foregroundStyle(AppPalette.text)
+            .foregroundStyle(isLightCard ? Color(hex: 0x17121F) : Color.white)
             .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 128)
-            .background(selected ? AppPalette.purple.opacity(0.10) : AppPalette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? AppPalette.text : AppPalette.stroke, lineWidth: selected ? 1.5 : 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func themeOption(id: String, title: String, colors: [Color]) -> some View {
-        let selected = selectedVisualTheme == id
-        return Button {
-            selectedVisualTheme = id
-            store.db["theme"] = id
-            UserDefaults.standard.set(id, forKey: "budgetos.visualTheme")
-            UISelectionFeedbackGenerator().selectionChanged()
-            store.persist()
-        } label: {
-            VStack(spacing: 7) {
-                HStack {
-                    Spacer()
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(selected ? AppPalette.text : AppPalette.muted)
-                }
-                miniThemePhone(background: colors[0], accent: colors[1], light: false)
-                    .frame(height: 66)
-                Text(title).font(.system(size: 12, weight: .semibold))
-                HStack(spacing: 5) {
-                    ForEach(Array(colors.enumerated()), id: \.offset) { item in
-                        Circle().fill(item.element).frame(width: 15, height: 15)
-                    }
-                }
-            }
-            .foregroundStyle(AppPalette.text)
-            .frame(maxWidth: .infinity, minHeight: 145)
-            .padding(9)
+            .frame(maxWidth: .infinity, minHeight: 150)
             .background(
-                LinearGradient(colors: [colors[0].opacity(0.72), colors[0].opacity(0.36)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                LinearGradient(colors: [previewBackground, previewCard], startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: RoundedRectangle(cornerRadius: 16)
             )
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? colors[1] : AppPalette.stroke, lineWidth: selected ? 2 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? previewAccent : AppPalette.stroke, lineWidth: selected ? 1.8 : 1))
         }
         .buttonStyle(.plain)
     }
@@ -3891,7 +3828,7 @@ struct DestinationDetailScreen: View {
     private func miniThemePhone(background: Color, accent: Color, light: Bool) -> some View {
         VStack(spacing: 5) {
             Capsule().fill(light ? Color(hex: 0xA6A4AE) : Color.white.opacity(0.48)).frame(width: 24, height: 3)
-            ForEach(0..<3, id: \.self) { index in
+            ForEach(0..<3, id: \.self) { _ in
                 HStack(spacing: 4) {
                     Circle().fill(accent).frame(width: 5, height: 5)
                     Capsule().fill(light ? Color(hex: 0xD4D2DC) : Color.white.opacity(0.20)).frame(height: 4)
@@ -3903,6 +3840,7 @@ struct DestinationDetailScreen: View {
         .background(background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(accent.opacity(0.8), lineWidth: 1.2))
     }
+
     private var goalsView: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Goal name", text: $newGoal).textFieldStyle(.roundedBorder)
@@ -4175,82 +4113,24 @@ struct BudgetBackupDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 enum AppPalette {
-    private static var visualTheme: String {
-        UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? "purple"
+    private static var isLight: Bool {
+        UserDefaults.standard.string(forKey: "budgetos.appearance.mode") == "light"
     }
-    static var background: Color {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": Color(hex: 0x071B1B)
-        case "cobalt-lime", "cobalt-acid": Color(hex: 0x030407)
-        case "blue": Color(hex: 0x06162C)
-        default: Color(hex: 0x090414)
-        }
-    }
-    static var card: Color {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": Color(hex: 0x102B2A)
-        case "cobalt-lime", "cobalt-acid": Color(hex: 0x0D1423)
-        case "blue": Color(hex: 0x10233F)
-        default: Color(hex: 0x19122A)
-        }
-    }
+    static var background: Color { isLight ? Color(hex: 0xF8F1FC) : Color(hex: 0x090414) }
+    static var card: Color { isLight ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A) }
     static var cardGradient: [Color] {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": [
-            Color(hex: 0x071B1B), Color(hex: 0x103A35), Color(hex: 0x071B1B)
-        ]
-        case "cobalt-lime", "cobalt-acid": [
-            Color(hex: 0x030407), Color(hex: 0x102D63), Color(hex: 0x1558C9)
-        ]
-        case "blue": [
-            Color(hex: 0x06162C), Color(hex: 0x1558C9), Color(hex: 0x38C8F4)
-        ]
-        default: [
-            Color(hex: 0x7E39F4), Color(hex: 0x5B25AC), Color(hex: 0x3B146C)
-        ]
-        }
+        isLight
+        ? [Color(hex: 0xF4EAFB), Color(hex: 0xEDE0F7), Color(hex: 0xF7F0FC)]
+        : [Color(hex: 0x19122A), Color(hex: 0x211431), Color(hex: 0x19122A)]
     }
-    static var stroke: Color {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": Color(hex: 0x28504B)
-        case "cobalt-lime", "cobalt-acid": Color(hex: 0x244B83)
-        case "blue": Color(hex: 0x28558A)
-        default: Color(hex: 0x3B2856)
-        }
-    }
-    static var purple: Color {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": Color(hex: 0xC8FF27)
-        case "cobalt-lime", "cobalt-acid", "blue": Color(hex: 0x1558C9)
-        default: Color(hex: 0x823CFF)
-        }
-    }
-    // Negative monetary values remain red regardless of the selected theme.
+    static var stroke: Color { isLight ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856) }
+    static var purple: Color { Color(hex: 0x823CFF) }
     static let pink = Color(hex: 0xF0445E)
-    static var lavender: Color {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": Color(hex: 0xF05BEA)
-        case "cobalt-lime", "cobalt-acid": Color(hex: 0xD4FF24)
-        default: Color(hex: 0xD7B9FF)
-        }
-    }
-    static var green: Color {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": Color(hex: 0xC8FF27)
-        case "cobalt-lime", "cobalt-acid": Color(hex: 0xD4FF24)
-        default: Color(hex: 0x10C878)
-        }
-    }
-    static let muted = Color(hex: 0x9B91AE)
-    static let text = Color(hex: 0xF7F2FF)
-    static var track: Color {
-        switch visualTheme {
-        case "neon-flow", "neon-teal": Color(hex: 0x1C3936)
-        case "cobalt-lime", "cobalt-acid": Color(hex: 0x182A48)
-        case "blue": Color(hex: 0x1A3B65)
-        default: Color(hex: 0x34264B)
-        }
-    }
+    static var lavender: Color { isLight ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF) }
+    static var green: Color { isLight ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
+    static var muted: Color { isLight ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
+    static var text: Color { isLight ? Color(hex: 0x17121F) : Color(hex: 0xF7F2FF) }
+    static var track: Color { isLight ? Color(hex: 0xE5D9EF) : Color(hex: 0x34264B) }
 }
 extension Color {
     init(hex: UInt) { self.init(red: Double((hex >> 16) & 0xff) / 255, green: Double((hex >> 8) & 0xff) / 255, blue: Double(hex & 0xff) / 255) }
