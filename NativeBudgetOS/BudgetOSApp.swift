@@ -1395,31 +1395,35 @@ struct AppLockSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var enabled = false
     @State private var status = ""
+
     var body: some View {
         Form {
-            Section("Device security") {
-                Toggle("Require device authentication", isOn: $enabled)
+            Section("Face ID") {
+                Toggle("Unlock with Face ID", isOn: $enabled)
                     .onChange(of: enabled) { _, value in
                         if value {
                             let context = LAContext()
                             var error: NSError?
-                            guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+                            guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error),
+                                  context.biometryType == .faceID else {
                                 enabled = false
-                                status = error?.localizedDescription ?? "Set a device passcode first."
+                                status = "Face ID is not available. Enable Face ID in iPhone Settings first."
                                 return
                             }
-                            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Enable BudgetOS App Lock") { success, authError in
+                            context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                                                   localizedReason: "Enable Face ID to unlock BudgetOS") { success, authError in
                                 DispatchQueue.main.async {
                                     enabled = success
-                                    if success { store.setSetting("appLockEnabled", value: true) }
-                                    else { status = authError?.localizedDescription ?? "Authentication was not completed." }
+                                    store.setSetting("appLockEnabled", value: success)
+                                    status = success ? "" : (authError?.localizedDescription ?? "Face ID setup was not completed.")
                                 }
                             }
                         } else {
                             store.setSetting("appLockEnabled", value: false)
+                            status = ""
                         }
                     }
-                Text("BudgetOS will request Face ID, Touch ID, or your device passcode when you reopen the app.")
+                Text("BudgetOS uses Face ID only. It will not request your iPhone passcode for app unlocking.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if !status.isEmpty { Text(status).foregroundStyle(.orange) }
@@ -1459,6 +1463,44 @@ enum BudgetTab: String, CaseIterable {
     }
 }
 
+private struct BudgetOSSplashScreen: View {
+    @State private var pulse = false
+    @State private var drift = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                LinearGradient(
+                    colors: [Color(hex: 0x4B079B), Color(hex: 0x650BB7), Color(hex: 0x4A078F)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                Circle()
+                    .fill(Color(hex: 0xA32BFF).opacity(pulse ? 0.32 : 0.12))
+                    .frame(width: proxy.size.width * 0.82)
+                    .blur(radius: 72)
+                    .offset(x: drift ? proxy.size.width * 0.22 : -proxy.size.width * 0.18,
+                            y: pulse ? -proxy.size.height * 0.18 : proxy.size.height * 0.15)
+                Circle()
+                    .fill(Color(hex: 0x32106F).opacity(0.25))
+                    .frame(width: proxy.size.width * 0.7)
+                    .blur(radius: 84)
+                    .offset(x: drift ? -proxy.size.width * 0.2 : proxy.size.width * 0.16,
+                            y: proxy.size.height * 0.24)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .ignoresSafeArea()
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+                    pulse = true
+                    drift = true
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityLabel("BudgetOS splash screen")
+    }
+}
+
 struct BudgetOSRootView: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var tab: BudgetTab = .home
@@ -1468,6 +1510,7 @@ struct BudgetOSRootView: View {
     @State private var pendingQuickSheet: NativeSheet?
     @State private var isLocked = false
     @State private var didApplyInitialLock = false
+    @State private var showLaunchSplash = true
     @State private var enteredBackground = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var backupDocument: BudgetBackupDocument?
@@ -1552,6 +1595,17 @@ struct BudgetOSRootView: View {
         .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BudgetOS-Backup") { _ in }
         .alert("BudgetOS", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
         .overlay {
+            if showLaunchSplash {
+                BudgetOSSplashScreen()
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1.35))
+            withAnimation(.easeOut(duration: 0.28)) { showLaunchSplash = false }
+        }
+        .overlay {
             if isLocked {
                 ZStack {
                     AppPalette.background.ignoresSafeArea()
@@ -1560,8 +1614,14 @@ struct BudgetOSRootView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 22))
                         Text("BudgetOS is locked").font(.system(size: 22, weight: .bold))
                         Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                        Button("Unlock with Face ID / Passcode") { authenticateToUnlock() }
-                            .buttonStyle(.borderedProminent).tint(AppPalette.purple)
+                        Button {
+                            authenticateToUnlock()
+                        } label: {
+                            Label("Unlock with Face ID", systemImage: "faceid")
+                                .font(.system(size: 15, weight: .semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 13)
+                        }
+                        .buttonStyle(.borderedProminent).tint(AppPalette.purple)
                     }.padding(24)
                 }
             }
@@ -1598,12 +1658,13 @@ struct BudgetOSRootView: View {
     private func authenticateToUnlock() {
         let context = LAContext()
         var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            store.alertMessage = error?.localizedDescription ?? "Device authentication is unavailable."
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error),
+              context.biometryType == .faceID else {
+            store.alertMessage = "Face ID is unavailable. Enable Face ID in iPhone Settings to unlock BudgetOS."
             store.showingAlert = true
             return
         }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock BudgetOS") { success, _ in
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock BudgetOS with Face ID") { success, _ in
             DispatchQueue.main.async { isLocked = !success }
         }
     }
