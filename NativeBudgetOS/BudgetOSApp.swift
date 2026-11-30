@@ -2251,7 +2251,7 @@ private struct BudgetOSChangelogScreen: View {
                                 .shadow(color: AppPalette.purple.opacity(0.7), radius: 7)
                                 .padding(.top, 15)
                             if index < releases.count - 1 {
-                                Rectangle().fill(AppPalette.purple.opacity(0.75)).frame(width: 1.5).frame(maxHeight: .infinity)
+                                Rectangle().fill(AppPalette.purple.opacity(0.75)).frame(width: 1.5, height: 24)
                             }
                         }
                     }
