@@ -2404,13 +2404,12 @@ private struct ThanosDustOverlay: View {
     let progress: CGFloat
 
     var body: some View {
-        GeometryReader { proxy in
-            Canvas { context, size in
-                for index in 0..<92 {
+        Canvas { context, size in
+            for index in 0..<92 {
                     let seed = CGFloat(index)
                     let startX = (seed * 37.17).truncatingRemainder(dividingBy: max(size.width, 1))
                     let startY = (seed * 19.73).truncatingRemainder(dividingBy: max(size.height, 1))
-                    let direction = (seed.truncatingRemainder(dividingBy: 2) == 0 ? 1.0 : -1.0)
+                    let direction: CGFloat = seed.truncatingRemainder(dividingBy: 2) == 0 ? 1 : -1
                     let driftX = direction * (18 + (seed.truncatingRemainder(dividingBy: 11) * 5))
                     let driftY = -12 - (seed.truncatingRemainder(dividingBy: 17) * 4)
                     let x = startX + driftX * progress
@@ -2420,7 +2419,6 @@ private struct ThanosDustOverlay: View {
                     let palette: [Color] = [AppPalette.lavender, AppPalette.purple, AppPalette.pink, .white]
                     context.opacity = Double(1 - progress)
                     context.fill(Path(ellipseIn: rect), with: .color(palette[index % palette.count]))
-                }
             }
         }
         .blendMode(.screen)
@@ -3599,6 +3597,7 @@ struct NativeFormSheet: View {
                 method: account
             )
         case .editEntry(let id):
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             store.updateEntry(
                 id,
                 type: type,
