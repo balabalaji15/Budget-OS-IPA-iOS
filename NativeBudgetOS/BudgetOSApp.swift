@@ -1911,14 +1911,16 @@ struct DashboardScreen: View {
                 Label("Income", systemImage: "arrow.down.left")
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.green)
                 Spacer()
-                Button { hideIncomeValue.toggle() } label: {
+                Button {
+                    hideIncomeValue.toggle()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
                     Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(AppPalette.lavender)
                 }.buttonStyle(.plain)
             }
-            Text(hideIncomeValue ? "••••••" : money(store.monthlyIncome))
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text)
                 .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1947,7 +1949,7 @@ struct DashboardScreen: View {
                 Spacer()
                 Text("💰").font(.system(size: 28))
             }
-            Text(money(remaining)).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideIncomeValue, fontSize: 33, color: .white).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
             HStack(spacing: 8) {
                 Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
                 Spacer(minLength: 4)
@@ -2556,6 +2558,7 @@ struct SpendingScreen: View {
 
 struct NetWorthScreen: View {
     @EnvironmentObject private var store: BudgetStore
+    @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
     let onRefresh: () async -> Void
@@ -2626,7 +2629,7 @@ struct NetWorthScreen: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.8))
                 }
-                Text(money(netWorth))
+                AnimatedMoneyText(amount: netWorth, hidden: hideIncomeValue, fontSize: 34, color: .white)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
@@ -2676,7 +2679,7 @@ struct NetWorthScreen: View {
                 .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                Text(money(amount))
+                AnimatedMoneyText(amount: amount, hidden: hideIncomeValue, fontSize: 17, color: tint)
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .foregroundStyle(tint)
                     .lineLimit(1).minimumScaleFactor(0.7)
@@ -2842,7 +2845,7 @@ struct NetWorthScreen: View {
                     .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
             }
             Spacer()
-            Text(money(number(item[amountKey])))
+            AnimatedMoneyText(amount: number(item[amountKey]), hidden: hideIncomeValue, fontSize: 13, color: AppPalette.text)
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
         }
         .padding(12)
@@ -3737,7 +3740,55 @@ struct MetricCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(tint)
             Text(amount).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+                .animation(.snappy(duration: 0.85), value: amount)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).nativeCard()
+    }
+}
+
+private struct AnimatedMoneyText: View {
+    let amount: Double
+    let hidden: Bool
+    let fontSize: CGFloat
+    let color: Color
+    @State private var animatedAmount = 0.0
+    @State private var revealedText = ""
+    @State private var revealTask: Task<Void, Never>?
+
+    var body: some View {
+        Group {
+            if hidden {
+                Text("••••••")
+            } else {
+                Text(revealedText.isEmpty ? money(animatedAmount) : revealedText)
+                    .contentTransition(.numericText())
+            }
+        }
+        .font(.system(size: fontSize, weight: .bold, design: .rounded))
+        .foregroundStyle(color)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .onAppear { animate(to: amount) }
+        .onChange(of: amount) { _, newValue in animate(to: newValue) }
+        .onChange(of: hidden) { _, isHidden in
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if !isHidden { animate(to: amount) }
+        }
+        .onDisappear { revealTask?.cancel() }
+    }
+
+    private func animate(to value: Double) {
+        revealTask?.cancel()
+        revealedText = ""
+        withAnimation(.easeOut(duration: 0.95)) { animatedAmount = value }
+        let finalText = money(value)
+        revealTask = Task { @MainActor in
+            for index in 1...finalText.count {
+                guard !Task.isCancelled else { return }
+                try? await Task.sleep(for: .milliseconds(32))
+                revealedText = String(finalText.prefix(index))
+            }
+        }
     }
 }
 struct ProgressCard: View {
