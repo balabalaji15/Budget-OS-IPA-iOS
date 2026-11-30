@@ -1778,8 +1778,6 @@ struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
-    @State private var refreshIncomeTrigger = 0
-    @State private var refreshRemainingTrigger = 0
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
 
@@ -1812,21 +1810,7 @@ struct DashboardScreen: View {
     private var remaining: Double { store.monthlyIncome - store.expenses }
 
     var body: some View {
-        CloudRefreshableScrollView(onRefresh: {
-            let previousIncome = store.monthlyIncome
-            let previousRemaining = remaining
-            await onRefresh()
-            let updatedIncome = store.monthlyIncome
-            let updatedRemaining = remaining
-
-            // Animate only the figures whose numeric values actually changed during sync.
-            if abs(updatedIncome - previousIncome) > 0.005 {
-                refreshIncomeTrigger += 1
-            }
-            if abs(updatedRemaining - previousRemaining) > 0.005 {
-                refreshRemainingTrigger += 1
-            }
-        }) {
+        CloudRefreshableScrollView(onRefresh: onRefresh) {
             VStack(alignment: .leading, spacing: 15) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -1942,7 +1926,7 @@ struct DashboardScreen: View {
                         .foregroundStyle(AppPalette.lavender)
                 }.buttonStyle(.plain)
             }
-            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text, refreshTrigger: refreshIncomeTrigger, deferAmountChangesUntilRefresh: true)
+            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text)
                 .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1979,7 +1963,7 @@ struct DashboardScreen: View {
                 }.buttonStyle(.plain)
                 Text("💰").font(.system(size: 25))
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white, refreshTrigger: refreshRemainingTrigger, deferAmountChangesUntilRefresh: true).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
             HStack(spacing: 8) {
                 Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
                 Spacer(minLength: 4)
@@ -2702,7 +2686,7 @@ struct SpendingScreen: View {
 
 struct NetWorthScreen: View {
     @EnvironmentObject private var store: BudgetStore
-    @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
+    @AppStorage("budgetos.hideNetWorthValues") private var hideNetWorthValues = false
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
     let onRefresh: () async -> Void
@@ -2749,17 +2733,17 @@ struct NetWorthScreen: View {
             }
             Spacer(minLength: 0)
             Button {
-                hideIncomeValue.toggle()
+                hideNetWorthValues.toggle()
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } label: {
-                Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
+                Image(systemName: hideNetWorthValues ? "eye.slash" : "eye")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(AppPalette.lavender)
                     .frame(width: 38, height: 38)
                     .background(AppPalette.card, in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(hideIncomeValue ? "Show amounts" : "Hide amounts")
+            .accessibilityLabel(hideNetWorthValues ? "Show amounts" : "Hide amounts")
         }
     }
 
@@ -2785,7 +2769,7 @@ struct NetWorthScreen: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.8))
                 }
-                AnimatedMoneyText(amount: netWorth, hidden: hideIncomeValue, fontSize: 34, color: .white)
+                AnimatedMoneyText(amount: netWorth, hidden: hideNetWorthValues, fontSize: 34, color: .white)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
@@ -2835,7 +2819,7 @@ struct NetWorthScreen: View {
                 .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                AnimatedMoneyText(amount: amount, hidden: hideIncomeValue, fontSize: 17, color: tint)
+                AnimatedMoneyText(amount: amount, hidden: hideNetWorthValues, fontSize: 17, color: tint)
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .foregroundStyle(tint)
                     .lineLimit(1).minimumScaleFactor(0.7)
@@ -3001,7 +2985,7 @@ struct NetWorthScreen: View {
                     .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
             }
             Spacer()
-            AnimatedMoneyText(amount: number(item[amountKey]), hidden: hideIncomeValue, fontSize: 13, color: AppPalette.text)
+            AnimatedMoneyText(amount: number(item[amountKey]), hidden: hideNetWorthValues, fontSize: 13, color: AppPalette.text)
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
         }
         .padding(12)
@@ -3924,13 +3908,12 @@ struct ScreenTitle: View {
 }
 struct MetricCard: View {
     let title: String; let amount: String; let symbol: String; let tint: Color
-    @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(tint)
-            Text(hideIncomeValue ? "••••••" : amount).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(amount).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
-                .animation(.snappy(duration: 0.85), value: amount)
+                .animation(.snappy(duration: 0.58), value: amount)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).nativeCard()
     }
 }
@@ -3940,10 +3923,7 @@ private struct AnimatedMoneyText: View {
     let hidden: Bool
     let fontSize: CGFloat
     let color: Color
-    var refreshTrigger: Int = 0
-    var deferAmountChangesUntilRefresh: Bool = false
     @State private var animatedAmount: Double?
-    @State private var lastRefreshTrigger = 0
 
     var body: some View {
         Group {
@@ -3961,19 +3941,18 @@ private struct AnimatedMoneyText: View {
         .onAppear {
             if animatedAmount == nil { animatedAmount = amount }
         }
+        // Each value animates independently, only when that value actually changes.
+        // This works on every screen, including values updated by cloud restore.
         .onChange(of: amount) { _, newValue in
-            guard !deferAmountChangesUntilRefresh else { return }
             guard animatedAmount != nil else { animatedAmount = newValue; return }
-            animate(to: newValue)
+            guard abs(newValue - (animatedAmount ?? newValue)) > 0.005 else { return }
+            withAnimation(.easeOut(duration: 0.58)) {
+                animatedAmount = newValue
+            }
         }
-        .onChange(of: refreshTrigger) { _, _ in animate(to: amount) }
         .onChange(of: hidden) { _, _ in
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
-    }
-
-    private func animate(to value: Double) {
-        withAnimation(.easeOut(duration: 0.58)) { animatedAmount = value }
     }
 }
 struct ProgressCard: View {
