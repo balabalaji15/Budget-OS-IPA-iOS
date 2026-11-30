@@ -2221,8 +2221,8 @@ struct CloudRefreshableScrollView<Content: View>: View {
 
                 if refreshHeaderHeight > 0.5 {
                     CloudRefreshAnimation(isRefreshing: isRefreshing)
-                        .frame(height: refreshHeaderHeight)
                         .frame(maxWidth: .infinity)
+                        .frame(height: refreshHeaderHeight, alignment: .center)
                         .transition(.identity)
                 }
                 content()
@@ -3981,7 +3981,13 @@ struct CategoryRow: View {
 struct AssetRow: View {
     let item: [String: Any]; var amountKey = "amount"
     var body: some View {
-        HStack { Text((item["name"] as? String) ?? "Item"); Spacer(); Text(money(number(item[amountKey]))).fontWeight(.semibold) }.font(.system(size: 13)).padding(12).nativeCard()
+        HStack {
+            Text((item["name"] as? String) ?? "Item")
+            Spacer()
+            Text(money(number(item[amountKey])))
+                .fontWeight(.semibold)
+                .foregroundStyle(number(item[amountKey]) < 0 ? AppPalette.pink : AppPalette.text)
+        }.font(.system(size: 13)).padding(12).nativeCard()
     }
 }
 struct QuickLink: View {
@@ -4033,7 +4039,8 @@ enum AppPalette {
     ]
     static let stroke = Color(hex: 0x3B2856)
     static let purple = Color(hex: 0x823CFF)
-    static let pink = Color(hex: 0xA04BFF)
+    // Dedicated warning/red tone for every negative monetary value.
+    static let pink = Color(hex: 0xF0445E)
     static let lavender = Color(hex: 0xD7B9FF)
     static let green = Color(hex: 0x10C878)
     static let muted = Color(hex: 0x9B91AE)
