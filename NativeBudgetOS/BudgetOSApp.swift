@@ -72,9 +72,8 @@ final class BudgetStore: ObservableObject {
         guard JSONSerialization.isValidJSONObject(db),
               let data = try? JSONSerialization.data(withJSONObject: db, options: [.sortedKeys]) else { return }
         UserDefaults.standard.set(data, forKey: key)
-        if let selectedTheme = db["theme"] as? String {
-            UserDefaults.standard.set(selectedTheme, forKey: "budgetos.visualTheme")
-        }
+        let appearanceMode = (db["settings"] as? [String: Any])?["mode"] as? String ?? "dark"
+        UserDefaults.standard.set(appearanceMode, forKey: "budgetos.appearance.mode")
         if syncable { syncRevision += 1 }
         objectWillChange.send()
     }
