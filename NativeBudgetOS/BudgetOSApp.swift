@@ -19,7 +19,7 @@ struct BudgetOSNativeApp: App {
             BudgetOSRootView()
                 .environmentObject(store)
                 .environmentObject(drive)
-                .preferredColorScheme(store.isLight ? .light : .dark)
+                .preferredColorScheme(store.preferredColorScheme)
                 .tint(AppPalette.lavender)
                 .background(AppPalette.background.ignoresSafeArea())
         }
@@ -42,7 +42,8 @@ final class BudgetStore: ObservableObject {
     init() {
         load()
         // Keep the palette's shared appearance source aligned with persisted app settings.
-        UserDefaults.standard.set(isLight ? "light" : "dark", forKey: "budgetos.appearance.mode")
+        let storedMode = (db["settings"] as? [String: Any])?["mode"] as? String ?? "dark"
+        UserDefaults.standard.set(storedMode, forKey: "budgetos.appearance.mode")
     }
 
     private func load() {
@@ -91,7 +92,19 @@ final class BudgetStore: ObservableObject {
     var liabilities: [[String: Any]] { db["liabilities"] as? [[String: Any]] ?? [] }
     var goals: [[String: Any]] { db["goals"] as? [[String: Any]] ?? [] }
     var recurring: [[String: Any]] { db["recurringPayments"] as? [[String: Any]] ?? [] }
-    var isLight: Bool { (db["settings"] as? [String: Any])?["mode"] as? String == "light" }
+    var themeMode: String { (db["settings"] as? [String: Any])?["mode"] as? String ?? "dark" }
+    var isLight: Bool {
+        if themeMode == "light" { return true }
+        if themeMode == "system" { return UITraitCollection.current.userInterfaceStyle == .light }
+        return false
+    }
+    var preferredColorScheme: ColorScheme? {
+        switch themeMode {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+    }
     var appLockEnabled: Bool { (db["settings"] as? [String: Any])?["appLockEnabled"] as? Bool == true }
     var onboardingComplete: Bool {
         if (db["onboarding"] as? [String: Any])?["completed"] as? Bool == true { return true }
@@ -4236,6 +4249,8 @@ struct DestinationDetailScreen: View {
     @State private var jarvisVoice = "Male"
     @State private var jarvisMemory = true
     @State private var jarvisSuggestions = true
+    @State private var showAppIconInfo = false
+    @State private var showAccentColorOptions = false
     let destination: NativeDestination
     @State private var prompt = ""
     @State private var response = "Hello! I’m JARVIS. Ask about your budget, spending, savings or EMIs."
@@ -4444,93 +4459,139 @@ struct DestinationDetailScreen: View {
     }
     private var settingsView: some View { SettingsScreen() }
     @AppStorage("budgetos.appearance.mode") private var selectedAppearanceMode = "dark"
+    @AppStorage("budgetos.visualTheme") private var selectedVisualTheme = "purple"
+
+    private let visualThemes: [(id: String, name: String, colors: [Color])] = [
+        ("purple", "Purple (Default)", [Color(hex: 0x823CFF), Color(hex: 0xD7B9FF), Color(hex: 0x5424C8)]),
+        ("blue", "Blue", [Color(hex: 0x1558C9), Color(hex: 0x38C8F4), Color(hex: 0x0A3A94)]),
+        ("pink", "Pink", [Color(hex: 0xD94BCB), Color(hex: 0xF4A3E8), Color(hex: 0x8C267F)]),
+        ("green", "Green", [Color(hex: 0x18A878), Color(hex: 0x97F1C7), Color(hex: 0x0B684A)]),
+        ("orange", "Orange", [Color(hex: 0xE98A35), Color(hex: 0xFFD09C), Color(hex: 0xA84F1D)])
+    ]
 
     private var appearanceView: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(spacing: 4) {
-                Text("Appearance").font(.system(size: 25, weight: .bold))
-                Text("Customize the look and feel of the app.")
-                    .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 10)
-
+        ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    appearanceSectionIcon("moon", colors: [Color(hex: 0x353044), Color(hex: 0x1E1830)])
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Theme Mode").font(.system(size: 16, weight: .bold))
-                        Text("Choose your preferred app theme.").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                SettingsSectionCard("App Theme") {
+                    HStack(spacing: 8) {
+                        themeModeOption(id: "system", title: "System", symbol: "circle.lefthalf.filled")
+                        themeModeOption(id: "light", title: "Light", symbol: "sun.max.fill")
+                        themeModeOption(id: "dark", title: "Dark", symbol: "moon.fill")
+                    }.padding(10)
+                }
+
+                SettingsSectionCard("Theme Style") {
+                    VStack(spacing: 0) {
+                        ForEach(Array(visualThemes.enumerated()), id: \.element.id) { index, theme in
+                            Button {
+                                selectedVisualTheme = theme.id
+                                UserDefaults.standard.set(theme.id, forKey: "budgetos.visualTheme")
+                                store.setSetting("visualTheme", value: theme.id)
+                                UISelectionFeedbackGenerator().selectionChanged()
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Circle().fill(theme.colors[0]).frame(width: 17, height: 17)
+                                    Text(theme.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
+                                    Spacer()
+                                    Image(systemName: selectedVisualTheme == theme.id ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(selectedVisualTheme == theme.id ? theme.colors[1] : AppPalette.muted)
+                                }
+                                .padding(.horizontal, 13).padding(.vertical, 12)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if index < visualThemes.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 40) }
+                        }
                     }
                 }
-                HStack(spacing: 10) {
-                    modeOption(id: "dark", title: "Dark Theme", symbol: "moon.fill")
-                    modeOption(id: "light", title: "Light Theme", symbol: "sun.max.fill")
+
+                SettingsSectionCard("Visual Options") {
+                    SettingsActionRow(title: "App Icon", subtitle: "BudgetOS app icon", symbol: "app") {
+                        showAppIconInfo = true
+                    }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsActionRow(title: "Accent Color", subtitle: "Choose the colour accents used across BudgetOS", symbol: "paintpalette") {
+                        showAccentColorOptions = true
+                    }
                 }
             }
-            .padding(14).nativeCard()
+            .padding(12)
         }
-        .onAppear { selectedAppearanceMode = store.isLight ? "light" : "dark" }
+        .background(AppPalette.background)
+        .onAppear {
+            selectedAppearanceMode = store.themeMode
+            selectedVisualTheme = UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? ((store.db["settings"] as? [String: Any])?["visualTheme"] as? String ?? "purple")
+        }
+        .alert("App Icon", isPresented: $showAppIconInfo) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("This build includes the BudgetOS default app icon. Additional alternate icons are not included yet.")
+        }
+        .sheet(isPresented: $showAccentColorOptions) {
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(visualThemes, id: \.id) { theme in
+                            Button {
+                                selectedVisualTheme = theme.id
+                                UserDefaults.standard.set(theme.id, forKey: "budgetos.visualTheme")
+                                store.setSetting("visualTheme", value: theme.id)
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                showAccentColorOptions = false
+                            } label: {
+                                HStack(spacing: 11) {
+                                    ForEach(Array(theme.colors.enumerated()), id: \.offset) { swatch in
+                                        Circle().fill(swatch.element).frame(width: 26, height: 26)
+                                    }
+                                    Text(theme.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+                                    Spacer()
+                                    if selectedVisualTheme == theme.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(AppPalette.lavender) }
+                                }
+                                .padding(13).nativeCard()
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(16)
+                }
+                .background(AppPalette.background)
+                .navigationTitle("Accent Color")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { showAccentColorOptions = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
     }
 
-    private func appearanceSectionIcon(_ symbol: String, colors: [Color]) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 23, weight: .medium))
-            .foregroundStyle(.white)
-            .frame(width: 48, height: 48)
-            .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private func modeOption(id: String, title: String, symbol: String) -> some View {
+    private func themeModeOption(id: String, title: String, symbol: String) -> some View {
         let selected = selectedAppearanceMode == id
-        let isLightCard = id == "light"
-        let previewBackground = isLightCard ? Color(hex: 0xF8F1FC) : Color(hex: 0x10091B)
-        let previewCard = isLightCard ? Color(hex: 0xEEE3F7) : Color(hex: 0x21152F)
-        let previewAccent = Color(hex: 0x823CFF)
         return Button {
             selectedAppearanceMode = id
             UserDefaults.standard.set(id, forKey: "budgetos.appearance.mode")
             store.setSetting("mode", value: id)
             UISelectionFeedbackGenerator().selectionChanged()
         } label: {
-            VStack(spacing: 10) {
+            VStack(spacing: 9) {
                 HStack {
                     Spacer()
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 19)).foregroundStyle(selected ? (isLightCard ? Color.black : Color.white) : AppPalette.muted)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(selected ? AppPalette.lavender : AppPalette.muted)
                 }
-                HStack(spacing: 10) {
-                    Image(systemName: symbol).font(.system(size: 19))
-                    miniThemePhone(background: previewBackground, accent: previewAccent, light: isLightCard)
-                }
-                Text(title).font(.system(size: 12, weight: .semibold))
+                Image(systemName: symbol).font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(selected ? AppPalette.lavender : AppPalette.muted)
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
             }
-            .foregroundStyle(isLightCard ? Color(hex: 0x17121F) : Color.white)
-            .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 150)
-            .background(
-                LinearGradient(colors: [previewBackground, previewCard], startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 16)
-            )
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? previewAccent : AppPalette.stroke, lineWidth: selected ? 1.8 : 1))
+            .frame(maxWidth: .infinity, minHeight: 86)
+            .padding(8)
+            .background(selected ? AppPalette.purple.opacity(0.10) : AppPalette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(selected ? AppPalette.lavender : AppPalette.stroke, lineWidth: selected ? 1.5 : 1))
         }
         .buttonStyle(.plain)
-    }
-
-    private func miniThemePhone(background: Color, accent: Color, light: Bool) -> some View {
-        VStack(spacing: 5) {
-            Capsule().fill(light ? Color(hex: 0xA6A4AE) : Color.white.opacity(0.48)).frame(width: 24, height: 3)
-            ForEach(0..<3, id: \.self) { _ in
-                HStack(spacing: 4) {
-                    Circle().fill(accent).frame(width: 5, height: 5)
-                    Capsule().fill(light ? Color(hex: 0xD4D2DC) : Color.white.opacity(0.20)).frame(height: 4)
-                }
-            }
-        }
-        .padding(7)
-        .frame(width: 54, height: 76)
-        .background(background, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(accent.opacity(0.8), lineWidth: 1.2))
     }
 
     private var goalsView: some View {
@@ -4947,19 +5008,38 @@ struct BudgetBackupDocument: FileDocument {
 }
 enum AppPalette {
     static var isLightTheme: Bool {
-        UserDefaults.standard.string(forKey: "budgetos.appearance.mode") == "light"
+        let mode = UserDefaults.standard.string(forKey: "budgetos.appearance.mode") ?? "dark"
+        return mode == "light" || (mode == "system" && UITraitCollection.current.userInterfaceStyle == .light)
     }
+    static var visualTheme: String { UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? "purple" }
     static var background: Color { isLightTheme ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611) }
     static var card: Color { isLightTheme ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A) }
     static var cardGradient: [Color] {
-        isLightTheme
-        ? [Color(hex: 0xF4EAFB), Color(hex: 0xEDE0F7), Color(hex: 0xF7F0FC)]
-        : [Color(hex: 0x19122A), Color(hex: 0x211431), Color(hex: 0x19122A)]
+        let accent = purple
+        return isLightTheme
+            ? [Color(hex: 0xF4EAFB), accent.opacity(0.075), Color(hex: 0xF7F0FC)]
+            : [Color(hex: 0x19122A), accent.opacity(0.11), Color(hex: 0x19122A)]
     }
     static var stroke: Color { isLightTheme ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856) }
-    static var purple: Color { Color(hex: 0x823CFF) }
+    static var purple: Color {
+        switch visualTheme {
+        case "blue": Color(hex: 0x1558C9)
+        case "pink": Color(hex: 0xD94BCB)
+        case "green": Color(hex: 0x18A878)
+        case "orange": Color(hex: 0xE98A35)
+        default: Color(hex: 0x823CFF)
+        }
+    }
+    static var lavender: Color {
+        switch visualTheme {
+        case "blue": Color(hex: 0x38C8F4)
+        case "pink": Color(hex: 0xF4A3E8)
+        case "green": Color(hex: 0x97F1C7)
+        case "orange": Color(hex: 0xFFD09C)
+        default: isLightTheme ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF)
+        }
+    }
     static var pink: Color { isLightTheme ? Color(hex: 0xB12DB8) : Color(hex: 0xD7B9FF) }
-    static var lavender: Color { isLightTheme ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF) }
     static var green: Color { isLightTheme ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
     static var muted: Color { isLightTheme ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
     static var text: Color { isLightTheme ? Color(hex: 0x17121F) : Color(hex: 0xF7F2FF) }
