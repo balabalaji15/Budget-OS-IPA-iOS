@@ -3749,13 +3749,70 @@ struct DestinationDetailScreen: View {
     }
     private var settingsView: some View { SettingsScreen() }
     private var appearanceView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Theme mode").fontWeight(.bold)
-            Button("Dark theme") { store.setSetting("mode", value: "dark") }.buttonStyle(.borderedProminent)
-            Button("Light theme") { store.setSetting("mode", value: "light") }.buttonStyle(.bordered)
-            Text("Accent color").fontWeight(.bold).padding(.top, 8)
-            ForEach(["purple", "blue", "green"], id: \.self) { value in Button(value.capitalized) { store.db["theme"] = value; store.persist() }.buttonStyle(.bordered) }
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Theme mode").font(.system(size: 15, weight: .bold))
+            HStack(spacing: 10) {
+                Button("Dark theme") { store.setSetting("mode", value: "dark") }
+                    .buttonStyle(.borderedProminent)
+                Button("Light theme") { store.setSetting("mode", value: "light") }
+                    .buttonStyle(.bordered)
+            }
+
+            Text("Customise Appearance").font(.system(size: 17, weight: .bold)).padding(.top, 8)
+            Text("Choose a colour palette for your BudgetOS cards, backgrounds and accents.")
+                .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+
+            themeOption(
+                id: "neon-teal",
+                title: "Neon Teal",
+                subtitle: "Deep Teal · Neon Lime · Electric Pink",
+                colors: [Color(hex: 0x071B1B), Color(hex: 0xC8FF27), Color(hex: 0xF05BEA)]
+            )
+            themeOption(
+                id: "cobalt-acid",
+                title: "Cobalt Acid",
+                subtitle: "Midnight Black · Electric Cobalt · Acid Lime",
+                colors: [Color(hex: 0x030407), Color(hex: 0x1558C9), Color(hex: 0xD4FF24)]
+            )
         }
+    }
+
+    private func themeOption(id: String, title: String, subtitle: String, colors: [Color]) -> some View {
+        let selected = (store.db["theme"] as? String ?? "purple") == id
+        return Button {
+            store.db["theme"] = id
+            UserDefaults.standard.set(id, forKey: "budgetos.visualTheme")
+            UISelectionFeedbackGenerator().selectionChanged()
+            store.persist()
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title).font(.system(size: 15, weight: .bold))
+                        Text(subtitle).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.72))
+                    }
+                    Spacer()
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(selected ? colors[1] : .white.opacity(0.65))
+                }
+                HStack(spacing: 0) {
+                    ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
+                        color.frame(maxWidth: .infinity).frame(height: 34)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+            }
+            .foregroundStyle(.white)
+            .padding(14)
+            .background(
+                LinearGradient(colors: [colors[0], colors[0].opacity(0.82), colors[1].opacity(0.28)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 16)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? colors[1] : AppPalette.stroke, lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
     }
     private var goalsView: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -4029,23 +4086,75 @@ struct BudgetBackupDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 enum AppPalette {
-    static let background = Color(hex: 0x090414)
-    static let card = Color(hex: 0x19122A)
-    // Matched to the uploaded Net Worth reference: vivid violet into deep plum.
-    static let cardGradient: [Color] = [
-        Color(hex: 0x7E39F4),
-        Color(hex: 0x5B25AC),
-        Color(hex: 0x3B146C)
-    ]
-    static let stroke = Color(hex: 0x3B2856)
-    static let purple = Color(hex: 0x823CFF)
-    // Dedicated warning/red tone for every negative monetary value.
+    private static var visualTheme: String {
+        UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? "purple"
+    }
+    static var background: Color {
+        switch visualTheme {
+        case "neon-teal": Color(hex: 0x071B1B)
+        case "cobalt-acid": Color(hex: 0x030407)
+        default: Color(hex: 0x090414)
+        }
+    }
+    static var card: Color {
+        switch visualTheme {
+        case "neon-teal": Color(hex: 0x102B2A)
+        case "cobalt-acid": Color(hex: 0x0D1423)
+        default: Color(hex: 0x19122A)
+        }
+    }
+    static var cardGradient: [Color] {
+        switch visualTheme {
+        case "neon-teal": [
+            Color(hex: 0x071B1B), Color(hex: 0x103A35), Color(hex: 0x071B1B)
+        ]
+        case "cobalt-acid": [
+            Color(hex: 0x030407), Color(hex: 0x102D63), Color(hex: 0x1558C9)
+        ]
+        default: [
+            Color(hex: 0x7E39F4), Color(hex: 0x5B25AC), Color(hex: 0x3B146C)
+        ]
+        }
+    }
+    static var stroke: Color {
+        switch visualTheme {
+        case "neon-teal": Color(hex: 0x28504B)
+        case "cobalt-acid": Color(hex: 0x244B83)
+        default: Color(hex: 0x3B2856)
+        }
+    }
+    static var purple: Color {
+        switch visualTheme {
+        case "neon-teal": Color(hex: 0xC8FF27)
+        case "cobalt-acid": Color(hex: 0x1558C9)
+        default: Color(hex: 0x823CFF)
+        }
+    }
+    // Negative monetary values remain red regardless of the selected theme.
     static let pink = Color(hex: 0xF0445E)
-    static let lavender = Color(hex: 0xD7B9FF)
-    static let green = Color(hex: 0x10C878)
+    static var lavender: Color {
+        switch visualTheme {
+        case "neon-teal": Color(hex: 0xF05BEA)
+        case "cobalt-acid": Color(hex: 0xD4FF24)
+        default: Color(hex: 0xD7B9FF)
+        }
+    }
+    static var green: Color {
+        switch visualTheme {
+        case "neon-teal": Color(hex: 0xC8FF27)
+        case "cobalt-acid": Color(hex: 0xD4FF24)
+        default: Color(hex: 0x10C878)
+        }
+    }
     static let muted = Color(hex: 0x9B91AE)
     static let text = Color(hex: 0xF7F2FF)
-    static let track = Color(hex: 0x34264B)
+    static var track: Color {
+        switch visualTheme {
+        case "neon-teal": Color(hex: 0x1C3936)
+        case "cobalt-acid": Color(hex: 0x182A48)
+        default: Color(hex: 0x34264B)
+        }
+    }
 }
 extension Color {
     init(hex: UInt) { self.init(red: Double((hex >> 16) & 0xff) / 255, green: Double((hex >> 8) & 0xff) / 255, blue: Double(hex & 0xff) / 255) }
