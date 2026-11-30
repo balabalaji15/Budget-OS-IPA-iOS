@@ -1096,115 +1096,227 @@ struct OnboardingFlowScreen: View {
 struct SettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @EnvironmentObject private var drive: GoogleDriveService
-    @State private var confirmRestore = false
-    @State private var confirmDisconnect = false
+
+    private var profileName: String {
+        let profile = store.db["profile"] as? [String: Any] ?? [:]
+        let value = (profile["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? "BudgetOS User" : value
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 15) {
-            HStack(spacing: 10) {
-                Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 42, height: 42)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Settings").font(.system(size: 20, weight: .bold))
-                    Text("Customize your BudgetOS experience").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+            VStack(alignment: .leading, spacing: 17) {
+                VStack(spacing: 3) {
+                    Text("Settings").font(.system(size: 25, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text)
+                    Text("Manage your app, data and experience")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(AppPalette.muted)
                 }
-            }
-            group("PERSONAL") {
-                link("Profile & Account", "person.crop.circle", destination: ProfileSettingsScreen())
-                link("Appearance & Themes", "paintpalette", destination: DestinationDetailScreen(destination: .appearance))
-            }
-            group("PREFERENCES") {
-                link("Notifications & Alerts", "bell.badge", destination: NotificationSettingsScreen())
-            }
-            group("DATA & BACKUP") {
-                link("Backup & Restore", "externaldrive", destination: BackupSettingsScreen())
-                link("Manage Data", "slider.horizontal.3", destination: ManageDataSettingsScreen())
-            }
-            group("SECURITY") {
-                link("App Lock", "lock.shield", destination: AppLockSettingsScreen())
-            }
-            group("INFORMATION") {
-                link("About BudgetOS", "info.circle", destination: AboutBudgetOSScreen())
-            }
-            group("MORE FEATURES") {
-                link("EMI Tracker", "calendar.badge.clock", destination: DestinationDetailScreen(destination: .emi))
-                link("JARVIS", "sparkles", destination: DestinationDetailScreen(destination: .jarvis))
-                link("Insights", "lightbulb", destination: DestinationDetailScreen(destination: .insights))
-                link("Savings Goals", "target", destination: DestinationDetailScreen(destination: .goals))
-                link("Recurring Payments", "repeat", destination: DestinationDetailScreen(destination: .recurring))
-                link("Payment Cards", "creditcard", destination: DestinationDetailScreen(destination: .cards))
-                link("Budget Coach", "chart.bar.doc.horizontal", destination: DestinationDetailScreen(destination: .coach))
-            }
-            VStack(alignment: .leading, spacing: 9) {
-                Text("GOOGLE ACCOUNT & DRIVE").font(.system(size: 10, weight: .heavy)).tracking(1).foregroundStyle(AppPalette.muted)
-                VStack(alignment: .leading, spacing: 10) {
-                    if drive.isSignedIn {
-                        Label("Connected", systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.green)
-                        Text(drive.email).font(.system(size: 13, weight: .semibold))
-                        HStack {
-                            Button { Task { await drive.backup(store: store) } } label: {
-                                Label("Back up", systemImage: "icloud.and.arrow.up")
-                            }.buttonStyle(.borderedProminent).tint(AppPalette.purple)
-                            Button { confirmRestore = true } label: {
-                                Label("Restore", systemImage: "icloud.and.arrow.down")
-                            }.buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 5)
+
+                NavigationLink {
+                    ProfileSettingsScreen()
+                        .navigationTitle("Profile & Account")
+                        .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    HStack(spacing: 13) {
+                        ZStack {
+                            LinearGradient(colors: [Color(hex: 0xA878F5), Color(hex: 0x4E247D), Color(hex: 0x221536)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                            Circle().fill(Color.white.opacity(0.2)).frame(width: 22, height: 22).offset(x: 21, y: -20)
+                            Ellipse().fill(Color(hex: 0x40236D)).frame(width: 75, height: 42).offset(x: -10, y: 38)
+                            Ellipse().fill(Color(hex: 0x7040A0)).frame(width: 65, height: 33).offset(x: 22, y: 42)
+                            Text(String(profileName.prefix(1)).uppercased())
+                                .font(.system(size: 30, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.9))
                         }
-                        Button("Disconnect Google Drive", role: .destructive) { confirmDisconnect = true }
-                            .font(.system(size: 12))
-                    } else {
-                        Button {
-                            Task { await drive.signIn() }
-                        } label: {
-                            Label(drive.isBusy ? "Connecting…" : "Sign in with Google", systemImage: "g.circle.fill")
-                                .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        .frame(width: 76, height: 76)
+                        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(profileName).font(.system(size: 16, weight: .bold)).foregroundStyle(AppPalette.text)
+                            Text("BudgetOS User").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
                         }
-                        .buttonStyle(.borderedProminent).tint(AppPalette.purple).disabled(drive.isBusy)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.lavender)
                     }
-                    Text(drive.statusMessage).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .padding(13)
+                    .nativeCard()
                 }
-                .padding(14).nativeCard()
-            }
+                .buttonStyle(.plain)
+
+                settingsGroup("APP EXPERIENCE") {
+                    settingsLink("Appearance & Themes", "paintpalette.fill", "Theme, colour palette, and visual style") {
+                        DestinationDetailScreen(destination: .appearance)
+                    }
+                    settingsDivider
+                    settingsLink("Notifications & Alerts", "bell", "Transaction, budget, and reminder alerts") {
+                        NotificationSettingsScreen()
+                    }
+                }
+
+                settingsGroup("FINANCE TOOLS") {
+                    settingsLink("EMI Tracker", "calendar", "Track and manage your EMIs") {
+                        DestinationDetailScreen(destination: .emi)
+                    }
+                    settingsDivider
+                    settingsLink("JARVIS", "sparkles", "Your AI budget assistant for quick actions") {
+                        DestinationDetailScreen(destination: .jarvis)
+                    }
+                    settingsDivider
+                    settingsLink("Savings Goals", "target", "Set and track your savings targets") {
+                        DestinationDetailScreen(destination: .goals)
+                    }
+                    settingsDivider
+                    settingsLink("Recurring Payments", "arrow.clockwise", "Manage subscriptions and regular bills") {
+                        DestinationDetailScreen(destination: .recurring)
+                    }
+                }
+
+                settingsGroup("DATA & SYNC") {
+                    settingsLink("Backup & Restore", "icloud.and.arrow.up", "Create, restore, or download a backup") {
+                        BackupSettingsScreen()
+                    }
+                    settingsDivider
+                    settingsLink("Sync with Google Drive", "externaldrive.fill", "Keep your data safe and in sync across devices") {
+                        GoogleDriveSettingsScreen()
+                    }
+                    settingsDivider
+                    settingsLink("Manage Data", "cylinder.split.1x2", "Export, import, or clear app data") {
+                        ManageDataSettingsScreen()
+                    }
+                }
+
+                settingsGroup("SECURITY & PRIVACY") {
+                    settingsLink("App Lock", "lock.fill", "Use PIN, pattern or biometrics to secure the app") {
+                        AppLockSettingsScreen()
+                    }
+                }
+
+                settingsGroup("ABOUT") {
+                    settingsLink("About BudgetOS", "info.circle", "App version, credits and support") {
+                        AboutBudgetOSScreen()
+                    }
+                }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.top, 9)
+            .padding(.bottom, 25)
         }
-        .scrollIndicators(.hidden)
-        .alert("Restore BudgetOS backup?", isPresented: $confirmRestore) {
-            Button("Cancel", role: .cancel) {}
-            Button("Restore", role: .destructive) { Task { await drive.restore(store: store) } }
-        } message: {
-            Text("This replaces the data currently on this iPhone. Export a local backup first if needed.")
-        }
-        .alert("Disconnect Google Drive?", isPresented: $confirmDisconnect) {
-            Button("Cancel", role: .cancel) {}
-            Button("Disconnect", role: .destructive) { drive.disconnect(store: store) }
-        } message: {
-            Text("Your local data and the backup in Google Drive will not be deleted.")
-        }
+        .background(AppPalette.background)
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private var settingsDivider: some View {
+        Divider().overlay(AppPalette.stroke).padding(.leading, 47)
+    }
+
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.system(size: 10, weight: .heavy)).tracking(1).foregroundStyle(AppPalette.muted)
-            VStack(spacing: 0, content: content).padding(.horizontal, 13).nativeCard()
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.65)
+                .foregroundStyle(AppPalette.muted)
+                .padding(.leading, 5)
+            VStack(spacing: 0, content: content)
+                .padding(.horizontal, 12)
+                .nativeCard()
         }
     }
 
-    private func link<Destination: View>(_ title: String, _ symbol: String, destination: Destination) -> some View {
-        NavigationLink(destination: destination) {
+    private func settingsLink<Destination: View>(
+        _ title: String,
+        _ symbol: String,
+        _ subtitle: String,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(AppPalette.lavender)
+                    .frame(width: 34, height: 38)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+                    Text(subtitle).font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.lavender)
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct SettingsToggleRow: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    @Binding var isOn: Bool
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(AppPalette.lavender)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+            }
+            Spacer(minLength: 3)
+            Toggle(title, isOn: $isOn).labelsHidden().tint(AppPalette.purple)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+    }
+}
+
+struct SettingsActionRow: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    var tint: Color = AppPalette.lavender
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 11) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppPalette.lavender).frame(width: 24)
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(AppPalette.text)
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(tint).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
+                    Text(subtitle).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.muted)
             }
-            .padding(.vertical, 13).contentShape(Rectangle())
+            .padding(.horizontal, 12).padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+struct SettingsSectionCard<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.65)
+                .foregroundStyle(AppPalette.muted).padding(.leading, 5)
+            VStack(spacing: 0) { content }.nativeCard()
+        }
     }
 }
 
