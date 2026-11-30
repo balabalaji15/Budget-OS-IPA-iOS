@@ -4236,8 +4236,8 @@ enum AppPalette {
     }
     static var green: Color {
         switch visualTheme {
-        case "neon-teal": Color(hex: 0xC8FF27)
-        case "cobalt-acid": Color(hex: 0xD4FF24)
+        case "neon-flow", "neon-teal": Color(hex: 0xC8FF27)
+        case "cobalt-lime", "cobalt-acid": Color(hex: 0xD4FF24)
         default: Color(hex: 0x10C878)
         }
     }
