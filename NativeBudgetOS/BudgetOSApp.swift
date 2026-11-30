@@ -2206,9 +2206,10 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isAtTop = true
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // Require a deliberate, long pull so ordinary scrolling never starts cloud sync.
-    private let triggerDistance: CGFloat = 220
-    private let headerHeight: CGFloat = 198
+    // A deliberate, slow, full pull is required. Small downward touches reveal nothing.
+    private let triggerDistance: CGFloat = 300
+    private let revealStartDistance: CGFloat = 105
+    private let headerHeight: CGFloat = 276
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -2222,10 +2223,13 @@ struct CloudRefreshableScrollView<Content: View>: View {
                 .frame(height: 0)
 
                 if refreshHeaderHeight > 0.5 {
-                    CloudRefreshAnimation(isRefreshing: isRefreshing)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: refreshHeaderHeight, alignment: .center)
-                        .transition(.identity)
+                    CloudRefreshAnimation(
+                        isRefreshing: isRefreshing,
+                        parallaxOffset: pullDistance
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: refreshHeaderHeight, alignment: .top)
+                    .transition(.identity)
                 }
                 content()
             }
@@ -2237,40 +2241,36 @@ struct CloudRefreshableScrollView<Content: View>: View {
             if !isDragging { pullDistance = distance }
             if isDragging {
                 maxPullDistance = max(maxPullDistance, distance)
-                if distance >= triggerDistance && !didTriggerPullHaptic {
-                    didTriggerPullHaptic = true
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                } else if distance < triggerDistance {
-                    didTriggerPullHaptic = false
-                }
+                updatePullFeedback(distance: distance)
             }
         }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 4)
+            DragGesture(minimumDistance: 12)
                 .onChanged { gesture in
                     if !isDragging {
                         isDragging = true
                         maxPullDistance = 0
                     }
-                    if isAtTop && gesture.translation.height > 0 {
-                        pullDistance = gesture.translation.height
-                        maxPullDistance = max(maxPullDistance, pullDistance)
-                        refreshHeaderHeight = min(headerHeight, pullDistance * 0.90)
-                        if pullDistance >= triggerDistance && !didTriggerPullHaptic {
-                            didTriggerPullHaptic = true
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        }
-                    }
+                    guard isAtTop, gesture.translation.height > 0, !isRefreshing else { return }
+                    pullDistance = gesture.translation.height
+                    maxPullDistance = max(maxPullDistance, pullDistance)
+                    updatePullFeedback(distance: pullDistance)
+
+                    // A slow reveal: the refresh panel begins only after a firm pull
+                    // and grows at a restrained rate instead of jumping into view.
+                    let revealDistance = max(0, pullDistance - revealStartDistance)
+                    let easedReveal = min(headerHeight, revealDistance * 0.62)
+                    refreshHeaderHeight = easedReveal
                 }
                 .onEnded { _ in
-                    let shouldRefresh = isAtTop && max(maxPullDistance, pullDistance) >= triggerDistance
-                        && !isRefreshing
+                    let completedPull = max(maxPullDistance, pullDistance)
+                    let shouldRefresh = isAtTop && completedPull >= triggerDistance && !isRefreshing
                     isDragging = false
                     if shouldRefresh {
                         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
                         Task { await runRefresh() }
                     } else {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        withAnimation(.easeOut(duration: 0.34)) {
                             refreshHeaderHeight = 0
                         }
                         maxPullDistance = 0
@@ -2280,26 +2280,37 @@ struct CloudRefreshableScrollView<Content: View>: View {
         )
     }
 
+    private func updatePullFeedback(distance: CGFloat) {
+        guard distance >= triggerDistance else {
+            didTriggerPullHaptic = false
+            return
+        }
+        guard !didTriggerPullHaptic else { return }
+        didTriggerPullHaptic = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
     @MainActor
     private func runRefresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
         didTriggerPullHaptic = false
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+        withAnimation(.spring(response: 0.58, dampingFraction: 0.9)) {
+            // Hold a full-height refresh panel at the very top until sync is complete.
             refreshHeaderHeight = headerHeight
         }
         let startedAt = Date()
         await onRefresh()
         let elapsed = Date().timeIntervalSince(startedAt)
-        let minimumDisplayTime = 0.95
+        let minimumDisplayTime = 1.25
         if elapsed < minimumDisplayTime {
             try? await Task.sleep(nanoseconds: UInt64((minimumDisplayTime - elapsed) * 1_000_000_000))
         }
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        withAnimation(.easeInOut(duration: 0.48)) {
+        withAnimation(.easeInOut(duration: 0.58)) {
             refreshHeaderHeight = 0
         }
-        try? await Task.sleep(nanoseconds: 490_000_000)
+        try? await Task.sleep(nanoseconds: 590_000_000)
         isRefreshing = false
         pullDistance = 0
         maxPullDistance = 0
@@ -2309,57 +2320,59 @@ struct CloudRefreshableScrollView<Content: View>: View {
 
 private struct CloudRefreshAnimation: View {
     let isRefreshing: Bool
+    let parallaxOffset: CGFloat
     @State private var orbitRotation = 0.0
     @State private var pulse = false
 
+    private var parallaxShift: CGFloat {
+        min(max(parallaxOffset, 0), 360) * 0.16
+    }
+
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: AppPalette.cardGradient,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            VStack(spacing: 5) {
+            refreshBackdrop
+
+            VStack(spacing: 7) {
                 ZStack {
                     Rectangle()
                         .fill(LinearGradient(colors: [AppPalette.purple.opacity(0), AppPalette.lavender, AppPalette.purple.opacity(0)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 2, height: 54)
+                        .frame(width: 2, height: 58)
                         .shadow(color: AppPalette.purple, radius: 7)
-                        .offset(y: -55)
+                        .offset(y: -57)
 
                     Circle()
                         .stroke(AppPalette.purple.opacity(0.18), lineWidth: 1)
-                        .frame(width: 100, height: 100)
+                        .frame(width: 106, height: 106)
                     Circle()
                         .trim(from: 0.08, to: 0.76)
                         .stroke(
                             AngularGradient(colors: [AppPalette.purple.opacity(0), AppPalette.lavender, AppPalette.purple.opacity(0.2)], center: .center),
-                            style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
                         )
-                        .frame(width: 100, height: 100)
+                        .frame(width: 106, height: 106)
                         .rotationEffect(.degrees(orbitRotation))
-                        .shadow(color: AppPalette.purple.opacity(0.7), radius: 5)
+                        .shadow(color: AppPalette.purple.opacity(0.7), radius: 6)
 
                     Circle().fill(AppPalette.lavender).frame(width: 4, height: 4)
-                        .shadow(color: AppPalette.purple, radius: 5).offset(x: -51, y: 0)
+                        .shadow(color: AppPalette.purple, radius: 5).offset(x: -54, y: 0)
                     Circle().fill(AppPalette.purple).frame(width: 4, height: 4)
-                        .shadow(color: AppPalette.lavender, radius: 5).offset(x: 51, y: -23)
+                        .shadow(color: AppPalette.lavender, radius: 5).offset(x: 54, y: -24)
 
                     ZStack {
                         Image(systemName: "cloud")
-                            .font(.system(size: 69, weight: .light))
+                            .font(.system(size: 72, weight: .light))
                             .foregroundStyle(.white)
                             .shadow(color: AppPalette.purple, radius: 12)
                             .shadow(color: AppPalette.lavender.opacity(0.65), radius: 20)
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 23, weight: .bold))
                             .foregroundStyle(.white)
                             .rotationEffect(.degrees(orbitRotation))
                             .shadow(color: AppPalette.purple, radius: 7)
                     }
                     .offset(y: 2)
                 }
-                .frame(height: 105)
+                .frame(height: 112)
 
                 Text("Syncing with Cloud…")
                     .font(.system(size: 14, weight: .semibold))
@@ -2380,8 +2393,13 @@ private struct CloudRefreshAnimation: View {
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(AppPalette.card.opacity(0.75), in: Capsule())
             }
-            .padding(.top, 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.vertical, 14)
         }
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(AppPalette.isLightTheme ? AppPalette.stroke : Color(hex: 0xC8FF27).opacity(0.24), lineWidth: 1)
+        )
         .onAppear { startAnimations() }
         .onChange(of: isRefreshing) { _, active in
             if active { startAnimations() }
@@ -2390,6 +2408,51 @@ private struct CloudRefreshAnimation: View {
                 pulse = false
             }
         }
+    }
+
+    @ViewBuilder
+    private var refreshBackdrop: some View {
+        ZStack {
+            LinearGradient(
+                colors: AppPalette.isLightTheme
+                    ? [Color(hex: 0xF8F1FC), Color(hex: 0xEEE2F7), Color(hex: 0xF8F1FC)]
+                    : [Color(hex: 0x080611), Color(hex: 0x111907), Color(hex: 0x080D09)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            if !AppPalette.isLightTheme {
+                GeometryReader { proxy in
+                    ZStack {
+                        Ellipse()
+                            .fill(Color(hex: 0xC8FF27).opacity(0.18))
+                            .frame(width: proxy.size.width * 0.86, height: 120)
+                            .blur(radius: 38)
+                            .offset(x: -proxy.size.width * 0.24 + parallaxShift * 0.30,
+                                    y: -52 - parallaxShift * 0.24)
+
+                        Ellipse()
+                            .fill(Color(hex: 0x789B16).opacity(0.16))
+                            .frame(width: proxy.size.width * 0.72, height: 150)
+                            .blur(radius: 46)
+                            .offset(x: proxy.size.width * 0.27 - parallaxShift * 0.22,
+                                    y: 58 + parallaxShift * 0.18)
+
+                        Rectangle()
+                            .fill(LinearGradient(
+                                colors: [Color(hex: 0xC8FF27).opacity(0.08), .clear, Color(hex: 0xC8FF27).opacity(0.025)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ))
+                            .blur(radius: 12)
+                            .offset(y: -parallaxShift * 0.12)
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .background(AppPalette.background)
     }
 
     private func startAnimations() {
@@ -4112,24 +4175,24 @@ struct BudgetBackupDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 enum AppPalette {
-    private static var isLight: Bool {
+    static var isLightTheme: Bool {
         UserDefaults.standard.string(forKey: "budgetos.appearance.mode") == "light"
     }
-    static var background: Color { isLight ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611) }
-    static var card: Color { isLight ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A) }
+    static var background: Color { isLightTheme ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611) }
+    static var card: Color { isLightTheme ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A) }
     static var cardGradient: [Color] {
-        isLight
+        isLightTheme
         ? [Color(hex: 0xF4EAFB), Color(hex: 0xEDE0F7), Color(hex: 0xF7F0FC)]
         : [Color(hex: 0x19122A), Color(hex: 0x211431), Color(hex: 0x19122A)]
     }
-    static var stroke: Color { isLight ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856) }
+    static var stroke: Color { isLightTheme ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856) }
     static var purple: Color { Color(hex: 0x823CFF) }
     static let pink = Color(hex: 0xD7B9FF)
-    static var lavender: Color { isLight ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF) }
-    static var green: Color { isLight ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
-    static var muted: Color { isLight ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
-    static var text: Color { isLight ? Color(hex: 0x17121F) : Color(hex: 0xF7F2FF) }
-    static var track: Color { isLight ? Color(hex: 0xE5D9EF) : Color(hex: 0x34264B) }
+    static var lavender: Color { isLightTheme ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF) }
+    static var green: Color { isLightTheme ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
+    static var muted: Color { isLightTheme ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
+    static var text: Color { isLightTheme ? Color(hex: 0x17121F) : Color(hex: 0xF7F2FF) }
+    static var track: Color { isLightTheme ? Color(hex: 0xE5D9EF) : Color(hex: 0x34264B) }
 }
 extension Color {
     init(hex: UInt) { self.init(red: Double((hex >> 16) & 0xff) / 255, green: Double((hex >> 8) & 0xff) / 255, blue: Double(hex & 0xff) / 255) }
