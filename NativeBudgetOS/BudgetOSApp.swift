@@ -3,6 +3,7 @@ import LocalAuthentication
 import Charts
 import UniformTypeIdentifiers
 import UIKit
+import Network
 import AuthenticationServices
 import CryptoKit
 import Security
@@ -252,7 +253,10 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     @Published private(set) var email = ""
     @Published private(set) var isSignedIn = false
     @Published private(set) var isBusy = false
+    @Published private(set) var isWiFiAvailable = false
     @Published var statusMessage = "Google Drive is not connected."
+    private let networkMonitor = NWPathMonitor()
+    private let networkQueue = DispatchQueue(label: "BudgetOS.NetworkMonitor")
     private var backupRequestedWhileBusy = false
 
     private let clientID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleusercontent.com"
@@ -267,6 +271,12 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
 
     override init() {
         super.init()
+        networkMonitor.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                self?.isWiFiAvailable = path.usesInterfaceType(.wifi)
+            }
+        }
+        networkMonitor.start(queue: networkQueue)
         Task { await restoreSavedSession() }
     }
 
@@ -320,6 +330,11 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     }
 
     func backup(store: BudgetStore) async {
+        let settings = store.db["settings"] as? [String: Any] ?? [:]
+        if (settings["syncWifiOnly"] as? Bool ?? true) && !isWiFiAvailable {
+            statusMessage = "Waiting for Wi-Fi. Wi-Fi-only sync is enabled in Settings."
+            return
+        }
         guard !isBusy else {
             backupRequestedWhileBusy = true
             return
@@ -384,6 +399,11 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     // Pull-to-refresh sync: the newest Drive backup is the source of truth.
     // When no remote backup exists yet, seed Drive with this device's local data.
     func syncFromCloud(store: BudgetStore) async {
+        let settings = store.db["settings"] as? [String: Any] ?? [:]
+        if (settings["syncWifiOnly"] as? Bool ?? true) && !isWiFiAvailable {
+            statusMessage = "Waiting for Wi-Fi. Wi-Fi-only sync is enabled in Settings."
+            return
+        }
         guard isSignedIn else {
             statusMessage = "Connect Google Drive in Settings to sync your data."
             return
@@ -1457,8 +1477,6 @@ struct NotificationSettingsScreen: View {
     @State private var reminderTime = Calendar.current.date(from: DateComponents(hour: 9, minute: 0)) ?? Date()
     @State private var alertSound = "Default"
 
-    private var timeLabel: String { reminderTime.formatted(date: .omitted, time: .shortened) }
-
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 15) {
@@ -1494,7 +1512,9 @@ struct NotificationSettingsScreen: View {
                         DatePicker("", selection: $reminderTime, displayedComponents: .hourAndMinute)
                             .labelsHidden().tint(AppPalette.purple)
                             .onChange(of: reminderTime) { _, value in
-                                store.setSetting("reminderTime", value.formatted(.dateTime.hour().minute()))
+                                let formatter = DateFormatter()
+                                formatter.dateFormat = "HH:mm"
+                                store.setSetting("reminderTime", formatter.string(from: value))
                             }
                     }
                     .padding(12)
