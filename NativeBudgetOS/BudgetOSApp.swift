@@ -42,8 +42,11 @@ final class BudgetStore: ObservableObject {
     init() {
         load()
         // Keep the palette's shared appearance source aligned with persisted app settings.
-        let storedMode = (db["settings"] as? [String: Any])?["mode"] as? String ?? "dark"
+        let startupSettings = db["settings"] as? [String: Any] ?? [:]
+        let storedMode = startupSettings["mode"] as? String ?? "dark"
+        let storedVisualTheme = startupSettings["visualTheme"] as? String ?? "purple"
         UserDefaults.standard.set(storedMode, forKey: "budgetos.appearance.mode")
+        UserDefaults.standard.set(storedVisualTheme, forKey: "budgetos.visualTheme")
     }
 
     private func load() {
@@ -412,13 +415,13 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     // Pull-to-refresh sync: the newest Drive backup is the source of truth.
     // When no remote backup exists yet, seed Drive with this device's local data.
     func syncFromCloud(store: BudgetStore) async {
+        guard isSignedIn else {
+            statusMessage = "Connect Google Drive in Settings to sync your data."
+            return
+        }
         let settings = store.db["settings"] as? [String: Any] ?? [:]
         if (settings["syncWifiOnly"] as? Bool ?? true) && !isWiFiAvailable {
             statusMessage = "Waiting for Wi-Fi. Wi-Fi-only sync is enabled in Settings."
-            return
-        }
-        guard isSignedIn else {
-            statusMessage = "Connect Google Drive in Settings to sync your data."
             return
         }
         guard !isBusy else { return }
@@ -1660,7 +1663,10 @@ struct BackupSettingsScreen: View {
                       contentType: .json, defaultFilename: "BudgetOS-Backup") { result in
             switch result {
             case .success:
-                store.setSetting("lastBackupAt", value: ISO8601DateFormatter().string(from: Date()))
+                var settings = store.db["settings"] as? [String: Any] ?? [:]
+                settings["lastBackupAt"] = ISO8601DateFormatter().string(from: Date())
+                store.db["settings"] = settings
+                store.persist(syncable: false)
                 message = "Backup downloaded."
             case .failure(let error): message = error.localizedDescription
             }
@@ -1973,9 +1979,23 @@ struct AboutBudgetOSScreen: View {
                     HStack { Text("Build").foregroundStyle(AppPalette.muted); Spacer(); Text(build).fontWeight(.semibold) }.font(.system(size: 12)).padding(12)
                 }
                 SettingsSectionCard("Support") {
-                    SettingsActionRow(title: "Privacy & data", subtitle: "Your data is stored locally unless you enable sync", symbol: "hand.raised") {}
+                    HStack(spacing: 11) {
+                        Image(systemName: "hand.raised").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Privacy & Data").font(.system(size: 12, weight: .semibold))
+                            Text("Your data stays on this device unless you enable Google Drive Sync.")
+                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                    }.padding(12)
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
-                    SettingsActionRow(title: "BudgetOS support", subtitle: "Help and product information", symbol: "questionmark.circle") {}
+                    HStack(spacing: 11) {
+                        Image(systemName: "questionmark.circle").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("BudgetOS Support").font(.system(size: 12, weight: .semibold))
+                            Text("Native iOS edition · Plan · Track · Grow")
+                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                    }.padding(12)
                 }
             }
             .padding(20)
