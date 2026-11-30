@@ -1785,6 +1785,7 @@ enum NativeSheet: Identifiable, Equatable {
 struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
+    @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
 
@@ -1960,9 +1961,17 @@ struct DashboardScreen: View {
             HStack {
                 Text("REMAINING BALANCE").font(.system(size: 10, weight: .bold)).tracking(1.4).foregroundStyle(.white.opacity(0.78))
                 Spacer()
-                Text("💰").font(.system(size: 28))
+                Button {
+                    hideRemainingValue.toggle()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Image(systemName: hideRemainingValue ? "eye.slash" : "eye")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                }.buttonStyle(.plain)
+                Text("💰").font(.system(size: 25))
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideIncomeValue, fontSize: 33, color: .white).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
             HStack(spacing: 8) {
                 Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
                 Spacer(minLength: 4)
@@ -3791,15 +3800,13 @@ private struct AnimatedMoneyText: View {
     let fontSize: CGFloat
     let color: Color
     @State private var animatedAmount = 0.0
-    @State private var revealedText = ""
-    @State private var revealTask: Task<Void, Never>?
 
     var body: some View {
         Group {
             if hidden {
                 Text("••••••")
             } else {
-                Text(revealedText.isEmpty ? money(animatedAmount) : revealedText)
+                Text(money(animatedAmount))
                     .contentTransition(.numericText())
             }
         }
@@ -3809,27 +3816,13 @@ private struct AnimatedMoneyText: View {
         .minimumScaleFactor(0.7)
         .onAppear { animate(to: amount) }
         .onChange(of: amount) { _, newValue in animate(to: newValue) }
-        .onChange(of: hidden) { _, isHidden in
+        .onChange(of: hidden) { _, _ in
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if !isHidden { animate(to: amount) }
         }
-        .onDisappear { revealTask?.cancel() }
     }
 
     private func animate(to value: Double) {
-        revealTask?.cancel()
-        revealedText = ""
         withAnimation(.easeOut(duration: 0.95)) { animatedAmount = value }
-        let finalText = money(value)
-        revealTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(950))
-            guard !Task.isCancelled else { return }
-            for index in 1...finalText.count {
-                guard !Task.isCancelled else { return }
-                try? await Task.sleep(for: .milliseconds(32))
-                revealedText = String(finalText.prefix(index))
-            }
-        }
     }
 }
 struct ProgressCard: View {
