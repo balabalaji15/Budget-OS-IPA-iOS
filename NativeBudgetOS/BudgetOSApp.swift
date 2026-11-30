@@ -2208,7 +2208,8 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isAtTop = true
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    private let triggerDistance: CGFloat = 82
+    // Require a deliberate, long pull so ordinary scrolling never starts cloud sync.
+    private let triggerDistance: CGFloat = 155
     private let headerHeight: CGFloat = 142
 
     var body: some View {
