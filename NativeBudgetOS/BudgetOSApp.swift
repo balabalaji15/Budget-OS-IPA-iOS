@@ -1708,12 +1708,22 @@ struct DashboardScreen: View {
     let onRefresh: () async -> Void
 
     private var fixedLoans: [(String, String, Double)] {
-        if !store.loans.isEmpty {
-            return store.loans.map { (($0["name"] as? String) ?? "EMI", ($0["icon"] as? String) ?? "💳", number($0["emi"])) }
+        let loanItems: [(String, String, Double)] = store.loans.map {
+            (($0["name"] as? String) ?? "EMI", ($0["icon"] as? String) ?? "💳", number($0["emi"]))
         }
-        return store.categories.filter { ($0["fixedEnabled"] as? Bool) == true }.map {
-            (($0["name"] as? String) ?? "Fixed", ($0["icon"] as? String) ?? "💳", number($0["budget"]))
-        }
+        let fixedCategoryItems: [(String, String, Double)] = store.categories
+            .filter { ($0["fixedEnabled"] as? Bool) == true }
+            .map {
+                (($0["name"] as? String) ?? "Fixed", ($0["icon"] as? String) ?? "💳", number($0["budget"]))
+            }
+        // Show every fixed commitment, while avoiding duplicate rows when a loan
+        // and its linked fixed category share the same name.
+        var combined = loanItems
+        let existingNames = Set(loanItems.map { $0.0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        combined.append(contentsOf: fixedCategoryItems.filter {
+            !existingNames.contains($0.0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        })
+        return combined
     }
     private var livingCategories: [[String: Any]] {
         store.categories.filter {
@@ -1742,7 +1752,7 @@ struct DashboardScreen: View {
                     MetricCard(title: "Spent", amount: money(store.expenses), symbol: "arrow.up.right", tint: AppPalette.pink)
                 }
                 HStack {
-                    Text("Fixed EMI commitments").font(.system(size: 17, weight: .bold))
+                    Text("Fixed commitments").font(.system(size: 17, weight: .bold))
                     Spacer()
                     Text("Monthly").font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.muted)
                 }
@@ -1756,7 +1766,7 @@ struct DashboardScreen: View {
                                 iconTile(item.1)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.0).font(.system(size: 13, weight: .semibold))
-                                    Text("EMI · Fixed").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                    Text("Fixed commitment").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                                 }
                                 Spacer()
                                 Text(money(item.2)).font(.system(size: 13, weight: .semibold))
@@ -1784,11 +1794,25 @@ struct DashboardScreen: View {
                     } else {
                         ForEach(Array(livingCategories.enumerated()), id: \.offset) { index, item in
                             let title = (item["name"] as? String) ?? "Expense"
+                            let planned = number(item["budget"])
+                            let actualSpent = spent(for: title)
+                            let budgetRemaining = planned - actualSpent
                             HStack(spacing: 11) {
                                 iconTile((item["icon"] as? String) ?? "•")
-                                Text(title).font(.system(size: 13, weight: .medium))
-                                Spacer()
-                                Text(money(spent(for: title))).font(.system(size: 13, weight: .semibold))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(title).font(.system(size: 13, weight: .medium))
+                                    Text("\(money(actualSpent)) spent of \(money(planned))")
+                                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                        .lineLimit(1).minimumScaleFactor(0.8)
+                                }
+                                Spacer(minLength: 6)
+                                VStack(alignment: .trailing, spacing: 3) {
+                                    Text(money(max(0, budgetRemaining)))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(budgetRemaining < 0 ? AppPalette.pink : AppPalette.green)
+                                    Text(budgetRemaining < 0 ? "Over budget" : "Remaining")
+                                        .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                                }
                             }.padding(.horizontal, 12).padding(.vertical, 8)
                             if index < livingCategories.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
                         }
