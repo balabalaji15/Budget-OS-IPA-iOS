@@ -1702,7 +1702,10 @@ struct BudgetOSRootView: View {
     }
 
     private func dockButton(_ value: BudgetTab) -> some View {
-        Button { tab = value } label: {
+        Button {
+            if tab != value { UISelectionFeedbackGenerator().selectionChanged() }
+            tab = value
+        } label: {
             VStack(spacing: 4) {
                 Image(systemName: value.symbol).font(.system(size: 18, weight: .semibold))
                 Text(value.rawValue).font(.system(size: 10, weight: .medium)).lineLimit(1)
