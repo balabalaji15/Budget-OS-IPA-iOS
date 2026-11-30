@@ -2209,6 +2209,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isDragging = false
     @State private var isRefreshing = false
     @State private var didTriggerPullHaptic = false
+    @State private var isAtTop = true
 
     private let triggerDistance: CGFloat = 82
     private let headerHeight: CGFloat = 154
@@ -2228,8 +2229,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
         }
         .coordinateSpace(name: "BudgetOSCloudRefreshScroll")
         .onPreferenceChange(CloudRefreshOffsetPreferenceKey.self) { value in
+            isAtTop = value >= -1
             let distance = max(0, value)
-            pullDistance = distance
+            if !isDragging { pullDistance = distance }
             if isDragging {
                 maxPullDistance = max(maxPullDistance, distance)
                 if distance >= triggerDistance && !didTriggerPullHaptic {
@@ -2242,14 +2244,22 @@ struct CloudRefreshableScrollView<Content: View>: View {
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 4)
-                .onChanged { _ in
+                .onChanged { gesture in
                     if !isDragging {
                         isDragging = true
-                        maxPullDistance = pullDistance
+                        maxPullDistance = 0
+                    }
+                    if isAtTop && gesture.translation.height > 0 {
+                        pullDistance = gesture.translation.height
+                        maxPullDistance = max(maxPullDistance, pullDistance)
+                        if pullDistance >= triggerDistance && !didTriggerPullHaptic {
+                            didTriggerPullHaptic = true
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        }
                     }
                 }
                 .onEnded { _ in
-                    let shouldRefresh = max(maxPullDistance, pullDistance) >= triggerDistance
+                    let shouldRefresh = isAtTop && max(maxPullDistance, pullDistance) >= triggerDistance
                         && !isRefreshing
                     isDragging = false
                     if shouldRefresh {
