@@ -19,6 +19,7 @@ struct BudgetOSNativeApp: App {
                 .environmentObject(store)
                 .environmentObject(drive)
                 .preferredColorScheme(store.isLight ? .light : .dark)
+                .tint(AppPalette.lavender)
                 .background(AppPalette.background.ignoresSafeArea())
         }
     }
@@ -37,7 +38,11 @@ final class BudgetStore: ObservableObject {
     private let key = "budgetos-local-v1"
     private let legacyKey = "budgetos-webview-v3"
 
-    init() { load() }
+    init() {
+        load()
+        // Keep the palette's shared appearance source aligned with persisted app settings.
+        UserDefaults.standard.set(isLight ? "light" : "dark", forKey: "budgetos.appearance.mode")
+    }
 
     private func load() {
         let defaults = UserDefaults.standard
@@ -4138,7 +4143,7 @@ enum AppPalette {
     }
     static var stroke: Color { isLightTheme ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856) }
     static var purple: Color { Color(hex: 0x823CFF) }
-    static let pink = Color(hex: 0xD7B9FF)
+    static var pink: Color { isLightTheme ? Color(hex: 0xB12DB8) : Color(hex: 0xD7B9FF) }
     static var lavender: Color { isLightTheme ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF) }
     static var green: Color { isLightTheme ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
     static var muted: Color { isLightTheme ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
