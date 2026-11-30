@@ -1930,7 +1930,7 @@ struct DashboardScreen: View {
                         .foregroundStyle(AppPalette.lavender)
                 }.buttonStyle(.plain)
             }
-            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text, refreshTrigger: refreshCountTrigger)
+            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text, refreshTrigger: refreshCountTrigger, deferAmountChangesUntilRefresh: true)
                 .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1967,7 +1967,7 @@ struct DashboardScreen: View {
                 }.buttonStyle(.plain)
                 Text("💰").font(.system(size: 25))
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white, refreshTrigger: refreshCountTrigger).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white, refreshTrigger: refreshCountTrigger, deferAmountChangesUntilRefresh: true).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
             HStack(spacing: 8) {
                 Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
                 Spacer(minLength: 4)
@@ -3928,6 +3928,7 @@ private struct AnimatedMoneyText: View {
     let fontSize: CGFloat
     let color: Color
     var refreshTrigger: Int = 0
+    var deferAmountChangesUntilRefresh: Bool = false
     @State private var animatedAmount: Double?
     @State private var lastRefreshTrigger = 0
 
@@ -3948,6 +3949,7 @@ private struct AnimatedMoneyText: View {
             if animatedAmount == nil { animatedAmount = amount }
         }
         .onChange(of: amount) { _, newValue in
+            guard !deferAmountChangesUntilRefresh else { return }
             guard animatedAmount != nil else { animatedAmount = newValue; return }
             animate(to: newValue)
         }
