@@ -1843,7 +1843,7 @@ struct DashboardScreen: View {
                                     Text("Fixed commitment").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                                 }
                                 Spacer()
-                                Text(money(item.2)).font(.system(size: 13, weight: .semibold))
+                                Text(money(item.2)).font(.system(size: 13, weight: .semibold)).foregroundStyle(item.2 < 0 ? AppPalette.pink : AppPalette.text)
                             }.padding(.horizontal, 12).padding(.vertical, 8)
                             if index < fixedLoans.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
                         }
@@ -1901,7 +1901,7 @@ struct DashboardScreen: View {
                 HStack {
                     Text("Budget balance").font(.system(size: 17, weight: .semibold))
                     Spacer()
-                    Text(money(remaining)).font(.system(size: 21, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: 0x24E7C1))
+                    Text(money(remaining)).font(.system(size: 21, weight: .bold, design: .rounded)).foregroundStyle(remaining < 0 ? AppPalette.pink : Color(hex: 0x24E7C1))
                 }
                 .padding(.horizontal, 17).padding(.vertical, 18)
                 .background(LinearGradient(colors: [Color(hex: 0x064A3C), Color(hex: 0x06352E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
@@ -2909,7 +2909,7 @@ struct NetWorthScreen: View {
                             Spacer()
                             Text(money(number(item["balance"] ?? item["amount"])))
                                 .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(AppPalette.text)
+                                .foregroundStyle(number(item["balance"] ?? item["amount"]) < 0 ? AppPalette.pink : AppPalette.text)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(AppPalette.muted)
@@ -2986,7 +2986,7 @@ struct NetWorthScreen: View {
             }
             Spacer()
             AnimatedMoneyText(amount: number(item[amountKey]), hidden: hideNetWorthValues, fontSize: 13, color: AppPalette.text)
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+                .font(.system(size: 13, weight: .semibold))
         }
         .padding(12)
     }
@@ -3271,7 +3271,7 @@ struct NativeFormSheet: View {
                 } label: {
                     HStack {
                         Text("\((item["icon"] as? String) ?? "•") \(title)")
-                        Text("Remaining \(money(budget - used))")
+                        Text("Remaining \(money(budget - used))").foregroundStyle(budget - used < 0 ? AppPalette.pink : AppPalette.green)
                     }
                 }
             }
@@ -3911,7 +3911,7 @@ struct MetricCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(tint)
-            Text(amount).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(amount).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(amount.trimmingCharacters(in: .whitespaces).hasPrefix("-") ? AppPalette.pink : AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
                 .animation(.snappy(duration: 0.58), value: amount)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).nativeCard()
@@ -3931,6 +3931,7 @@ private struct AnimatedMoneyText: View {
                 Text("••••••")
             } else {
                 Text(money(animatedAmount ?? amount))
+                    .foregroundStyle((animatedAmount ?? amount) < 0 ? AppPalette.pink : color)
                     .contentTransition(.numericText())
             }
         }
@@ -3939,14 +3940,16 @@ private struct AnimatedMoneyText: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .onAppear {
-            if animatedAmount == nil { animatedAmount = amount }
+            // Count up quickly whenever this value's screen becomes visible.
+            animatedAmount = 0
+            withAnimation(.easeOut(duration: 0.38).delay(0.03)) {
+                animatedAmount = amount
+            }
         }
-        // Each value animates independently, only when that value actually changes.
-        // This works on every screen, including values updated by cloud restore.
+        // Each value also animates independently when its actual value changes.
         .onChange(of: amount) { _, newValue in
-            guard animatedAmount != nil else { animatedAmount = newValue; return }
             guard abs(newValue - (animatedAmount ?? newValue)) > 0.005 else { return }
-            withAnimation(.easeOut(duration: 0.58)) {
+            withAnimation(.easeOut(duration: 0.38)) {
                 animatedAmount = newValue
             }
         }
@@ -3972,7 +3975,7 @@ struct CategoryRow: View {
             Text((category["icon"] as? String) ?? "•")
             Text((category["name"] as? String) ?? "Category").font(.system(size: 13, weight: .medium))
             Spacer()
-            Text(money(number(category["budget"]))).font(.system(size: 13, weight: .semibold))
+            Text(money(number(category["budget"]))).font(.system(size: 13, weight: .semibold)).foregroundStyle(number(category["budget"]) < 0 ? AppPalette.pink : AppPalette.text)
         }.padding(12).nativeCard()
     }
 }
