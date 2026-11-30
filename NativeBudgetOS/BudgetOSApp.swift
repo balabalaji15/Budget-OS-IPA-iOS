@@ -2049,7 +2049,14 @@ private struct AboutNavigationRow<Destination: View>: View {
     let title: String
     let subtitle: String
     let symbol: String
-    @ViewBuilder let destination: Destination
+    let destination: Destination
+
+    init(title: String, subtitle: String, symbol: String, @ViewBuilder destination: () -> Destination) {
+        self.title = title
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.destination = destination()
+    }
 
     var body: some View {
         NavigationLink {
