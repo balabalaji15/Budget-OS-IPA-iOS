@@ -229,10 +229,23 @@ final class BudgetStore: ObservableObject {
     }
 
     func restore(_ data: Data, syncable: Bool = true) throws {
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              object["categories"] is [[String: Any]], object["entries"] is [[String: Any]] else {
-            throw NSError(domain: "BudgetOS", code: 1, userInfo: [NSLocalizedDescriptionKey: "This backup is not a supported BudgetOS backup."])
+        let decoded = try JSONSerialization.jsonObject(with: data)
+        guard var object = decoded as? [String: Any] else {
+            throw NSError(domain: "BudgetOS", code: 1, userInfo: [NSLocalizedDescriptionKey: "The selected file is not a valid BudgetOS JSON backup."])
         }
+
+        // Accept both the plain local export and the versioned Google Drive backup envelope.
+        if object["app"] as? String == "BudgetOS",
+           object["formatVersion"] as? Int == 1,
+           let wrappedData = object["data"] as? [String: Any] {
+            object = wrappedData
+        }
+
+        guard object["categories"] is [[String: Any]],
+              object["entries"] is [[String: Any]] else {
+            throw NSError(domain: "BudgetOS", code: 2, userInfo: [NSLocalizedDescriptionKey: "This JSON file does not contain a supported BudgetOS backup. Choose a BudgetOS backup exported from the app."])
+        }
+
         db = object
         normalize()
         persist(syncable: syncable)
@@ -1672,8 +1685,14 @@ struct BackupSettingsScreen: View {
             showingMessage = true
         }
         .fileImporter(isPresented: $importBackup, allowedContentTypes: [.json]) { result in
-            do { importedData = try Data(contentsOf: result.get()); confirmRestore = true }
-            catch { message = error.localizedDescription; showingMessage = true }
+            do {
+                let url = try result.get()
+                importedData = try readImportedBackup(from: url)
+                confirmRestore = true
+            } catch {
+                message = "Couldn't read this backup file: \(error.localizedDescription)"
+                showingMessage = true
+            }
         }
         .alert("Restore this backup?", isPresented: $confirmRestore) {
             Button("Cancel", role: .cancel) { importedData = nil }
@@ -1844,8 +1863,14 @@ struct ManageDataSettingsScreen: View {
             showingMessage = true
         }
         .fileImporter(isPresented: $importData, allowedContentTypes: [.json]) { result in
-            do { importedData = try Data(contentsOf: result.get()); confirmRestore = true }
-            catch { message = error.localizedDescription; showingMessage = true }
+            do {
+                let url = try result.get()
+                importedData = try readImportedBackup(from: url)
+                confirmRestore = true
+            } catch {
+                message = "Couldn't read this backup file: \(error.localizedDescription)"
+                showingMessage = true
+            }
         }
         .alert("Import BudgetOS data?", isPresented: $confirmRestore) {
             Button("Cancel", role: .cancel) { importedData = nil }
@@ -2611,8 +2636,15 @@ struct BudgetOSRootView: View {
                 .presentationDetents([.large])
         }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
-            do { let url = try result.get(); let data = try Data(contentsOf: url); try store.restore(data) }
-            catch { store.alertMessage = error.localizedDescription; store.showingAlert = true }
+            do {
+                let url = try result.get()
+                let data = try readImportedBackup(from: url)
+                try store.restore(data)
+                store.alertMessage = "BudgetOS backup imported successfully."
+            } catch {
+                store.alertMessage = "Import failed: \(error.localizedDescription)"
+            }
+            store.showingAlert = true
         }
         .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BudgetOS-Backup") { _ in }
         .alert("BudgetOS", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
@@ -5521,6 +5553,33 @@ extension UIApplication {
         connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController
     }
 }
+// Read Files app / iCloud Drive documents while their security-scoped access is active.
+func readImportedBackup(from url: URL) throws -> Data {
+    let didStartAccessing = url.startAccessingSecurityScopedResource()
+    defer {
+        if didStartAccessing { url.stopAccessingSecurityScopedResource() }
+    }
+
+    var coordinationError: NSError?
+    var readError: Error?
+    var fileData: Data?
+    let coordinator = NSFileCoordinator()
+    coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { coordinatedURL in
+        do {
+            fileData = try Data(contentsOf: coordinatedURL, options: .mappedIfSafe)
+        } catch {
+            readError = error
+        }
+    }
+
+    if let coordinationError { throw coordinationError }
+    if let readError { throw readError }
+    guard let fileData, !fileData.isEmpty else {
+        throw NSError(domain: "BudgetOS", code: 3, userInfo: [NSLocalizedDescriptionKey: "The selected file is empty or could not be accessed."])
+    }
+    return fileData
+}
+
 struct BudgetBackupDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
     var data: Data
