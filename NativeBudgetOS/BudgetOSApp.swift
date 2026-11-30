@@ -4502,7 +4502,7 @@ struct DestinationDetailScreen: View {
 
                 SettingsSectionCard("Theme Style") {
                     VStack(spacing: 0) {
-                        ForEach(Array(visualThemes.enumerated()), id: \.element.id) { index, theme in
+                        ForEach(Array(visualThemes.enumerated()), id: \.offset) { index, theme in
                             Button {
                                 selectedVisualTheme = theme.id
                                 UserDefaults.standard.set(theme.id, forKey: "budgetos.visualTheme")
@@ -4552,7 +4552,7 @@ struct DestinationDetailScreen: View {
             NavigationStack {
                 ScrollView {
                     VStack(spacing: 8) {
-                        ForEach(visualThemes, id: \.id) { theme in
+                        ForEach(Array(visualThemes.enumerated()), id: \.offset) { index, theme in
                             Button {
                                 selectedVisualTheme = theme.id
                                 UserDefaults.standard.set(theme.id, forKey: "budgetos.visualTheme")
@@ -4577,7 +4577,7 @@ struct DestinationDetailScreen: View {
                 .navigationTitle("Accent Color")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .navigationBarTrailing) {
                         Button("Done") { showAccentColorOptions = false }
                     }
                 }
