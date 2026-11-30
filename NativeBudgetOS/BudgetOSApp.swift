@@ -1306,7 +1306,7 @@ struct SettingsActionRow: View {
 
 struct SettingsSectionCard<Content: View>: View {
     let title: String
-    @ViewBuilder let content: Content
+    let content: Content
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
@@ -2017,10 +2017,10 @@ struct BudgetOSRootView: View {
 
                         Group {
                             switch tab {
-                            case .home: DashboardScreen(onOpen: open, onRefresh: { await drive.syncFromCloud(store: store) })
-                            case .budget: BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await drive.syncFromCloud(store: store) })
-                            case .spending: SpendingScreen(onRefresh: { await drive.syncFromCloud(store: store) })
-                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onRefresh: { await drive.syncFromCloud(store: store) })
+                            case .home: DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
+                            case .budget: BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
+                            case .spending: SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
+                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onRefresh: { await syncFromCloudIfEnabled() })
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2094,7 +2094,7 @@ struct BudgetOSRootView: View {
                         Button {
                             authenticateToUnlock()
                         } label: {
-                            Label("Unlock with Face ID", systemImage: "faceid")
+                            Label("Unlock with Face ID or Passcode", systemImage: "lock.fill")
                                 .font(.system(size: 15, weight: .semibold))
                                 .frame(maxWidth: .infinity).padding(.vertical, 13)
                         }
@@ -2124,7 +2124,8 @@ struct BudgetOSRootView: View {
             }
         }
         .onChange(of: store.syncRevision) { _, _ in
-            guard drive.isSignedIn else { return }
+            let settings = store.db["settings"] as? [String: Any] ?? [:]
+            guard drive.isSignedIn, settings["autoBackup"] as? Bool ?? true else { return }
             Task { await drive.backup(store: store) }
         }
         .onChange(of: drive.isSignedIn) { _, connected in
@@ -2132,21 +2133,29 @@ struct BudgetOSRootView: View {
             Task {
                 // Let the interactive sign-in/Keychain restore finish before starting Drive sync.
                 await Task.yield()
-                await drive.syncFromCloud(store: store)
+                await syncFromCloudIfEnabled()
             }
         }
+    }
+
+    private func syncFromCloudIfEnabled() async {
+        let settings = store.db["settings"] as? [String: Any] ?? [:]
+        guard settings["dataSyncEnabled"] as? Bool ?? true else {
+            drive.statusMessage = "Data Sync is turned off in Settings."
+            return
+        }
+        await drive.syncFromCloud(store: store)
     }
 
     private func authenticateToUnlock() {
         let context = LAContext()
         var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error),
-              context.biometryType == .faceID else {
-            store.alertMessage = "Face ID is unavailable. Enable Face ID in iPhone Settings to unlock BudgetOS."
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            store.alertMessage = error?.localizedDescription ?? "Device authentication is unavailable."
             store.showingAlert = true
             return
         }
-        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock BudgetOS with Face ID") { success, _ in
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock BudgetOS") { success, _ in
             DispatchQueue.main.async { isLocked = !success }
         }
     }
@@ -4215,6 +4224,7 @@ struct DestinationDetailScreen: View {
     @State private var goalTarget = ""
     @State private var recurringName = ""
     @State private var recurringAmount = ""
+    @State private var recurringFrequency = "Monthly"
     @State private var cardName = ""
     @State private var cardLast4 = ""
     @State private var profileName = ""
