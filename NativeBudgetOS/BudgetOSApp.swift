@@ -3751,71 +3751,156 @@ struct DestinationDetailScreen: View {
         }
     }
     private var settingsView: some View { SettingsScreen() }
+    @AppStorage("budgetos.visualTheme") private var selectedVisualTheme = "purple"
+    @AppStorage("budgetos.appearance.mode") private var selectedAppearanceMode = "dark"
+
     private var appearanceView: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Theme mode").font(.system(size: 15, weight: .bold))
-            HStack(spacing: 10) {
-                Button("Dark theme") { store.setSetting("mode", value: "dark") }
-                    .buttonStyle(.borderedProminent)
-                Button("Light theme") { store.setSetting("mode", value: "light") }
-                    .buttonStyle(.bordered)
+        ZStack {
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    Ellipse().fill(AppPalette.purple.opacity(0.18)).frame(width: 250, height: 90).blur(radius: 35)
+                    Spacer()
+                }
+                Spacer()
+                Ellipse().fill(AppPalette.purple.opacity(0.22)).frame(height: 32).blur(radius: 20)
             }
+            .allowsHitTesting(false)
 
-            Text("Customise Appearance").font(.system(size: 17, weight: .bold)).padding(.top, 8)
-            Text("Choose a colour palette for your BudgetOS cards, backgrounds and accents.")
-                .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 4) {
+                    Text("Appearance").font(.system(size: 25, weight: .bold))
+                    Text("Customize the look and feel of the app.")
+                        .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 16)
 
-            themeOption(
-                id: "neon-teal",
-                title: "Neon Teal",
-                subtitle: "Deep Teal · Neon Lime · Electric Pink",
-                colors: [Color(hex: 0x071B1B), Color(hex: 0xC8FF27), Color(hex: 0xF05BEA)]
-            )
-            themeOption(
-                id: "cobalt-acid",
-                title: "Cobalt Acid",
-                subtitle: "Midnight Black · Electric Cobalt · Acid Lime",
-                colors: [Color(hex: 0x030407), Color(hex: 0x1558C9), Color(hex: 0xD4FF24)]
-            )
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        appearanceSectionIcon("moon", colors: [Color(hex: 0x353044), Color(hex: 0x1E1830)])
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Theme Mode").font(.system(size: 16, weight: .bold))
+                            Text("Choose your preferred app theme.").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        modeOption(id: "dark", title: "Dark Theme", symbol: "moon.fill")
+                        modeOption(id: "light", title: "Light Theme", symbol: "sun.max.fill")
+                    }
+                }
+                .padding(14).nativeCard()
+
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        appearanceSectionIcon("paintpalette.fill", colors: [Color(hex: 0x7134B8), Color(hex: 0x32134F)])
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Theme Style").font(.system(size: 16, weight: .bold))
+                            Text("Pick a colour theme for the app.").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        themeOption(id: "purple", title: "Purple", colors: [Color(hex: 0x823CFF), Color(hex: 0xD7B9FF), Color(hex: 0x5424C8)])
+                        themeOption(id: "neon-flow", title: "Neon Flow", colors: [Color(hex: 0x071B1B), Color(hex: 0xC8FF27), Color(hex: 0xF05BEA)])
+                        themeOption(id: "blue", title: "Blue", colors: [Color(hex: 0x06162C), Color(hex: 0x1558C9), Color(hex: 0x38C8F4)])
+                        themeOption(id: "cobalt-lime", title: "Cobalt Lime", colors: [Color(hex: 0x030407), Color(hex: 0x1558C9), Color(hex: 0xD4FF24)])
+                    }
+                }
+                .padding(14).nativeCard()
+            }
         }
     }
 
-    private func themeOption(id: String, title: String, subtitle: String, colors: [Color]) -> some View {
-        let selected = (store.db["theme"] as? String ?? "purple") == id
+    private func appearanceSectionIcon(_ symbol: String, colors: [Color]) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 23, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: 48, height: 48)
+            .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func modeOption(id: String, title: String, symbol: String) -> some View {
+        let selected = selectedAppearanceMode == id
         return Button {
+            selectedAppearanceMode = id
+            store.setSetting("mode", value: id)
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            VStack(spacing: 10) {
+                HStack {
+                    Spacer()
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 19)).foregroundStyle(selected ? AppPalette.text : AppPalette.muted)
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: symbol).font(.system(size: 19))
+                    miniThemePhone(background: id == "dark" ? Color(hex: 0x171522) : Color(hex: 0xF5F4FA),
+                                   accent: id == "dark" ? Color(hex: 0xA9A4B7) : Color(hex: 0xC9C7D2),
+                                   light: id == "light")
+                }
+                Text(title).font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(AppPalette.text)
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 128)
+            .background(selected ? AppPalette.purple.opacity(0.10) : AppPalette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? AppPalette.text : AppPalette.stroke, lineWidth: selected ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func themeOption(id: String, title: String, colors: [Color]) -> some View {
+        let selected = selectedVisualTheme == id
+        return Button {
+            selectedVisualTheme = id
             store.db["theme"] = id
             UserDefaults.standard.set(id, forKey: "budgetos.visualTheme")
             UISelectionFeedbackGenerator().selectionChanged()
             store.persist()
         } label: {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 7) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title).font(.system(size: 15, weight: .bold))
-                        Text(subtitle).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.72))
-                    }
                     Spacer()
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(selected ? colors[1] : .white.opacity(0.65))
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(selected ? AppPalette.text : AppPalette.muted)
                 }
-                HStack(spacing: 0) {
+                miniThemePhone(background: colors[0], accent: colors[1], light: false)
+                    .frame(height: 66)
+                Text(title).font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 5) {
                     ForEach(Array(colors.enumerated()), id: \.offset) { item in
-                        item.element.frame(maxWidth: .infinity).frame(height: 34)
+                        Circle().fill(item.element).frame(width: 15, height: 15)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 9))
             }
-            .foregroundStyle(.white)
-            .padding(14)
+            .foregroundStyle(AppPalette.text)
+            .frame(maxWidth: .infinity, minHeight: 145)
+            .padding(9)
             .background(
-                LinearGradient(colors: [colors[0], colors[0].opacity(0.82), colors[1].opacity(0.28)],
+                LinearGradient(colors: [colors[0].opacity(0.72), colors[0].opacity(0.36)],
                                startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: RoundedRectangle(cornerRadius: 16)
             )
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? colors[1] : AppPalette.stroke, lineWidth: selected ? 2 : 1))
         }
         .buttonStyle(.plain)
+    }
+
+    private func miniThemePhone(background: Color, accent: Color, light: Bool) -> some View {
+        VStack(spacing: 5) {
+            Capsule().fill(light ? Color(hex: 0xA6A4AE) : Color.white.opacity(0.48)).frame(width: 24, height: 3)
+            ForEach(0..<3, id: \.self) { index in
+                HStack(spacing: 4) {
+                    Circle().fill(accent).frame(width: 5, height: 5)
+                    Capsule().fill(light ? Color(hex: 0xD4D2DC) : Color.white.opacity(0.20)).frame(height: 4)
+                }
+            }
+        }
+        .padding(7)
+        .frame(width: 54, height: 76)
+        .background(background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(accent.opacity(0.8), lineWidth: 1.2))
     }
     private var goalsView: some View {
         VStack(alignment: .leading, spacing: 10) {
