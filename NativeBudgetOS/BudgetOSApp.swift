@@ -1778,6 +1778,7 @@ struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
+    @State private var refreshCountTrigger = 0
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
 
@@ -1810,7 +1811,10 @@ struct DashboardScreen: View {
     private var remaining: Double { store.monthlyIncome - store.expenses }
 
     var body: some View {
-        CloudRefreshableScrollView(onRefresh: onRefresh) {
+        CloudRefreshableScrollView(onRefresh: {
+            await onRefresh()
+            refreshCountTrigger += 1
+        }) {
             VStack(alignment: .leading, spacing: 15) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -1926,7 +1930,7 @@ struct DashboardScreen: View {
                         .foregroundStyle(AppPalette.lavender)
                 }.buttonStyle(.plain)
             }
-            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text)
+            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text, refreshTrigger: refreshCountTrigger)
                 .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1963,7 +1967,7 @@ struct DashboardScreen: View {
                 }.buttonStyle(.plain)
                 Text("💰").font(.system(size: 25))
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white, refreshTrigger: refreshCountTrigger).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
             HStack(spacing: 8) {
                 Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
                 Spacer(minLength: 4)
@@ -2202,9 +2206,10 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isRefreshing = false
     @State private var didTriggerPullHaptic = false
     @State private var isAtTop = true
+    @State private var refreshHeaderHeight: CGFloat = 0
 
     private let triggerDistance: CGFloat = 82
-    private let headerHeight: CGFloat = 154
+    private let headerHeight: CGFloat = 142
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -2216,6 +2221,14 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     )
                 }
                 .frame(height: 0)
+
+                if refreshHeaderHeight > 0.5 {
+                    CloudRefreshAnimation(isRefreshing: isRefreshing)
+                        .frame(height: refreshHeaderHeight)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        .transition(.identity)
+                }
                 content()
             }
         }
@@ -2244,6 +2257,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     if isAtTop && gesture.translation.height > 0 {
                         pullDistance = gesture.translation.height
                         maxPullDistance = max(maxPullDistance, pullDistance)
+                        refreshHeaderHeight = min(headerHeight, pullDistance * 0.92)
                         if pullDistance >= triggerDistance && !didTriggerPullHaptic {
                             didTriggerPullHaptic = true
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -2258,23 +2272,14 @@ struct CloudRefreshableScrollView<Content: View>: View {
                         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
                         Task { await runRefresh() }
                     } else {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                            refreshHeaderHeight = 0
+                        }
                         maxPullDistance = 0
                         didTriggerPullHaptic = false
                     }
                 }
         )
-        .overlay(alignment: .top) {
-            if isRefreshing || pullDistance > 8 {
-                CloudRefreshAnimation(isRefreshing: isRefreshing)
-                    .frame(height: headerHeight)
-                    .frame(maxWidth: .infinity)
-                    .offset(y: isRefreshing ? 0 : -max(0, headerHeight - pullDistance * 1.7))
-                    .transition(.opacity)
-                    .zIndex(2)
-            }
-        }
-        .animation(.spring(response: 0.34, dampingFraction: 0.84), value: isRefreshing)
-        .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.9), value: pullDistance > 8)
     }
 
     @MainActor
@@ -2282,6 +2287,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
         guard !isRefreshing else { return }
         isRefreshing = true
         didTriggerPullHaptic = false
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+            refreshHeaderHeight = headerHeight
+        }
         let startedAt = Date()
         await onRefresh()
         let elapsed = Date().timeIntervalSince(startedAt)
@@ -2289,6 +2297,11 @@ struct CloudRefreshableScrollView<Content: View>: View {
         if elapsed < minimumDisplayTime {
             try? await Task.sleep(nanoseconds: UInt64((minimumDisplayTime - elapsed) * 1_000_000_000))
         }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        withAnimation(.easeInOut(duration: 0.48)) {
+            refreshHeaderHeight = 0
+        }
+        try? await Task.sleep(nanoseconds: 490_000_000)
         isRefreshing = false
         pullDistance = 0
         maxPullDistance = 0
@@ -3914,14 +3927,16 @@ private struct AnimatedMoneyText: View {
     let hidden: Bool
     let fontSize: CGFloat
     let color: Color
-    @State private var animatedAmount = 0.0
+    var refreshTrigger: Int = 0
+    @State private var animatedAmount: Double?
+    @State private var lastRefreshTrigger = 0
 
     var body: some View {
         Group {
             if hidden {
                 Text("••••••")
             } else {
-                Text(money(animatedAmount))
+                Text(money(animatedAmount ?? amount))
                     .contentTransition(.numericText())
             }
         }
@@ -3929,15 +3944,21 @@ private struct AnimatedMoneyText: View {
         .foregroundStyle(color)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .onAppear { animate(to: amount) }
-        .onChange(of: amount) { _, newValue in animate(to: newValue) }
+        .onAppear {
+            if animatedAmount == nil { animatedAmount = amount }
+        }
+        .onChange(of: amount) { _, newValue in
+            guard animatedAmount != nil else { animatedAmount = newValue; return }
+            animate(to: newValue)
+        }
+        .onChange(of: refreshTrigger) { _, _ in animate(to: amount) }
         .onChange(of: hidden) { _, _ in
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 
     private func animate(to value: Double) {
-        withAnimation(.easeOut(duration: 0.95)) { animatedAmount = value }
+        withAnimation(.easeOut(duration: 0.58)) { animatedAmount = value }
     }
 }
 struct ProgressCard: View {
