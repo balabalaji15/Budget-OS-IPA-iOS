@@ -1145,15 +1145,11 @@ struct SettingsScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
-                VStack(spacing: 3) {
-                    Text("Settings").font(.system(size: 25, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppPalette.text)
-                    Text("Manage your app, data and experience")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AppPalette.muted)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 5)
+                Text("Manage your app, data and experience")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(AppPalette.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
 
                 NavigationLink {
                     ProfileSettingsScreen()
@@ -2181,7 +2177,9 @@ struct BudgetOSRootView: View {
         }
         .onChange(of: store.syncRevision) { _, _ in
             let settings = store.db["settings"] as? [String: Any] ?? [:]
-            guard drive.isSignedIn, settings["autoBackup"] as? Bool ?? true else { return }
+            guard drive.isSignedIn,
+                  settings["dataSyncEnabled"] as? Bool ?? true,
+                  settings["autoBackup"] as? Bool ?? true else { return }
             Task { await drive.backup(store: store) }
         }
         .onChange(of: drive.isSignedIn) { _, connected in
