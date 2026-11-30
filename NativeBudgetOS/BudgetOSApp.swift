@@ -1975,7 +1975,7 @@ struct DashboardScreen: View {
             }.font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.88))
         }
         .padding(19).frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(hex: 0x7027E8), Color(hex: 0xA833F0), Color(hex: 0x5424A9)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(LinearGradient(colors: [Color(hex: 0x812CF0), Color(hex: 0x922FEA), Color(hex: 0x4A176F)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.2), lineWidth: 1))
         .shadow(color: AppPalette.purple.opacity(0.2), radius: 16, y: 6)
     }
@@ -4115,7 +4115,7 @@ enum AppPalette {
     private static var isLight: Bool {
         UserDefaults.standard.string(forKey: "budgetos.appearance.mode") == "light"
     }
-    static var background: Color { isLight ? Color(hex: 0xF8F1FC) : Color(hex: 0x090414) }
+    static var background: Color { isLight ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611) }
     static var card: Color { isLight ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A) }
     static var cardGradient: [Color] {
         isLight
