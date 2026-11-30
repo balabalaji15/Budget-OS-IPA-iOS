@@ -1778,7 +1778,8 @@ struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
-    @State private var refreshCountTrigger = 0
+    @State private var refreshIncomeTrigger = 0
+    @State private var refreshRemainingTrigger = 0
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
 
@@ -1812,8 +1813,19 @@ struct DashboardScreen: View {
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: {
+            let previousIncome = store.monthlyIncome
+            let previousRemaining = remaining
             await onRefresh()
-            refreshCountTrigger += 1
+            let updatedIncome = store.monthlyIncome
+            let updatedRemaining = remaining
+
+            // Animate only the figures whose numeric values actually changed during sync.
+            if abs(updatedIncome - previousIncome) > 0.005 {
+                refreshIncomeTrigger += 1
+            }
+            if abs(updatedRemaining - previousRemaining) > 0.005 {
+                refreshRemainingTrigger += 1
+            }
         }) {
             VStack(alignment: .leading, spacing: 15) {
                 HStack(alignment: .center) {
@@ -1930,7 +1942,7 @@ struct DashboardScreen: View {
                         .foregroundStyle(AppPalette.lavender)
                 }.buttonStyle(.plain)
             }
-            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text, refreshTrigger: refreshCountTrigger, deferAmountChangesUntilRefresh: true)
+            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text, refreshTrigger: refreshIncomeTrigger, deferAmountChangesUntilRefresh: true)
                 .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1967,7 +1979,7 @@ struct DashboardScreen: View {
                 }.buttonStyle(.plain)
                 Text("💰").font(.system(size: 25))
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white, refreshTrigger: refreshCountTrigger, deferAmountChangesUntilRefresh: true).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white, refreshTrigger: refreshRemainingTrigger, deferAmountChangesUntilRefresh: true).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
             HStack(spacing: 8) {
                 Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
                 Spacer(minLength: 4)
