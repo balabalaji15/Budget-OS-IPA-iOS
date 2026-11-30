@@ -1388,24 +1388,57 @@ struct ProfileSettingsScreen: View {
     @State private var name = ""
     @State private var income = ""
     @State private var saved = false
+
     var body: some View {
-        Form {
-            Section("Profile") {
-                TextField("Name", text: $name)
-                TextField("Monthly income (₹)", text: $income).keyboardType(.decimalPad)
-            }
-            Section {
-                Button("Save changes") {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 15) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        LinearGradient(colors: [Color(hex: 0xA878F5), Color(hex: 0x4E247D)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Image(systemName: "person.fill").font(.system(size: 29)).foregroundStyle(.white)
+                    }
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(name.isEmpty ? "Your profile" : name).font(.system(size: 16, weight: .bold))
+                        Text("BudgetOS User").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                    }
+                }
+                .padding(14).nativeCard()
+
+                SettingsSectionCard("Profile details") {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Name").font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                        TextField("Your name", text: $name).font(.system(size: 14)).padding(12)
+                            .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 12))
+                        Text("Monthly income (₹)").font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.muted).padding(.top, 5)
+                        TextField("Enter monthly income", text: $income).keyboardType(.decimalPad)
+                            .font(.system(size: 14)).padding(12)
+                            .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .padding(14)
+                }
+
+                Button {
                     var profile = store.db["profile"] as? [String: Any] ?? [:]
                     profile["name"] = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     store.db["profile"] = profile
-                    if let value = Double(income) { store.db["income"] = value }
+                    if let value = Double(income), value >= 0 { store.db["income"] = value }
                     store.persist()
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     saved = true
+                } label: {
+                    Text("Save changes")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x5424C8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
                 }
+                .buttonStyle(.plain)
             }
+            .padding(16)
         }
-        .navigationTitle("Profile & Account")
+        .background(AppPalette.background)
         .onAppear {
             name = (store.db["profile"] as? [String: Any])?["name"] as? String ?? ""
             income = String(number(store.db["income"]))
@@ -1417,59 +1450,188 @@ struct ProfileSettingsScreen: View {
 struct NotificationSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var enabled = true
+    @State private var transactionAlerts = true
     @State private var budgetAlerts = true
-    @State private var billReminders = true
-    @State private var emiReminders = true
+    @State private var billEMIReminders = true
+    @State private var savingsGoalUpdates = true
+    @State private var reminderTime = Calendar.current.date(from: DateComponents(hour: 9, minute: 0)) ?? Date()
+    @State private var alertSound = "Default"
+
+    private var timeLabel: String { reminderTime.formatted(date: .omitted, time: .shortened) }
+
     var body: some View {
-        Form {
-            Section("Notifications & Alerts") {
-                Toggle("Allow BudgetOS notifications", isOn: $enabled)
-                    .onChange(of: enabled) { _, value in store.setSetting("notificationsEnabled", value: value) }
-                Toggle("Budget limit alerts", isOn: $budgetAlerts)
-                    .onChange(of: budgetAlerts) { _, value in store.setSetting("budgetAlerts", value: value) }
-                    .disabled(!enabled)
-                Toggle("Bill due reminders", isOn: $billReminders)
-                    .onChange(of: billReminders) { _, value in store.setSetting("billReminders", value: value) }
-                    .disabled(!enabled)
-                Toggle("EMI reminders", isOn: $emiReminders)
-                    .onChange(of: emiReminders) { _, value in store.setSetting("emiReminders", value: value) }
-                    .disabled(!enabled)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 15) {
+                SettingsSectionCard("Notifications") {
+                    SettingsToggleRow(title: "Enable Notifications", subtitle: "Manage BudgetOS alerts", symbol: "bell", isOn: $enabled)
+                        .onChange(of: enabled) { _, value in store.setSetting("notificationsEnabled", value: value) }
+                }
+
+                SettingsSectionCard("Alerts") {
+                    SettingsToggleRow(title: "Transaction Alerts", subtitle: "Get notified for new transactions", symbol: "arrow.left.arrow.right", isOn: $transactionAlerts)
+                        .onChange(of: transactionAlerts) { _, value in store.setSetting("transactionAlerts", value: value) }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsToggleRow(title: "Budget Alerts", subtitle: "Alerts when you reach budget limits", symbol: "calendar", isOn: $budgetAlerts)
+                        .onChange(of: budgetAlerts) { _, value in store.setSetting("budgetAlerts", value: value) }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsToggleRow(title: "Bill & EMI Reminders", subtitle: "Remind about upcoming bill payments", symbol: "doc.text", isOn: $billEMIReminders)
+                        .onChange(of: billEMIReminders) { _, value in store.setSetting("billEMIReminders", value: value) }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsToggleRow(title: "Savings Goal Updates", subtitle: "Progress and goal milestone alerts", symbol: "target", isOn: $savingsGoalUpdates)
+                        .onChange(of: savingsGoalUpdates) { _, value in store.setSetting("savingsGoalUpdates", value: value) }
+                }
+                .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.52)
+
+                SettingsSectionCard("Alert timing") {
+                    HStack(spacing: 11) {
+                        Image(systemName: "calendar.badge.clock").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Reminder Time").font(.system(size: 12, weight: .semibold))
+                            Text("Daily reminder schedule").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        DatePicker("", selection: $reminderTime, displayedComponents: .hourAndMinute)
+                            .labelsHidden().tint(AppPalette.purple)
+                            .onChange(of: reminderTime) { _, value in
+                                store.setSetting("reminderTime", value.formatted(.dateTime.hour().minute()))
+                            }
+                    }
+                    .padding(12)
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    HStack(spacing: 11) {
+                        Image(systemName: "speaker.wave.2").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Alert Sound").font(.system(size: 12, weight: .semibold))
+                            Text("Choose your notification sound").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        Menu {
+                            ForEach(["Default", "Chime", "Soft", "None"], id: \.self) { sound in
+                                Button(sound) {
+                                    alertSound = sound
+                                    store.setSetting("alertSound", value: sound)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(alertSound).font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.text)
+                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(AppPalette.muted)
+                            }
+                        }
+                    }
+                    .padding(12)
+                }
             }
+            .padding(16)
         }
-        .navigationTitle("Notifications & Alerts")
+        .background(AppPalette.background)
         .onAppear {
             let settings = store.db["settings"] as? [String: Any] ?? [:]
             enabled = settings["notificationsEnabled"] as? Bool ?? true
+            transactionAlerts = settings["transactionAlerts"] as? Bool ?? true
             budgetAlerts = settings["budgetAlerts"] as? Bool ?? true
-            billReminders = settings["billReminders"] as? Bool ?? true
-            emiReminders = settings["emiReminders"] as? Bool ?? true
+            billEMIReminders = settings["billEMIReminders"] as? Bool ?? true
+            savingsGoalUpdates = settings["savingsGoalUpdates"] as? Bool ?? true
+            alertSound = settings["alertSound"] as? String ?? "Default"
+            if let value = settings["reminderTime"] as? String {
+                let formatter = DateFormatter()
+                formatter.dateFormat = "HH:mm"
+                if let parsed = formatter.date(from: value) { reminderTime = parsed }
+            }
         }
     }
 }
 
 struct BackupSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
+    @EnvironmentObject private var drive: GoogleDriveService
     @State private var exportBackup = false
     @State private var importBackup = false
     @State private var confirmRestore = false
     @State private var importedData: Data?
+    @State private var confirmDriveBackup = false
+    @State private var autoBackup = true
     @State private var message = ""
     @State private var showingMessage = false
+
+    private var lastBackupText: String {
+        let auth = store.db["auth"] as? [String: Any] ?? [:]
+        let raw = (auth["lastDriveBackupAt"] as? String) ?? ((store.db["settings"] as? [String: Any])?["lastBackupAt"] as? String ?? "")
+        guard !raw.isEmpty else { return "No backup yet" }
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: raw) else { return raw }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
     var body: some View {
-        Form {
-            Section("Local backup") {
-                Button { exportBackup = true } label: { Label("Export BudgetOS backup", systemImage: "square.and.arrow.up") }
-                Button { importBackup = true } label: { Label("Restore local backup", systemImage: "square.and.arrow.down") }
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 10) {
+                    ZStack {
+                        Circle().fill(AppPalette.purple.opacity(0.15)).frame(width: 92, height: 92)
+                        Image(systemName: "icloud.and.arrow.up").font(.system(size: 43, weight: .light)).foregroundStyle(AppPalette.lavender)
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(AppPalette.green).offset(x: 33, y: 31)
+                    }
+                    Text("Last Backup").font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                    Text(lastBackupText).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+                    Button {
+                        if drive.isSignedIn {
+                            Task {
+                                await drive.backup(store: store)
+                                if drive.statusMessage.localizedCaseInsensitiveContains("backup complete") {
+                                    store.setSetting("lastBackupAt", value: ISO8601DateFormatter().string(from: Date()))
+                                    message = "Backup saved to Google Drive."
+                                } else {
+                                    message = drive.statusMessage
+                                }
+                                showingMessage = true
+                            }
+                        } else {
+                            exportBackup = true
+                        }
+                    } label: {
+                        Label("Back Up Now", systemImage: "arrow.up.to.line")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 13)
+                            .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9A45D8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(17)
+                .background(LinearGradient(colors: [AppPalette.card, AppPalette.purple.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppPalette.stroke, lineWidth: 1))
+
+                SettingsSectionCard("Backup options") {
+                    SettingsActionRow(title: "Restore from Backup", subtitle: "Choose a BudgetOS backup file", symbol: "arrow.down.to.line") {
+                        importBackup = true
+                    }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsActionRow(title: "Download Backup", subtitle: "Save a copy of your data as a JSON file", symbol: "square.and.arrow.down") {
+                        exportBackup = true
+                    }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsToggleRow(title: "Auto Backup", subtitle: "Back up automatically when data changes", symbol: "clock.arrow.circlepath", isOn: $autoBackup)
+                        .onChange(of: autoBackup) { _, value in store.setSetting("autoBackup", value: value) }
+                }
+                Text(drive.isSignedIn ? "Google Drive: \(drive.email)" : "Google Drive is not connected. Back Up Now will download a local backup.")
+                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    .padding(.horizontal, 4)
             }
-            Section("Included data") {
-                Text("Profile, categories, entries, EMIs, assets, liabilities, goals, recurring payments, card references and preferences.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
+            .padding(16)
         }
-        .navigationTitle("Backup & Restore")
+        .background(AppPalette.background)
+        .onAppear { autoBackup = (store.db["settings"] as? [String: Any])?["autoBackup"] as? Bool ?? true }
         .fileExporter(isPresented: $exportBackup, document: BudgetBackupDocument(data: store.backupData() ?? Data()),
                       contentType: .json, defaultFilename: "BudgetOS-Backup") { result in
-            if case .failure(let error) = result { message = error.localizedDescription; showingMessage = true }
+            switch result {
+            case .success:
+                store.setSetting("lastBackupAt", value: ISO8601DateFormatter().string(from: Date()))
+                message = "Backup downloaded."
+            case .failure(let error): message = error.localizedDescription
+            }
+            showingMessage = true
         }
         .fileImporter(isPresented: $importBackup, allowedContentTypes: [.json]) { result in
             do { importedData = try Data(contentsOf: result.get()); confirmRestore = true }
@@ -1486,40 +1648,186 @@ struct BackupSettingsScreen: View {
                 showingMessage = true
             }
         } message: { Text("This replaces the data currently stored on this iPhone.") }
-        .alert("Backup", isPresented: $showingMessage) { Button("OK", role: .cancel) {} } message: { Text(message) }
+        .alert("Backup & Restore", isPresented: $showingMessage) { Button("OK", role: .cancel) {} } message: { Text(message) }
+        .confirmationDialog("Create a Google Drive backup now?", isPresented: $confirmDriveBackup) {
+            Button("Back Up Now") { Task { await drive.backup(store: store) } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+}
+
+struct GoogleDriveSettingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @EnvironmentObject private var drive: GoogleDriveService
+    @State private var dataSync = true
+    @State private var wifiOnly = true
+    @State private var confirmDisconnect = false
+    @State private var isSyncing = false
+
+    private var lastSyncText: String {
+        let auth = store.db["auth"] as? [String: Any] ?? [:]
+        let raw = auth["lastDriveSyncAt"] as? String ?? ""
+        guard !raw.isEmpty else { return "Not synced yet" }
+        guard let date = ISO8601DateFormatter().date(from: raw) else { return raw }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 14) {
+                VStack(spacing: 9) {
+                    ZStack {
+                        Circle().fill(AppPalette.purple.opacity(0.13)).frame(width: 96, height: 96)
+                        Image(systemName: "externaldrive.fill").font(.system(size: 43)).foregroundStyle(AppPalette.lavender)
+                    }
+                    Text(drive.isSignedIn ? "Connected" : "Not Connected")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(drive.isSignedIn ? AppPalette.green : AppPalette.muted)
+                    Text(drive.isSignedIn ? drive.email : "Connect Google Drive to sync across devices")
+                        .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                }
+                .frame(maxWidth: .infinity).padding(17).nativeCard()
+
+                SettingsSectionCard("Data sync") {
+                    SettingsToggleRow(title: "Data Sync", subtitle: "Sync app data with Google Drive", symbol: "icloud", isOn: $dataSync)
+                        .onChange(of: dataSync) { _, value in store.setSetting("dataSyncEnabled", value: value) }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsToggleRow(title: "Sync Over Wi-Fi Only", subtitle: "Save mobile data", symbol: "wifi", isOn: $wifiOnly)
+                        .onChange(of: wifiOnly) { _, value in store.setSetting("syncWifiOnly", value: value) }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    HStack(spacing: 11) {
+                        Image(systemName: "clock").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Last Sync").font(.system(size: 12, weight: .semibold))
+                            Text(lastSyncText).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        Circle().fill(drive.isBusy ? AppPalette.purple : (drive.isSignedIn ? AppPalette.green : AppPalette.muted)).frame(width: 7, height: 7)
+                    }.padding(12)
+                }
+                .opacity(dataSync ? 1 : 0.58)
+
+                Button {
+                    if !drive.isSignedIn {
+                        Task { await drive.signIn() }
+                    } else {
+                        Task {
+                            isSyncing = true
+                            await drive.syncFromCloud(store: store)
+                            if drive.statusMessage.localizedCaseInsensitiveContains("sync complete") ||
+                                drive.statusMessage.localizedCaseInsensitiveContains("backup complete") {
+                                var auth = store.db["auth"] as? [String: Any] ?? [:]
+                                auth["lastDriveSyncAt"] = ISO8601DateFormatter().string(from: Date())
+                                store.db["auth"] = auth
+                                store.persist(syncable: false)
+                            }
+                            isSyncing = false
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if drive.isBusy || isSyncing { ProgressView().tint(.white) }
+                        else { Image(systemName: drive.isSignedIn ? "arrow.triangle.2.circlepath" : "g.circle.fill") }
+                        Text(drive.isSignedIn ? "Sync Now" : "Connect Google Drive")
+                    }
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                    .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9A45D8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                }
+                .buttonStyle(.plain).disabled(drive.isBusy || isSyncing || (drive.isSignedIn && !dataSync))
+                if drive.isSignedIn {
+                    Button("Disconnect Google Drive", role: .destructive) { confirmDisconnect = true }
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                Text(drive.statusMessage).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(16)
+        }
+        .background(AppPalette.background)
+        .onAppear {
+            let settings = store.db["settings"] as? [String: Any] ?? [:]
+            dataSync = settings["dataSyncEnabled"] as? Bool ?? true
+            wifiOnly = settings["syncWifiOnly"] as? Bool ?? true
+        }
+        .alert("Disconnect Google Drive?", isPresented: $confirmDisconnect) {
+            Button("Cancel", role: .cancel) {}
+            Button("Disconnect", role: .destructive) { drive.disconnect(store: store) }
+        } message: {
+            Text("Your local data and the backup in Google Drive will not be deleted.")
+        }
     }
 }
 
 struct ManageDataSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
+    @State private var exportData = false
+    @State private var importData = false
+    @State private var importedData: Data?
+    @State private var confirmRestore = false
     @State private var confirmClear = false
     @State private var cleared = false
+    @State private var message = ""
+    @State private var showingMessage = false
+
     var body: some View {
-        Form {
-            Section("Stored on this iPhone") {
-                LabeledContent("Categories", value: "\(store.categories.count)")
-                LabeledContent("Transactions", value: "\(store.entries.count)")
-                LabeledContent("Loans & EMIs", value: "\(store.loans.count)")
-                LabeledContent("Assets", value: "\(store.assets.count)")
-                LabeledContent("Liabilities", value: "\(store.liabilities.count)")
-                LabeledContent("Savings goals", value: "\(store.goals.count)")
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 13) {
+                SettingsSectionCard("Stored on this iPhone") {
+                    dataCountRow("Categories", count: store.categories.count, symbol: "square.grid.2x2")
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    dataCountRow("Transactions", count: store.entries.count, symbol: "arrow.left.arrow.right")
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    dataCountRow("Loans & EMIs", count: store.loans.count, symbol: "calendar")
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    dataCountRow("Assets", count: store.assets.count, symbol: "building.2")
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    dataCountRow("Liabilities", count: store.liabilities.count, symbol: "creditcard")
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    dataCountRow("Savings goals", count: store.goals.count, symbol: "target")
+                }
+                SettingsSectionCard("Data controls") {
+                    SettingsActionRow(title: "Export Data", subtitle: "Download your data as a file", symbol: "doc.arrow.down") { exportData = true }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsActionRow(title: "Import Data", subtitle: "Restore data from a file", symbol: "square.and.arrow.down") { importData = true }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsActionRow(title: "Clear Data", subtitle: "Remove all app data (cannot undo)", symbol: "trash", tint: Color(hex: 0xE04A59)) { confirmClear = true }
+                }
             }
-            Section {
-                Button("Delete all BudgetOS data", role: .destructive) { confirmClear = true }
-            } footer: {
-                Text("Export a backup before deleting. This cannot be undone.")
-            }
+            .padding(16)
         }
-        .navigationTitle("Manage Data")
-        .confirmationDialog("Delete all BudgetOS data from this iPhone?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Delete all data", role: .destructive) {
+        .background(AppPalette.background)
+        .fileExporter(isPresented: $exportData, document: BudgetBackupDocument(data: store.backupData() ?? Data()),
+                      contentType: .json, defaultFilename: "BudgetOS-Data") { result in
+            switch result {
+            case .success: message = "BudgetOS data exported."
+            case .failure(let error): message = error.localizedDescription
+            }
+            showingMessage = true
+        }
+        .fileImporter(isPresented: $importData, allowedContentTypes: [.json]) { result in
+            do { importedData = try Data(contentsOf: result.get()); confirmRestore = true }
+            catch { message = error.localizedDescription; showingMessage = true }
+        }
+        .alert("Import BudgetOS data?", isPresented: $confirmRestore) {
+            Button("Cancel", role: .cancel) { importedData = nil }
+            Button("Import", role: .destructive) {
+                do {
+                    if let importedData { try store.restore(importedData); message = "BudgetOS data imported." }
+                } catch { message = error.localizedDescription }
+                importedData = nil
+                showingMessage = true
+            }
+        } message: { Text("Import replaces the data currently stored on this iPhone.") }
+        .confirmationDialog("Clear all BudgetOS data from this iPhone?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear all data", role: .destructive) {
                 store.db = [
                     "income": 0.0, "categories": [[String: Any]](), "entries": [[String: Any]](),
                     "loans": [[String: Any]](), "assets": [[String: Any]](), "liabilities": [[String: Any]](),
                     "goals": [[String: Any]](), "recurringPayments": [[String: Any]](),
                     "paymentCards": [[String: Any]](), "bankAccounts": [[String: Any]](),
                     "chatHistory": [[String: Any]](), "jarvisMemory": [[String: Any]](),
-                    "settings": ["animations": true, "glow": true, "smooth": true],
+                    "settings": ["animations": true, "glow": true, "smooth": true, "mode": "dark"],
                     "profile": [:], "theme": "purple", "onboarding": ["completed": true]
                 ]
                 store.persist()
@@ -1527,7 +1835,17 @@ struct ManageDataSettingsScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Data deleted", isPresented: $cleared) { Button("OK", role: .cancel) {} }
+        .alert("Manage Data", isPresented: $showingMessage) { Button("OK", role: .cancel) {} } message: { Text(message) }
+        .alert("Data cleared", isPresented: $cleared) { Button("OK", role: .cancel) {} }
+    }
+
+    private func dataCountRow(_ title: String, count: Int, symbol: String) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol).foregroundStyle(AppPalette.lavender).frame(width: 28)
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(AppPalette.text)
+            Spacer()
+            Text(String(count)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.muted)
+        }.padding(12)
     }
 }
 
@@ -1537,59 +1855,101 @@ struct AppLockSettingsScreen: View {
     @State private var status = ""
 
     var body: some View {
-        Form {
-            Section("Face ID") {
-                Toggle("Unlock with Face ID", isOn: $enabled)
-                    .onChange(of: enabled) { _, value in
-                        if value {
-                            let context = LAContext()
-                            var error: NSError?
-                            guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error),
-                                  context.biometryType == .faceID else {
-                                enabled = false
-                                status = "Face ID is not available. Enable Face ID in iPhone Settings first."
-                                return
-                            }
-                            context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                                                   localizedReason: "Enable Face ID to unlock BudgetOS") { success, authError in
-                                DispatchQueue.main.async {
-                                    enabled = success
-                                    store.setSetting("appLockEnabled", value: success)
-                                    status = success ? "" : (authError?.localizedDescription ?? "Face ID setup was not completed.")
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 13) {
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 39)).foregroundStyle(AppPalette.lavender)
+                    .frame(maxWidth: .infinity).padding(.vertical, 22)
+                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 20))
+                SettingsSectionCard("Security") {
+                    SettingsToggleRow(title: "App Lock", subtitle: "Require device authentication to open BudgetOS",
+                                      symbol: "faceid", isOn: $enabled)
+                        .onChange(of: enabled) { _, value in
+                            if value {
+                                let context = LAContext()
+                                var error: NSError?
+                                guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+                                    enabled = false
+                                    status = error?.localizedDescription ?? "Device authentication is not available."
+                                    return
                                 }
+                                context.evaluatePolicy(.deviceOwnerAuthentication,
+                                                       localizedReason: "Enable authentication to unlock BudgetOS") { success, authError in
+                                    DispatchQueue.main.async {
+                                        enabled = success
+                                        store.setSetting("appLockEnabled", value: success)
+                                        status = success ? "" : (authError?.localizedDescription ?? "Authentication was not completed.")
+                                    }
+                                }
+                            } else {
+                                store.setSetting("appLockEnabled", value: false)
+                                status = ""
                             }
-                        } else {
-                            store.setSetting("appLockEnabled", value: false)
-                            status = ""
                         }
-                    }
-                Text("Face ID is the only app-unlock method. No BudgetOS password or passcode fallback is used.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                }
+                SettingsSectionCard("Unlock methods") {
+                    HStack(spacing: 11) {
+                        Image(systemName: "faceid").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Face ID / Touch ID").font(.system(size: 12, weight: .semibold))
+                            Text("Uses the biometrics available on this device").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                    }.padding(12)
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    HStack(spacing: 11) {
+                        Image(systemName: "lock").foregroundStyle(AppPalette.lavender).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Device passcode").font(.system(size: 12, weight: .semibold))
+                            Text("Fallback authentication provided by iOS").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                    }.padding(12)
+                }
+                if !status.isEmpty {
+                    Text(status).font(.system(size: 11)).foregroundStyle(AppPalette.pink).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            if !status.isEmpty { Text(status).foregroundStyle(.orange) }
+            .padding(16)
         }
-        .navigationTitle("App Lock")
-        .onAppear {
-            enabled = (store.db["settings"] as? [String: Any])?["appLockEnabled"] as? Bool ?? false
-        }
+        .background(AppPalette.background)
+        .onAppear { enabled = store.appLockEnabled }
     }
 }
 
 struct AboutBudgetOSScreen: View {
+    private var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+    }
+    private var build: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+    }
     var body: some View {
-        VStack(spacing: 12) {
-            Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 88, height: 88)
-                .clipShape(RoundedRectangle(cornerRadius: 22))
-            Text("BudgetOS").font(.system(size: 22, weight: .bold, design: .rounded))
-            Text("PLAN · TRACK · GROW").font(.system(size: 10, weight: .semibold)).tracking(1.2)
-                .foregroundStyle(AppPalette.muted)
-            Text("Native iOS edition").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 12) {
+                Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 88, height: 88)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                    .shadow(color: AppPalette.purple.opacity(0.22), radius: 16)
+                Text("BudgetOS").font(.system(size: 22, weight: .bold, design: .rounded))
+                Text("PLAN · TRACK · GROW").font(.system(size: 10, weight: .semibold)).tracking(1.2)
+                    .foregroundStyle(AppPalette.muted)
+                Text("Native iOS edition").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                SettingsSectionCard("App information") {
+                    HStack { Text("Version").foregroundStyle(AppPalette.muted); Spacer(); Text(version).fontWeight(.semibold) }.font(.system(size: 12)).padding(12)
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 12)
+                    HStack { Text("Build").foregroundStyle(AppPalette.muted); Spacer(); Text(build).fontWeight(.semibold) }.font(.system(size: 12)).padding(12)
+                }
+                SettingsSectionCard("Support") {
+                    SettingsActionRow(title: "Privacy & data", subtitle: "Your data is stored locally unless you enable sync", symbol: "hand.raised") {}
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsActionRow(title: "BudgetOS support", subtitle: "Help and product information", symbol: "questionmark.circle") {}
+                }
+            }
+            .padding(20)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
-        .navigationTitle("About BudgetOS")
+        .background(AppPalette.background)
     }
 }
-
 
 enum BudgetTab: String, CaseIterable {
     case home = "Home", budget = "Budget", spending = "Spending", netWorth = "Net Worth"
