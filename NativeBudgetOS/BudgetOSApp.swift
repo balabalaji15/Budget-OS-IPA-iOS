@@ -1750,7 +1750,7 @@ struct DashboardScreen: View {
     private var remaining: Double { store.monthlyIncome - store.expenses }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        CloudRefreshableScrollView(onRefresh: onRefresh) {
             VStack(alignment: .leading, spacing: 15) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -1835,7 +1835,6 @@ struct DashboardScreen: View {
             }
             .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 24)
         }
-        .refreshable { await onRefresh() }
     }
 
     private var incomeCard: some View {
@@ -1915,7 +1914,7 @@ struct BudgetScreen: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        CloudRefreshableScrollView(onRefresh: onRefresh) {
             VStack(alignment: .leading, spacing: 17) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -1974,7 +1973,6 @@ struct BudgetScreen: View {
                 }
             }.padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 24)
         }
-        .refreshable { await onRefresh() }
     }
 
     private var monthMenu: some View {
@@ -1990,6 +1988,195 @@ struct BudgetScreen: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
             }.font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
                 .padding(.horizontal, 11).padding(.vertical, 10).background(AppPalette.card, in: Capsule())
+        }
+    }
+}
+
+private struct CloudRefreshOffsetPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+struct CloudRefreshableScrollView<Content: View>: View {
+    let onRefresh: () async -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var scrollTopOffset: CGFloat = 0
+    @State private var pullDistance: CGFloat = 0
+    @State private var maxPullDistance: CGFloat = 0
+    @State private var isDragging = false
+    @State private var isRefreshing = false
+
+    private let triggerDistance: CGFloat = 82
+    private let headerHeight: CGFloat = 154
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: CloudRefreshOffsetPreferenceKey.self,
+                        value: proxy.frame(in: .named("BudgetOSCloudRefreshScroll")).minY
+                    )
+                }
+                .frame(height: 0)
+                content()
+            }
+        }
+        .coordinateSpace(name: "BudgetOSCloudRefreshScroll")
+        .onPreferenceChange(CloudRefreshOffsetPreferenceKey.self) { value in
+            scrollTopOffset = value
+            let distance = max(0, value)
+            pullDistance = distance
+            if isDragging { maxPullDistance = max(maxPullDistance, distance) }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 4)
+                .onChanged { _ in
+                    if !isDragging {
+                        isDragging = true
+                        maxPullDistance = pullDistance
+                    }
+                }
+                .onEnded { _ in
+                    let shouldRefresh = max(maxPullDistance, pullDistance) >= triggerDistance
+                        && scrollTopOffset >= triggerDistance * 0.65
+                        && !isRefreshing
+                    isDragging = false
+                    if shouldRefresh {
+                        Task { await runRefresh() }
+                    } else {
+                        maxPullDistance = 0
+                    }
+                }
+        )
+        .overlay(alignment: .top) {
+            if isRefreshing || pullDistance > 8 {
+                CloudRefreshAnimation(isRefreshing: isRefreshing)
+                    .frame(height: headerHeight)
+                    .frame(maxWidth: .infinity)
+                    .offset(y: isRefreshing ? 0 : -max(0, headerHeight - pullDistance * 1.7))
+                    .transition(.opacity)
+                    .zIndex(2)
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.84), value: isRefreshing)
+        .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.9), value: pullDistance > 8)
+    }
+
+    @MainActor
+    private func runRefresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        let startedAt = Date()
+        await onRefresh()
+        let elapsed = Date().timeIntervalSince(startedAt)
+        let minimumDisplayTime = 0.95
+        if elapsed < minimumDisplayTime {
+            try? await Task.sleep(nanoseconds: UInt64((minimumDisplayTime - elapsed) * 1_000_000_000))
+        }
+        isRefreshing = false
+        pullDistance = 0
+        maxPullDistance = 0
+    }
+}
+
+private struct CloudRefreshAnimation: View {
+    let isRefreshing: Bool
+    @State private var orbitRotation = 0.0
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [AppPalette.background.opacity(0.98), AppPalette.background.opacity(0.94), AppPalette.background.opacity(0.82)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            VStack(spacing: 5) {
+                ZStack {
+                    Rectangle()
+                        .fill(LinearGradient(colors: [AppPalette.purple.opacity(0), AppPalette.lavender, AppPalette.purple.opacity(0)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 2, height: 54)
+                        .shadow(color: AppPalette.purple, radius: 7)
+                        .offset(y: -55)
+
+                    Circle()
+                        .stroke(AppPalette.purple.opacity(0.18), lineWidth: 1)
+                        .frame(width: 100, height: 100)
+                    Circle()
+                        .trim(from: 0.08, to: 0.76)
+                        .stroke(
+                            AngularGradient(colors: [AppPalette.purple.opacity(0), AppPalette.lavender, AppPalette.purple.opacity(0.2)], center: .center),
+                            style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+                        )
+                        .frame(width: 100, height: 100)
+                        .rotationEffect(.degrees(orbitRotation))
+                        .shadow(color: AppPalette.purple.opacity(0.7), radius: 5)
+
+                    Circle().fill(AppPalette.lavender).frame(width: 4, height: 4)
+                        .shadow(color: AppPalette.purple, radius: 5).offset(x: -51, y: 0)
+                    Circle().fill(AppPalette.purple).frame(width: 4, height: 4)
+                        .shadow(color: AppPalette.lavender, radius: 5).offset(x: 51, y: -23)
+
+                    ZStack {
+                        Image(systemName: "cloud")
+                            .font(.system(size: 69, weight: .light))
+                            .foregroundStyle(.white)
+                            .shadow(color: AppPalette.purple, radius: 12)
+                            .shadow(color: AppPalette.lavender.opacity(0.65), radius: 20)
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(.white)
+                            .rotationEffect(.degrees(orbitRotation))
+                            .shadow(color: AppPalette.purple, radius: 7)
+                    }
+                    .offset(y: 2)
+                }
+                .frame(height: 105)
+
+                Text("Syncing with Cloud…")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AppPalette.text)
+                Text("Updating your data across devices")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AppPalette.muted)
+
+                HStack(spacing: 9) {
+                    ForEach(0..<3, id: \.self) { index in
+                        Circle()
+                            .fill(index == 1 ? AppPalette.purple : AppPalette.lavender.opacity(0.34))
+                            .frame(width: index == 1 ? 8 : 7, height: index == 1 ? 8 : 7)
+                            .scaleEffect(isRefreshing && index == 1 && pulse ? 1.35 : 1)
+                            .opacity(isRefreshing && index == 1 && pulse ? 1 : 0.7)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(AppPalette.card.opacity(0.75), in: Capsule())
+            }
+            .padding(.top, 0)
+        }
+        .onAppear { startAnimations() }
+        .onChange(of: isRefreshing) { _, active in
+            if active { startAnimations() }
+            else {
+                orbitRotation = 0
+                pulse = false
+            }
+        }
+    }
+
+    private func startAnimations() {
+        guard isRefreshing else { return }
+        orbitRotation = 0
+        pulse = false
+        withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
+            orbitRotation = 360
+        }
+        withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+            pulse = true
         }
     }
 }
@@ -2025,13 +2212,12 @@ struct SpendingScreen: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        CloudRefreshableScrollView(onRefresh: onRefresh) {
             VStack(alignment: .leading, spacing: 15) {
                 ShiftTabBar(titles: ["Overview", "Trends"], values: ["Overview", "Trends"], selection: $selectedMode)
                 if selectedMode == "Overview" { overviewContent } else { trendsContent }
             }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 24)
         }
-        .refreshable { await onRefresh() }
     }
 
     private var overviewContent: some View {
@@ -2200,7 +2386,7 @@ struct NetWorthScreen: View {
     let onAddLiability: () -> Void
     let onRefresh: () async -> Void
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        CloudRefreshableScrollView(onRefresh: onRefresh) {
             VStack(alignment: .leading, spacing: 15) {
                 ScreenTitle(title: "Net Worth", subtitle: "Your overall financial position")
                 VStack(alignment: .leading, spacing: 7) {
@@ -2216,7 +2402,6 @@ struct NetWorthScreen: View {
                 ForEach(store.loans.indices, id: \.self) { i in AssetRow(item: store.loans[i], amountKey: "balance") }
             }.padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 24)
         }
-        .refreshable { await onRefresh() }
     }
 }
 
