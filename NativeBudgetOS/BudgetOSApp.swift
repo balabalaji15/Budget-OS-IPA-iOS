@@ -2208,7 +2208,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
 
     // A deliberate, slow, full pull is required. Small downward touches reveal nothing.
     private let triggerDistance: CGFloat = 300
-    private let revealStartDistance: CGFloat = 105
+    private let revealStartDistance: CGFloat = 155
     private let headerHeight: CGFloat = 276
 
     var body: some View {
