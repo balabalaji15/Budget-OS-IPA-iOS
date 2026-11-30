@@ -1956,50 +1956,535 @@ struct AppLockSettingsScreen: View {
 }
 
 struct AboutBudgetOSScreen: View {
-    private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                VStack(spacing: 7) {
+                    Image("BudgetOSLogo")
+                        .resizable().scaledToFit()
+                        .frame(width: 116, height: 116)
+                        .clipShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
+                        .shadow(color: AppPalette.purple.opacity(0.42), radius: 20, y: 7)
+                    HStack(spacing: 0) {
+                        Text("Budget").foregroundStyle(AppPalette.text)
+                        Text("OS").foregroundStyle(
+                            LinearGradient(colors: [Color(hex: 0xD7B9FF), Color(hex: 0xA04BFF)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
+                    }
+                    .font(.system(size: 29, weight: .bold, design: .rounded))
+                    Text("Plan · Track · Grow")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(AppPalette.muted)
+                    Text("Version 1.4.0 (Build 140)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 19).padding(.vertical, 9)
+                        .background(LinearGradient(colors: [Color(hex: 0x5424C8), Color(hex: 0x28133F)],
+                                                   startPoint: .leading, endPoint: .trailing), in: Capsule())
+                        .overlay(Capsule().stroke(AppPalette.lavender.opacity(0.65), lineWidth: 1))
+                        .shadow(color: AppPalette.purple.opacity(0.25), radius: 10)
+                        .padding(.top, 5)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 18)
+                .padding(.bottom, 5)
+
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .top, spacing: 13) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16).fill(AppPalette.purple.opacity(0.2))
+                            Image(systemName: "square.3.layers.3d")
+                                .font(.system(size: 29, weight: .medium))
+                                .foregroundStyle(AppPalette.lavender)
+                        }
+                        .frame(width: 65, height: 65)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("What is BudgetOS?")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(AppPalette.text)
+                            Text("A simple and powerful personal finance app to plan your budget, track your spending, and grow your savings.")
+                                .font(.system(size: 13))
+                                .lineSpacing(3)
+                                .foregroundStyle(AppPalette.text.opacity(0.88))
+                        }
+                    }
+                    .padding(16)
+                    .background(
+                        LinearGradient(colors: [Color(hex: 0x25143A), Color(hex: 0x32184F), Color(hex: 0x50218A)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    )
+                    .overlay(alignment: .bottomTrailing) {
+                        AboutWaveShape()
+                            .fill(LinearGradient(colors: [Color(hex: 0xA04BFF).opacity(0.05), Color(hex: 0xA04BFF).opacity(0.55)],
+                                                 startPoint: .top, endPoint: .bottom))
+                            .frame(height: 34)
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppPalette.stroke, lineWidth: 1))
+                }
+
+                VStack(spacing: 9) {
+                    AboutNavigationRow(title: "What's New", subtitle: "See the latest features and improvements.", symbol: "sparkles") {
+                        WhatsNewScreen()
+                    }
+                    AboutNavigationRow(title: "Changelog", subtitle: "View version history and updates.", symbol: "doc.text") {
+                        BudgetOSChangelogScreen()
+                    }
+                    AboutNavigationRow(title: "Credits", subtitle: "People and tools that make BudgetOS possible.", symbol: "person.2") {
+                        BudgetOSCreditsScreen()
+                    }
+                }
+            }
+            .padding(.horizontal, 15)
+            .padding(.top, 6)
+            .padding(.bottom, 30)
+        }
+        .background(AppPalette.background)
     }
-    private var build: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+}
+
+private struct AboutNavigationRow<Destination: View>: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    @ViewBuilder let destination: Destination
+
+    var body: some View {
+        NavigationLink {
+            destination.navigationBarTitleDisplayMode(.inline)
+        } label: {
+            HStack(spacing: 13) {
+                Image(systemName: symbol)
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(AppPalette.lavender)
+                    .frame(width: 38)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(AppPalette.text)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(AppPalette.muted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 15)
+            .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppPalette.stroke, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
+}
+
+private struct WhatsNewScreen: View {
+    private let features: [(String, String, String)] = [
+        ("Enhanced Dashboard", "A cleaner, faster and more insightful dashboard experience.", "sparkles"),
+        ("Smarter Budget Planning", "Create and manage categories with ease.", "square.3.layers.3d"),
+        ("Improved EMI Tracker", "Better tracking, reminders and payment insights.", "chart.bar.fill"),
+        ("More Reliable Sync", "Faster and safer data sync across devices.", "cloud"),
+        ("UI & Performance Improvements", "A smoother, more polished experience throughout the app.", "paintpalette")
+    ]
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 13) {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 22).fill(
+                        LinearGradient(colors: [Color(hex: 0x170923), Color(hex: 0x3D145C), Color(hex: 0x170923)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("What’s New in\nBudgetOS")
+                                .font(.system(size: 21, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("Version 1.4.0")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(Color(hex: 0x5424C8).opacity(0.6), in: Capsule())
+                                .overlay(Capsule().stroke(AppPalette.lavender.opacity(0.7), lineWidth: 1))
+                        }
+                        Spacer(minLength: 0)
+                        RocketLaunchArtwork()
+                            .frame(width: 155, height: 188)
+                    }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 10)
+                }
+                .frame(height: 215)
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.stroke, lineWidth: 1))
+
+                ForEach(Array(features.enumerated()), id: \.offset) { index, feature in
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle().fill(AppPalette.purple.opacity(0.17))
+                            Image(systemName: feature.2)
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundStyle(AppPalette.lavender)
+                        }
+                        .frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(feature.0).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text)
+                            Text(feature.1).font(.system(size: 11)).lineSpacing(2).foregroundStyle(AppPalette.text.opacity(0.88))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(12)
+                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 17))
+                    .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
+                }
+            }
+            .padding(14)
+        }
+        .background(AppPalette.background)
+        .navigationTitle("What’s New")
+    }
+}
+
+private struct RocketLaunchArtwork: View {
+    @State private var exhaustActive = false
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(hex: 0x9E3EFF).opacity(0.19)).frame(width: 126, height: 126).blur(radius: 24)
+            Ellipse().fill(Color(hex: 0x8D35D7).opacity(0.42)).frame(width: 130, height: 28).blur(radius: 13).offset(y: 73)
+            VStack(spacing: -3) {
+                ZStack {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 36))
+                        .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFFB3F7), Color(hex: 0xB54BFF), Color(hex: 0x6923D1)],
+                                                         startPoint: .top, endPoint: .bottom))
+                        .scaleEffect(x: exhaustActive ? 0.82 : 1.08, y: exhaustActive ? 1.12 : 0.82)
+                        .offset(y: 15)
+                        .blur(radius: 0.3)
+                    Image(systemName: "rocket.fill")
+                        .font(.system(size: 69, weight: .regular))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color(hex: 0xE7B9FF), Color(hex: 0x9A45E8))
+                        .shadow(color: Color(hex: 0xA83EFF).opacity(0.65), radius: 15, y: 5)
+                }
+                Image(systemName: "cloud.fill")
+                    .font(.system(size: 47))
+                    .foregroundStyle(Color(hex: 0x7131B4).opacity(0.7))
+                    .offset(y: -2)
+            }
+            .rotationEffect(.degrees(-25))
+            .offset(y: exhaustActive ? -4 : 4)
+        }
+        .task {
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: 0.55)) { exhaustActive.toggle() }
+                try? await Task.sleep(for: .milliseconds(560))
+            }
+        }
+        .accessibilityLabel("Animated purple rocket launching")
+    }
+}
+
+private struct BudgetOSChangelogScreen: View {
+    private let releases: [(String, String, [String])] = [
+        ("v1.4.0 (Current)", "Nov 30, 2026", [
+            "Enhanced dashboard UI and performance",
+            "Improved budget planning & category management",
+            "EMI tracker with better reminders",
+            "More reliable data sync and bug fixes"
+        ]),
+        ("v1.3.0", "Nov 10, 2026", [
+            "New Savings Goals experience",
+            "Appearance & theme customization",
+            "Notification & alerts improvements",
+            "Minor bug fixes"
+        ]),
+        ("v1.2.0", "Oct 25, 2026", [
+            "Net Worth tracking",
+            "Better transaction management",
+            "UI refinements and performance boost"
+        ]),
+        ("v1.1.0", "Oct 10, 2026", [
+            "Jarvis (AI Assistant) enhancements",
+            "Smarter suggestions and quick actions",
+            "General stability improvements"
+        ]),
+        ("v1.0.0", "Oct 01, 2026", [
+            "Initial release of BudgetOS 🎉"
+        ])
+    ]
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 12) {
-                Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 88, height: 88)
-                    .clipShape(RoundedRectangle(cornerRadius: 22))
-                    .shadow(color: AppPalette.purple.opacity(0.22), radius: 16)
-                Text("BudgetOS").font(.system(size: 22, weight: .bold, design: .rounded))
-                Text("PLAN · TRACK · GROW").font(.system(size: 10, weight: .semibold)).tracking(1.2)
-                    .foregroundStyle(AppPalette.muted)
-                Text("Native iOS edition").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                SettingsSectionCard("App information") {
-                    HStack { Text("Version").foregroundStyle(AppPalette.muted); Spacer(); Text(version).fontWeight(.semibold) }.font(.system(size: 12)).padding(12)
-                    Divider().overlay(AppPalette.stroke).padding(.leading, 12)
-                    HStack { Text("Build").foregroundStyle(AppPalette.muted); Spacer(); Text(build).fontWeight(.semibold) }.font(.system(size: 12)).padding(12)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(LinearGradient(colors: [Color(hex: 0x35104F), Color(hex: 0x1B0B2B)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 116, height: 82)
+                    Image(systemName: "doc.on.doc.fill")
+                        .font(.system(size: 51, weight: .light))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color(hex: 0xE6A8FF), Color(hex: 0x8F35D5))
+                        .shadow(color: AppPalette.purple.opacity(0.5), radius: 15, y: 5)
                 }
-                SettingsSectionCard("Support") {
-                    HStack(spacing: 11) {
-                        Image(systemName: "hand.raised").foregroundStyle(AppPalette.lavender).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Privacy & Data").font(.system(size: 12, weight: .semibold))
-                            Text("Your data stays on this device unless you enable Google Drive Sync.")
-                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                .padding(.top, 8)
+                Text("Version history and detailed updates.")
+                    .font(.system(size: 12)).foregroundStyle(AppPalette.text.opacity(0.9))
+                    .padding(.bottom, 5)
+
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(spacing: 0) {
+                        ForEach(releases.indices, id: \.self) { index in
+                            Circle()
+                                .fill(LinearGradient(colors: [Color(hex: 0xF3B6FF), Color(hex: 0x9C3CE6)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .frame(width: 12, height: 12)
+                                .shadow(color: AppPalette.purple.opacity(0.7), radius: 7)
+                                .padding(.top, 15)
+                            if index < releases.count - 1 {
+                                Rectangle().fill(AppPalette.purple.opacity(0.75)).frame(width: 1.5).frame(maxHeight: .infinity)
+                            }
                         }
-                    }.padding(12)
-                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
-                    HStack(spacing: 11) {
-                        Image(systemName: "questionmark.circle").foregroundStyle(AppPalette.lavender).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("BudgetOS Support").font(.system(size: 12, weight: .semibold))
-                            Text("Native iOS edition · Plan · Track · Grow")
-                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    }
+                    .frame(width: 12)
+                    VStack(spacing: 11) {
+                        ForEach(Array(releases.enumerated()), id: \.offset) { index, release in
+                            VStack(alignment: .leading, spacing: 9) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(release.0).font(.system(size: 14, weight: .bold)).foregroundStyle(Color(hex: 0xDFA0FF))
+                                    Spacer(minLength: 4)
+                                    Text(release.1).font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 5) {
+                                    ForEach(Array(release.2.enumerated()), id: \.offset) { _, line in
+                                        HStack(alignment: .top, spacing: 6) {
+                                            Text("•").foregroundStyle(AppPalette.lavender)
+                                            Text(line).foregroundStyle(AppPalette.text.opacity(0.92))
+                                        }
+                                        .font(.system(size: 11))
+                                    }
+                                }
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                LinearGradient(colors: [Color(hex: 0x291339), Color(hex: 0x1B1028)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 16)
+                            )
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppPalette.purple.opacity(0.38), lineWidth: 1))
                         }
-                    }.padding(12)
+                    }
                 }
+                .padding(.horizontal, 3)
             }
-            .padding(20)
+            .padding(14)
         }
         .background(AppPalette.background)
+        .navigationTitle("Changelog")
+    }
+}
+
+private struct BudgetOSCreditsScreen: View {
+    private let ownerRepository = URL(string: "https://github.com/balabalaji15/Budget-OS-IPA-iOS")!
+    private let thanksRepository = URL(string: "https://github.com/gideon-jacob")!
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 13) {
+                CreditsMedalArtwork()
+                    .frame(width: 185, height: 175)
+                    .padding(.top, 7)
+                Text("Credits").font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
+                Text("People and tools that make\nBudgetOS possible.")
+                    .font(.system(size: 13)).multilineTextAlignment(.center)
+                    .foregroundStyle(AppPalette.text.opacity(0.9))
+                    .padding(.bottom, 7)
+
+                VStack(spacing: 8) {
+                    creditLinkRow(symbol: "person", title: "Developed by", name: "Balaji", badge: "Owner of the App",
+                                  badgeSymbol: "crown.fill", url: ownerRepository)
+                    creditInfoRow(symbol: "chevron.left.forwardslash.chevron.right", title: "Built with", detail: "SwiftUI · ChatGPT")
+                    creditInfoRow(symbol: "square.3.layers.3d", title: "Design & UI", detail: "ChatGPT (by Owner)")
+                    creditLinkRow(symbol: "heart", title: "Special Thanks", name: "Gideon Jacob",
+                                  badge: "GitHub", badgeSymbol: "github", url: thanksRepository,
+                                  detail: "For support, feedback and ideas.")
+                }
+
+                Spacer(minLength: 30)
+                ZStack {
+                    AboutWaveShape().fill(
+                        LinearGradient(colors: [Color(hex: 0x35104F).opacity(0.05), Color(hex: 0x7D31C6).opacity(0.7)],
+                                       startPoint: .top, endPoint: .bottom)
+                    )
+                    VStack(spacing: 5) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "b.circle.fill").font(.system(size: 24, weight: .bold))
+                            HStack(spacing: 0) {
+                                Text("Budget").foregroundStyle(.white)
+                                Text("OS").foregroundStyle(Color(hex: 0xD9A0FF))
+                            }.font(.system(size: 23, weight: .bold, design: .rounded))
+                        }
+                        Text("Plan · Track · Grow").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.82))
+                    }
+                    .padding(.top, 48)
+                }
+                .frame(height: 125)
+                .frame(maxWidth: .infinity)
+            }
+            .padding(14)
+        }
+        .background(AppPalette.background)
+        .navigationTitle("Credits")
+    }
+
+    private func creditInfoRow(symbol: String, title: String, detail: String) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 25, weight: .medium))
+                .foregroundStyle(AppPalette.lavender).frame(width: 38)
+            Rectangle().fill(AppPalette.lavender.opacity(0.7)).frame(width: 1, height: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
+                Text(detail).font(.system(size: 11)).foregroundStyle(AppPalette.text.opacity(0.88))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(AppPalette.stroke, lineWidth: 1))
+    }
+
+    private func creditLinkRow(symbol: String, title: String, name: String, badge: String,
+                               badgeSymbol: String, url: URL, detail: String? = nil) -> some View {
+        Link(destination: url) {
+            HStack(spacing: 11) {
+                Image(systemName: symbol).font(.system(size: 25, weight: .medium))
+                    .foregroundStyle(AppPalette.lavender).frame(width: 38)
+                Rectangle().fill(AppPalette.lavender.opacity(0.7)).frame(width: 1, height: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
+                    Text(name).font(.system(size: 11)).foregroundStyle(AppPalette.text.opacity(0.9))
+                    if let detail {
+                        Text(detail).font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                    }
+                }
+                Spacer(minLength: 2)
+                HStack(spacing: 5) {
+                    Image(systemName: badgeSymbol == "github" ? "chevron.left.forwardslash.chevron.right" : badgeSymbol)
+                        .font(.system(size: 10, weight: .bold))
+                    Text(badge).font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(LinearGradient(colors: [Color(hex: 0xA33FE0), Color(hex: 0x6D26B7)],
+                                           startPoint: .leading, endPoint: .trailing), in: Capsule())
+                .overlay(Capsule().stroke(Color(hex: 0xD9A0FF).opacity(0.55), lineWidth: 1))
+            }
+            .padding(11)
+            .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 15))
+            .overlay(RoundedRectangle(cornerRadius: 15).stroke(AppPalette.stroke, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CreditsMedalArtwork: View {
+    var body: some View {
+        ZStack {
+            HStack(spacing: 54) {
+                laurelBranch
+                    .rotationEffect(.degrees(-15))
+                laurelBranch
+                    .scaleEffect(x: -1, y: 1)
+                    .rotationEffect(.degrees(15))
+            }
+            .offset(y: 7)
+
+            VStack(spacing: -2) {
+                MedalScallopShape()
+                    .fill(LinearGradient(colors: [Color(hex: 0xF6B7FF), Color(hex: 0xA23DDF), Color(hex: 0x5A1E9B)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(MedalScallopShape().stroke(Color(hex: 0xE9A8FF), lineWidth: 1.3))
+                    .frame(width: 114, height: 114)
+                    .shadow(color: AppPalette.purple.opacity(0.65), radius: 15, y: 7)
+                    .overlay {
+                        Circle().fill(LinearGradient(colors: [Color(hex: 0x341050), Color(hex: 0x190B2C)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 78, height: 78)
+                            .overlay(Circle().stroke(Color(hex: 0xDDA0FF), lineWidth: 1.5))
+                            .overlay {
+                                Image(systemName: "b.circle.fill")
+                                    .font(.system(size: 39, weight: .bold))
+                                    .foregroundStyle(Color(hex: 0xF1C0FF))
+                                    .shadow(color: AppPalette.purple, radius: 8)
+                            }
+                    }
+                HStack(spacing: 15) {
+                    Capsule().fill(LinearGradient(colors: [Color(hex: 0xB45AF0), Color(hex: 0x6424A8)],
+                                                  startPoint: .top, endPoint: .bottom))
+                        .frame(width: 22, height: 47).rotationEffect(.degrees(18))
+                    Capsule().fill(LinearGradient(colors: [Color(hex: 0xB45AF0), Color(hex: 0x6424A8)],
+                                                  startPoint: .top, endPoint: .bottom))
+                        .frame(width: 22, height: 47).rotationEffect(.degrees(-18))
+                }
+                .offset(y: -6)
+            }
+        }
+        .accessibilityLabel("BudgetOS award emblem with laurel wreath")
+    }
+
+    private var laurelBranch: some View {
+        ZStack {
+            Path { path in
+                path.move(to: CGPoint(x: 30, y: 142))
+                path.addCurve(to: CGPoint(x: 16, y: 25), control1: CGPoint(x: -5, y: 98), control2: CGPoint(x: 1, y: 48))
+            }
+            .stroke(Color(hex: 0xC65AF1), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+            ForEach(0..<6, id: \.self) { index in
+                Ellipse()
+                    .fill(LinearGradient(colors: [Color(hex: 0xE99CFF), Color(hex: 0x9B3AD5)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 9, height: 21)
+                    .rotationEffect(.degrees(index.isMultiple(of: 2) ? -32 : 32))
+                    .offset(x: index.isMultiple(of: 2) ? -8 : 8, y: CGFloat(110 - index * 17))
+            }
+        }
+        .frame(width: 40, height: 150)
+        .shadow(color: AppPalette.purple.opacity(0.35), radius: 4)
+    }
+}
+
+private struct MedalScallopShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let count = 48
+        for index in 0...count {
+            let angle = Double(index) * 2 * Double.pi / Double(count) - Double.pi / 2
+            let radius = min(rect.width, rect.height) * (index.isMultiple(of: 2) ? 0.49 : 0.43)
+            let point = CGPoint(x: center.x + CGFloat(cos(angle)) * radius,
+                                y: center.y + CGFloat(sin(angle)) * radius)
+            if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct AboutWaveShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: rect.height * 0.68))
+        path.addCurve(to: CGPoint(x: rect.width, y: rect.height * 0.30),
+                      control1: CGPoint(x: rect.width * 0.32, y: rect.height * 0.10),
+                      control2: CGPoint(x: rect.width * 0.60, y: rect.height * 1.05))
+        path.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        path.addLine(to: CGPoint(x: 0, y: rect.height))
+        path.closeSubpath()
+        return path
     }
 }
 
