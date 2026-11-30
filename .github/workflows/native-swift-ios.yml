@@ -1,11 +1,6 @@
 name: BudgetOS Native Swift iOS (Experiment)
 on:
-  push:
-    branches:
-      - experiment/swift-native-ios
-  pull_request:
-    branches:
-      - experiment/swift-native-ios
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
