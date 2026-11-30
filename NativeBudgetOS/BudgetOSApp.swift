@@ -1529,7 +1529,7 @@ struct NotificationSettingsScreen: View {
                             .onChange(of: reminderTime) { _, value in
                                 let formatter = DateFormatter()
                                 formatter.dateFormat = "HH:mm"
-                                store.setSetting("reminderTime", formatter.string(from: value))
+                                store.setSetting("reminderTime", value: formatter.string(from: value))
                             }
                     }
                     .padding(12)
