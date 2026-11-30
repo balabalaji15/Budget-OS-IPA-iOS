@@ -2205,8 +2205,8 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var refreshHeaderHeight: CGFloat = 0
 
     // Require a deliberate, long pull so ordinary scrolling never starts cloud sync.
-    private let triggerDistance: CGFloat = 155
-    private let headerHeight: CGFloat = 142
+    private let triggerDistance: CGFloat = 220
+    private let headerHeight: CGFloat = 198
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -2223,7 +2223,6 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     CloudRefreshAnimation(isRefreshing: isRefreshing)
                         .frame(height: refreshHeaderHeight)
                         .frame(maxWidth: .infinity)
-                        .clipped()
                         .transition(.identity)
                 }
                 content()
@@ -2254,7 +2253,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     if isAtTop && gesture.translation.height > 0 {
                         pullDistance = gesture.translation.height
                         maxPullDistance = max(maxPullDistance, pullDistance)
-                        refreshHeaderHeight = min(headerHeight, pullDistance * 0.92)
+                        refreshHeaderHeight = min(headerHeight, pullDistance * 0.90)
                         if pullDistance >= triggerDistance && !didTriggerPullHaptic {
                             didTriggerPullHaptic = true
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -2314,9 +2313,9 @@ private struct CloudRefreshAnimation: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [AppPalette.background.opacity(0.98), AppPalette.background.opacity(0.94), AppPalette.background.opacity(0.82)],
-                startPoint: .top,
-                endPoint: .bottom
+                colors: AppPalette.cardGradient,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
             VStack(spacing: 5) {
                 ZStack {
@@ -3997,8 +3996,11 @@ struct EmptyCard: View {
 }
 struct NativeCardModifier: ViewModifier {
     func body(content: Content) -> some View {
-        content.background(AppPalette.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+        content.background {
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
     }
 }
 extension View { func nativeCard() -> some View { modifier(NativeCardModifier()) } }
@@ -4023,6 +4025,12 @@ struct BudgetBackupDocument: FileDocument {
 enum AppPalette {
     static let background = Color(hex: 0x090414)
     static let card = Color(hex: 0x19122A)
+    // Matched to the uploaded Net Worth reference: vivid violet into deep plum.
+    static let cardGradient: [Color] = [
+        Color(hex: 0x7E39F4),
+        Color(hex: 0x5B25AC),
+        Color(hex: 0x3B146C)
+    ]
     static let stroke = Color(hex: 0x3B2856)
     static let purple = Color(hex: 0x823CFF)
     static let pink = Color(hex: 0xA04BFF)
