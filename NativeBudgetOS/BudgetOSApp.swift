@@ -3808,6 +3808,7 @@ struct DestinationDetailScreen: View {
                 }
                 .padding(14).nativeCard()
             }
+            .onAppear { selectedAppearanceMode = store.isLight ? "light" : "dark" }
         }
     }
 
@@ -4179,25 +4180,30 @@ enum AppPalette {
     }
     static var background: Color {
         switch visualTheme {
-        case "neon-teal": Color(hex: 0x071B1B)
-        case "cobalt-acid": Color(hex: 0x030407)
+        case "neon-flow", "neon-teal": Color(hex: 0x071B1B)
+        case "cobalt-lime", "cobalt-acid": Color(hex: 0x030407)
+        case "blue": Color(hex: 0x06162C)
         default: Color(hex: 0x090414)
         }
     }
     static var card: Color {
         switch visualTheme {
-        case "neon-teal": Color(hex: 0x102B2A)
-        case "cobalt-acid": Color(hex: 0x0D1423)
+        case "neon-flow", "neon-teal": Color(hex: 0x102B2A)
+        case "cobalt-lime", "cobalt-acid": Color(hex: 0x0D1423)
+        case "blue": Color(hex: 0x10233F)
         default: Color(hex: 0x19122A)
         }
     }
     static var cardGradient: [Color] {
         switch visualTheme {
-        case "neon-teal": [
+        case "neon-flow", "neon-teal": [
             Color(hex: 0x071B1B), Color(hex: 0x103A35), Color(hex: 0x071B1B)
         ]
-        case "cobalt-acid": [
+        case "cobalt-lime", "cobalt-acid": [
             Color(hex: 0x030407), Color(hex: 0x102D63), Color(hex: 0x1558C9)
+        ]
+        case "blue": [
+            Color(hex: 0x06162C), Color(hex: 0x1558C9), Color(hex: 0x38C8F4)
         ]
         default: [
             Color(hex: 0x7E39F4), Color(hex: 0x5B25AC), Color(hex: 0x3B146C)
@@ -4206,15 +4212,16 @@ enum AppPalette {
     }
     static var stroke: Color {
         switch visualTheme {
-        case "neon-teal": Color(hex: 0x28504B)
-        case "cobalt-acid": Color(hex: 0x244B83)
+        case "neon-flow", "neon-teal": Color(hex: 0x28504B)
+        case "cobalt-lime", "cobalt-acid": Color(hex: 0x244B83)
+        case "blue": Color(hex: 0x28558A)
         default: Color(hex: 0x3B2856)
         }
     }
     static var purple: Color {
         switch visualTheme {
-        case "neon-teal": Color(hex: 0xC8FF27)
-        case "cobalt-acid": Color(hex: 0x1558C9)
+        case "neon-flow", "neon-teal": Color(hex: 0xC8FF27)
+        case "cobalt-lime", "cobalt-acid", "blue": Color(hex: 0x1558C9)
         default: Color(hex: 0x823CFF)
         }
     }
@@ -4222,8 +4229,8 @@ enum AppPalette {
     static let pink = Color(hex: 0xF0445E)
     static var lavender: Color {
         switch visualTheme {
-        case "neon-teal": Color(hex: 0xF05BEA)
-        case "cobalt-acid": Color(hex: 0xD4FF24)
+        case "neon-flow", "neon-teal": Color(hex: 0xF05BEA)
+        case "cobalt-lime", "cobalt-acid": Color(hex: 0xD4FF24)
         default: Color(hex: 0xD7B9FF)
         }
     }
@@ -4238,8 +4245,9 @@ enum AppPalette {
     static let text = Color(hex: 0xF7F2FF)
     static var track: Color {
         switch visualTheme {
-        case "neon-teal": Color(hex: 0x1C3936)
-        case "cobalt-acid": Color(hex: 0x182A48)
+        case "neon-flow", "neon-teal": Color(hex: 0x1C3936)
+        case "cobalt-lime", "cobalt-acid": Color(hex: 0x182A48)
+        case "blue": Color(hex: 0x1A3B65)
         default: Color(hex: 0x34264B)
         }
     }
