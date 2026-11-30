@@ -797,38 +797,14 @@ struct OnboardingFlowScreen: View {
 
     private var signInStep: some View {
         VStack(spacing: 15) {
-            ZStack {
-                Circle().fill(AppPalette.purple.opacity(0.12)).frame(width: 190, height: 120).blur(radius: 22)
-                HStack(spacing: 18) {
-                    Image(systemName: "iphone").font(.system(size: 27, weight: .light))
-                        .foregroundStyle(AppPalette.lavender)
-                        .frame(width: 58, height: 58)
-                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 17))
-                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
-                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(AppPalette.lavender)
-                    ZStack {
-                        Image(systemName: "icloud.fill").font(.system(size: 76))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(Color(hex: 0xA94CFF), Color(hex: 0x5424C8))
-                            .shadow(color: AppPalette.purple.opacity(0.45), radius: 17, y: 5)
-                        Image(systemName: "checkmark").font(.system(size: 23, weight: .black))
-                            .foregroundStyle(.white).offset(y: 7)
-                    }
-                    Image(systemName: "laptopcomputer").font(.system(size: 27, weight: .light))
-                        .foregroundStyle(AppPalette.lavender)
-                        .frame(width: 58, height: 58)
-                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 17))
-                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
-            }
+            GoogleDriveSyncIllustration()
+                .padding(.horizontal, 4)
             HStack(spacing: 0) {
-                benefitTile("cloud.arrow.up", "Backup", " & Sync")
+                benefitTile("icloud.and.arrow.up", "Backup", " & Sync")
                 Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 34)
                 benefitTile("iphone.and.ipad", "Use on", "Multiple Devices")
                 Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 34)
-                benefitTile("checkmark.shield", "Keep Your", "Data Safe")
+                benefitTile("checkmark.shield.fill", "Keep Your", "Data Safe")
             }
             .padding(.vertical, 12)
             .background(AppPalette.card.opacity(0.9), in: RoundedRectangle(cornerRadius: 17))
@@ -1992,6 +1968,115 @@ struct BudgetScreen: View {
     }
 }
 
+private struct GoogleDriveRibbon: Shape {
+    let points: [CGPoint]
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: CGPoint(x: rect.minX + first.x * rect.width, y: rect.minY + first.y * rect.height))
+        for point in points.dropFirst() {
+            path.addLine(to: CGPoint(x: rect.minX + point.x * rect.width, y: rect.minY + point.y * rect.height))
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct GoogleDriveLogoMark: View {
+    var body: some View {
+        ZStack {
+            GoogleDriveRibbon(points: [
+                CGPoint(x: 0.16, y: 0.55), CGPoint(x: 0.39, y: 0.15),
+                CGPoint(x: 0.53, y: 0.39), CGPoint(x: 0.30, y: 0.79)
+            ]).fill(Color(hex: 0x4285F4))
+            GoogleDriveRibbon(points: [
+                CGPoint(x: 0.39, y: 0.15), CGPoint(x: 0.62, y: 0.15),
+                CGPoint(x: 0.86, y: 0.55), CGPoint(x: 0.63, y: 0.55)
+            ]).fill(Color(hex: 0x0F9D58))
+            GoogleDriveRibbon(points: [
+                CGPoint(x: 0.30, y: 0.55), CGPoint(x: 0.76, y: 0.55),
+                CGPoint(x: 0.64, y: 0.79), CGPoint(x: 0.17, y: 0.79)
+            ]).fill(Color(hex: 0xF4B400))
+        }
+        .frame(width: 70, height: 60)
+        .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+        .accessibilityLabel("Google Drive")
+    }
+}
+
+private struct GoogleDriveDeviceTile: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 27, weight: .light))
+            .foregroundStyle(AppPalette.lavender)
+            .frame(width: 56, height: 56)
+            .background(
+                LinearGradient(colors: [AppPalette.card, AppPalette.background], startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 16)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppPalette.purple.opacity(0.55), lineWidth: 1))
+            .shadow(color: AppPalette.purple.opacity(0.16), radius: 8)
+    }
+}
+
+private struct GoogleDriveSyncIllustration: View {
+    @State private var glow = false
+
+    var body: some View {
+        ZStack {
+            GeometryReader { proxy in
+                let midY = proxy.size.height * 0.53
+                Path { path in
+                    path.move(to: CGPoint(x: 65, y: midY))
+                    path.addLine(to: CGPoint(x: proxy.size.width * 0.5 - 74, y: midY))
+                    path.move(to: CGPoint(x: proxy.size.width * 0.5 + 74, y: midY))
+                    path.addLine(to: CGPoint(x: proxy.size.width - 65, y: midY))
+                }
+                .stroke(AppPalette.lavender.opacity(0.65), style: StrokeStyle(lineWidth: 1.2, dash: [2, 5]))
+                Circle().fill(AppPalette.lavender).frame(width: 5, height: 5)
+                    .shadow(color: AppPalette.purple, radius: 6)
+                    .position(x: proxy.size.width * 0.29, y: midY)
+                Circle().fill(AppPalette.lavender).frame(width: 5, height: 5)
+                    .shadow(color: AppPalette.purple, radius: 6)
+                    .position(x: proxy.size.width * 0.71, y: midY)
+                Circle().fill(.white).frame(width: 3, height: 3)
+                    .shadow(color: AppPalette.purple, radius: 5)
+                    .position(x: proxy.size.width * 0.25, y: midY + 10)
+                Circle().fill(.white).frame(width: 3, height: 3)
+                    .shadow(color: AppPalette.purple, radius: 5)
+                    .position(x: proxy.size.width * 0.75, y: midY - 10)
+            }
+
+            HStack(spacing: 0) {
+                GoogleDriveDeviceTile(symbol: "iphone")
+                Spacer(minLength: 0)
+                ZStack {
+                    Circle().fill(AppPalette.purple.opacity(glow ? 0.22 : 0.12))
+                        .frame(width: 142, height: 106).blur(radius: 18)
+                    Image(systemName: "cloud.fill")
+                        .font(.system(size: 112, weight: .regular))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color(hex: 0x6757FF), Color(hex: 0x3433B8))
+                        .shadow(color: Color(hex: 0x633DFF).opacity(glow ? 0.75 : 0.45), radius: glow ? 19 : 11)
+                    GoogleDriveLogoMark().offset(y: 7)
+                }
+                .frame(width: 148, height: 132)
+                .scaleEffect(glow ? 1.035 : 0.985)
+                Spacer(minLength: 0)
+                GoogleDriveDeviceTile(symbol: "laptopcomputer")
+            }
+            .padding(.horizontal, 2)
+        }
+        .frame(height: 146)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                glow = true
+            }
+        }
+    }
+}
+
 private struct CloudRefreshOffsetPreferenceKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -2042,7 +2127,6 @@ struct CloudRefreshableScrollView<Content: View>: View {
                 }
                 .onEnded { _ in
                     let shouldRefresh = max(maxPullDistance, pullDistance) >= triggerDistance
-                        && scrollTopOffset >= triggerDistance * 0.65
                         && !isRefreshing
                     isDragging = false
                     if shouldRefresh {
