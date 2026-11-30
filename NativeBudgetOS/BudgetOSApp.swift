@@ -121,6 +121,27 @@ final class BudgetStore: ObservableObject {
         persist()
     }
 
+    func updateEntry(_ id: String, type: String, amount: Double, category: String, date: Date, note: String, method: String) {
+        guard amount.isFinite, amount > 0 else { return }
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+        var rows = entries
+        guard let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
+        rows[index]["type"] = type
+        rows[index]["amount"] = amount
+        rows[index]["category"] = category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Other" : category
+        rows[index]["date"] = dateKey
+        rows[index]["note"] = String(note.prefix(200))
+        rows[index]["paymentMethod"] = method
+        db["entries"] = rows
+        persist()
+    }
+
+    func deleteEntry(_ id: String) {
+        db["entries"] = entries.filter { ($0["id"] as? String) != id }
+        persist()
+    }
+
     func addCategory(name: String, kind: String, budget: Double, icon: String, group: String, fixed: Bool, dueDay: Int) {
         var rows = categories
         rows.append(["id": UUID().uuidString, "name": name, "kind": kind, "budget": budget,
@@ -1722,9 +1743,14 @@ enum NativeDestination: String, CaseIterable, Identifiable {
     }
 }
 
+extension Notification.Name {
+    static let budgetOSRequestEditEntry = Notification.Name("budgetOSRequestEditEntry")
+}
+
 enum NativeSheet: Identifiable, Equatable {
     case transaction, income, expense, category, loan, bill, asset, liability
     case editCategory(String)
+    case editEntry(String)
     case destination(NativeDestination)
     var id: String {
         switch self {
@@ -1737,6 +1763,7 @@ enum NativeSheet: Identifiable, Equatable {
         case .asset: "asset"
         case .liability: "liability"
         case .editCategory(let id): "edit-category-\(id)"
+        case .editEntry(let id): "edit-entry-\(id)"
         case .destination(let d): d.rawValue
         }
     }
@@ -2368,10 +2395,39 @@ private struct DailySpendPoint: Identifiable {
     var id: String { day }
 }
 
+private struct ThanosDustOverlay: View {
+    let progress: CGFloat
+
+    var body: some View {
+        GeometryReader { proxy in
+            Canvas { context, size in
+                for index in 0..<92 {
+                    let seed = CGFloat(index)
+                    let startX = (seed * 37.17).truncatingRemainder(dividingBy: max(size.width, 1))
+                    let startY = (seed * 19.73).truncatingRemainder(dividingBy: max(size.height, 1))
+                    let direction = (seed.truncatingRemainder(dividingBy: 2) == 0 ? 1.0 : -1.0)
+                    let driftX = direction * (18 + (seed.truncatingRemainder(dividingBy: 11) * 5))
+                    let driftY = -12 - (seed.truncatingRemainder(dividingBy: 17) * 4)
+                    let x = startX + driftX * progress
+                    let y = startY + driftY * progress
+                    let radius = max(0.7, 2.8 - progress * 1.7 + (seed.truncatingRemainder(dividingBy: 3) * 0.35))
+                    let rect = CGRect(x: x, y: y, width: radius * 2, height: radius * 2)
+                    let palette: [Color] = [AppPalette.lavender, AppPalette.purple, AppPalette.pink, .white]
+                    context.opacity = Double(1 - progress)
+                    context.fill(Path(ellipseIn: rect), with: .color(palette[index % palette.count]))
+                }
+            }
+        }
+        .blendMode(.screen)
+    }
+}
+
 struct SpendingScreen: View {
     @EnvironmentObject private var store: BudgetStore
     let onRefresh: () async -> Void
     @State private var selectedMode = "Overview"
+    @State private var vanishingEntryID: String?
+    @State private var vanishProgress: CGFloat = 0
     private let chartColors: [Color] = [
         Color(hex: 0xA64CFF), Color(hex: 0x269FE8), Color(hex: 0x19C99A),
         Color(hex: 0x8572E8), Color(hex: 0xF3B32F), Color(hex: 0xE76BC6),
@@ -2390,6 +2446,32 @@ struct SpendingScreen: View {
     private var plannedSpend: Double { plannedItems.reduce(0) { $0 + $1.spent } }
     private var entries: [[String: Any]] {
         store.monthEntries.reversed()
+    }
+
+    private func onEditEntry(_ id: String) {
+        guard !id.hasPrefix("legacy-") else {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            return
+        }
+        NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
+    }
+
+    private func beginThanosDelete(_ id: String) {
+        guard !id.hasPrefix("legacy-"), vanishingEntryID == nil else {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            return
+        }
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        vanishingEntryID = id
+        vanishProgress = 0
+        withAnimation(.easeIn(duration: 0.78)) { vanishProgress = 1 }
+        Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            store.deleteEntry(id)
+            vanishingEntryID = nil
+            vanishProgress = 0
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
     }
 
     var body: some View {
@@ -2451,20 +2533,48 @@ struct SpendingScreen: View {
             else {
                 VStack(spacing: 0) {
                     ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
-                        HStack(spacing: 11) {
-                            Text(icon(for: (entry["category"] as? String) ?? "")).font(.system(size: 19))
-                                .frame(width: 39, height: 39).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text((entry["category"] as? String) ?? "Expense").font(.system(size: 13, weight: .semibold))
-                                Text((entry["date"] as? String) ?? "").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        let entryID = (entry["id"] as? String) ?? "legacy-\(index)"
+                        VStack(spacing: 0) {
+                            HStack(spacing: 11) {
+                                Text(icon(for: (entry["category"] as? String) ?? "")).font(.system(size: 19))
+                                    .frame(width: 39, height: 39).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text((entry["category"] as? String) ?? "Expense").font(.system(size: 13, weight: .semibold))
+                                    Text((entry["date"] as? String) ?? "").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                }
+                                Spacer()
+                                let entryType = (entry["type"] as? String) ?? "expense"
+                                Text("\(entryType == "income" ? "+" : entryType == "saving" ? "↗" : "−")\(money(number(entry["amount"])))")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(entryType == "income" || entryType == "saving" ? AppPalette.green : AppPalette.pink)
                             }
-                            Spacer()
-                            let entryType = (entry["type"] as? String) ?? "expense"
-                            Text("\(entryType == "income" ? "+" : entryType == "saving" ? "↗" : "−")\(money(number(entry["amount"])))")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(entryType == "income" || entryType == "saving" ? AppPalette.green : AppPalette.pink)
-                        }.padding(11)
-                        if index < entries.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
+                            .padding(11)
+                            .contentShape(Rectangle())
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    onEditEntry(entryID)
+                                } label: {
+                                    Label("Edit", systemImage: "pencil")
+                                }
+                                .tint(AppPalette.purple)
+                                Button(role: .destructive) {
+                                    beginThanosDelete(entryID)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                .tint(Color(hex: 0xE51F3D))
+                            }
+                            .overlay {
+                                if vanishingEntryID == entryID {
+                                    ThanosDustOverlay(progress: vanishProgress)
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            if index < entries.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
+                        }
+                        .opacity(vanishingEntryID == entryID ? 1 - vanishProgress * 0.8 : 1)
+                        .scaleEffect(vanishingEntryID == entryID ? 1 - vanishProgress * 0.06 : 1, anchor: .leading)
                     }
                 }.nativeCard()
             }
@@ -2942,12 +3052,16 @@ struct NativeFormSheet: View {
         case .asset: "Add Asset"
         case .liability: "Add Liability"
         case .editCategory: "Edit Category"
+        case .editEntry: "Edit Transaction"
         case .destination(let destination): destination.rawValue
         }
     }
 
     private var isEntryForm: Bool {
-        kind == .transaction || kind == .income || kind == .expense
+        kind == .transaction || kind == .income || kind == .expense || {
+            if case .editEntry = kind { return true }
+            return false
+        }()
     }
 
     private var selectedCategory: [String: Any]? {
@@ -2999,6 +3113,7 @@ struct NativeFormSheet: View {
         if isEntryForm { return (Double(amount) ?? 0) > 0 }
         switch kind {
         case .category, .bill, .editCategory: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .editEntry: return (Double(amount) ?? 0) > 0
         case .loan: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (Double(principal) ?? 0) > 0
         case .asset, .liability: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (Double(amount) ?? 0) > 0
         case .transaction, .income, .expense: return (Double(amount) ?? 0) > 0
@@ -3013,6 +3128,8 @@ struct NativeFormSheet: View {
                 entryForm
             case .category, .bill, .editCategory(_):
                 categoryForm
+            case .editEntry(_):
+                entryForm
             case .loan:
                 loanForm
             case .asset, .liability:
@@ -3029,6 +3146,7 @@ struct NativeFormSheet: View {
         .background(AppPalette.background.ignoresSafeArea())
         .onAppear {
             loadExistingCategory()
+            loadExistingEntry()
             if isEntryForm && category.isEmpty {
                 category = store.categories.first.flatMap { $0["name"] as? String } ?? ""
             }
@@ -3432,6 +3550,19 @@ struct NativeFormSheet: View {
         }.padding(.vertical, 13)
     }
 
+    private func loadExistingEntry() {
+        guard case .editEntry(let id) = kind,
+              let item = store.entries.first(where: { ($0["id"] as? String) == id }) else { return }
+        category = (item["category"] as? String) ?? "Other"
+        amount = String(number(item["amount"]))
+        type = (item["type"] as? String) ?? "expense"
+        note = (item["note"] as? String) ?? ""
+        account = (item["paymentMethod"] as? String) ?? ""
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        entryDate = formatter.date(from: (item["date"] as? String) ?? "") ?? Date()
+    }
+
     private func loadExistingCategory() {
         guard case .editCategory(let id) = kind,
               let item = store.categories.first(where: { ($0["id"] as? String) == id }) else { return }
@@ -3456,6 +3587,16 @@ struct NativeFormSheet: View {
             let selectedType = kind == .income ? "income" : kind == .expense ? "expense" : type
             store.addEntry(
                 type: selectedType,
+                amount: value,
+                category: category.isEmpty ? "Other" : category,
+                date: entryDate,
+                note: note,
+                method: account
+            )
+        case .editEntry(let id):
+            store.updateEntry(
+                id,
+                type: type,
                 amount: value,
                 category: category.isEmpty ? "Other" : category,
                 date: entryDate,
