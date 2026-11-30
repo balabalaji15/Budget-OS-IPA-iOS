@@ -2559,23 +2559,330 @@ struct NetWorthScreen: View {
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
     let onRefresh: () async -> Void
+
+    private var loanBalance: Double {
+        store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
+    }
+    private var totalLiabilities: Double { store.liabilitiesTotal }
+    private var netWorth: Double { store.assetsTotal - totalLiabilities }
+
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
-            VStack(alignment: .leading, spacing: 15) {
-                ScreenTitle(title: "Net Worth", subtitle: "Your overall financial position")
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("TOTAL NET WORTH").font(.system(size: 10, weight: .bold)).tracking(1).foregroundStyle(.white.opacity(0.7))
-                    Text(money(store.assetsTotal - store.liabilitiesTotal)).font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                    HStack { Text("Assets  \(money(store.assetsTotal))"); Spacer(); Text("Liabilities  \(money(store.liabilitiesTotal))") }.font(.system(size: 11)).foregroundStyle(.white.opacity(0.8))
-                }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x35105E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
-                HStack { Text("Assets").font(.system(size: 18, weight: .bold)); Spacer(); Button(action: onAddAsset) { Label("Add", systemImage: "plus").font(.system(size: 12, weight: .semibold)) } }
-                ForEach(store.assets.indices, id: \.self) { i in AssetRow(item: store.assets[i]) }
-                HStack { Text("Liabilities").font(.system(size: 18, weight: .bold)); Spacer(); Button(action: onAddLiability) { Label("Add", systemImage: "plus").font(.system(size: 12, weight: .semibold)) } }
-                ForEach(store.liabilities.indices, id: \.self) { i in AssetRow(item: store.liabilities[i]) }
-                HStack { Text("Loans and EMIs").font(.system(size: 18, weight: .bold)); Spacer(); Text(money(store.loans.reduce(0) { $0 + number($1["balance"]) })).foregroundStyle(AppPalette.pink) }
-                ForEach(store.loans.indices, id: \.self) { i in AssetRow(item: store.loans[i], amountKey: "balance") }
-            }.padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 24)
+            VStack(alignment: .leading, spacing: 17) {
+                titleHeader
+                netWorthCard
+                totalsRow
+                assetsSection
+                liabilitiesSection
+                loansSection
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
         }
+    }
+
+    private var titleHeader: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(AppPalette.purple.opacity(0.17))
+                Image(systemName: "chart.bar.xaxis")
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(AppPalette.lavender)
+            }
+            .frame(width: 58, height: 58)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Net Worth")
+                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppPalette.text)
+                Text("Your overall financial position at a glance")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppPalette.muted)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var netWorthCard: some View {
+        ZStack(alignment: .trailing) {
+            NetWorthTrendLine()
+                .stroke(
+                    LinearGradient(colors: [AppPalette.lavender.opacity(0.05), AppPalette.lavender.opacity(0.52)],
+                                   startPoint: .leading, endPoint: .trailing),
+                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
+                )
+                .frame(width: 150, height: 104)
+                .padding(.trailing, 12)
+                .padding(.top, 16)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 7) {
+                    Text("Total Net Worth")
+                        .font(.system(size: 14, weight: .semibold))
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.8))
+                }
+                Text(money(netWorth))
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                HStack(spacing: 6) {
+                    Image(systemName: netWorth < 0 ? "arrow.down.right" : "arrow.up.right")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(netWorth < 0 ? "In Debt" : "Positive Net Worth")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.17), in: Capsule())
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: 154, alignment: .leading)
+            .padding(18)
+        }
+        .foregroundStyle(.white)
+        .background(
+            LinearGradient(colors: [Color(hex: 0x8435F5), Color(hex: 0x4B168F), Color(hex: 0x35105E)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 23, style: .continuous)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
+            .stroke(Color.white.opacity(0.13), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+    }
+
+    private var totalsRow: some View {
+        HStack(spacing: 11) {
+            totalTile(title: "Total Assets", amount: store.assetsTotal,
+                      symbol: "square.stack.3d.up.fill", tint: AppPalette.green,
+                      background: Color(hex: 0x103B35))
+            totalTile(title: "Total Liabilities", amount: totalLiabilities,
+                      symbol: "circle.stack.fill", tint: AppPalette.pink,
+                      background: Color(hex: 0x3A1C37))
+        }
+    }
+
+    private func totalTile(title: String, amount: Double, symbol: String, tint: Color, background: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 48, height: 48)
+                .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                Text(money(amount))
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(tint)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+        .nativeCard()
+    }
+
+    private var assetsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(title: "Assets", subtitle: "Things you own (savings, investments, etc.)",
+                          symbol: "square.stack.3d.up", action: onAddAsset)
+            if store.assets.isEmpty {
+                emptyState(title: "No assets added yet",
+                           subtitle: "Add your savings, investments, or other assets.",
+                           symbol: "plus")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(store.assets.enumerated()), id: \.offset) { index, item in
+                        valueRow(item: item, amountKey: "amount", symbol: assetSymbol(item))
+                        if index < store.assets.count - 1 { rowDivider }
+                    }
+                }
+                .nativeCard()
+            }
+        }
+    }
+
+    private var liabilitiesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(title: "Liabilities", subtitle: "Your total dues and obligations.",
+                          symbol: "circle.stack", action: onAddLiability)
+            if store.liabilities.isEmpty {
+                emptyState(title: "No liabilities added yet",
+                           subtitle: "Add your credit card dues, loans, or other liabilities.",
+                           symbol: "plus")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(store.liabilities.enumerated()), id: \.offset) { index, item in
+                        valueRow(item: item, amountKey: "amount", symbol: "creditcard")
+                        if index < store.liabilities.count - 1 { rowDivider }
+                    }
+                }
+                .nativeCard()
+            }
+        }
+    }
+
+    private var loansSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 11) {
+                sectionIcon("calendar", tint: AppPalette.lavender)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Loans and EMIs").font(.system(size: 17, weight: .bold))
+                    Text("Active loans and EMI accounts.")
+                        .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer(minLength: 4)
+                Text(money(loanBalance))
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppPalette.pink)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            if store.loans.isEmpty {
+                emptyState(title: "No loans or EMIs added yet",
+                           subtitle: "Your active loan balances will appear here.",
+                           symbol: "plus")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(store.loans.enumerated()), id: \.offset) { index, item in
+                        HStack(spacing: 11) {
+                            Image(systemName: "bicycle")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 48, height: 48)
+                                .background(AppPalette.purple.opacity(0.34), in: RoundedRectangle(cornerRadius: 13))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text((item["name"] as? String) ?? "Loan")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(AppPalette.text)
+                                Text("Loan / EMI")
+                                    .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer()
+                            Text(money(number(item["balance"] ?? item["amount"])))
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(AppPalette.text)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AppPalette.muted)
+                        }
+                        .padding(12)
+                        if index < store.loans.count - 1 { rowDivider.padding(.leading, 72) }
+                    }
+                }
+                .nativeCard()
+            }
+        }
+    }
+
+    private func sectionHeader(title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            sectionIcon(symbol, tint: AppPalette.lavender)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 17, weight: .bold))
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+            }
+            Spacer(minLength: 3)
+            Button(action: action) {
+                Label("Add", systemImage: "plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppPalette.lavender)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(AppPalette.card, in: Capsule())
+                    .overlay(Capsule().stroke(AppPalette.purple, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func sectionIcon(_ symbol: String, tint: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 21, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 52, height: 48)
+    }
+
+    private func emptyState(title: String, subtitle: String, symbol: String) -> some View {
+        HStack(spacing: 13) {
+            Image(systemName: symbol)
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(AppPalette.lavender)
+                .frame(width: 58, height: 58)
+                .background(AppPalette.purple.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                .overlay(RoundedRectangle(cornerRadius: 13).stroke(AppPalette.purple.opacity(0.65),
+                                                                    style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .nativeCard()
+    }
+
+    private func valueRow(item: [String: Any], amountKey: String, symbol: String) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(AppPalette.lavender)
+                .frame(width: 43, height: 43)
+                .background(AppPalette.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) {
+                Text((item["name"] as? String) ?? "Item")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+                Text((item["kind"] as? String)?.capitalized ?? (amountKey == "amount" ? "Asset / Liability" : "Loan / EMI"))
+                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+            }
+            Spacer()
+            Text(money(number(item[amountKey])))
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+        }
+        .padding(12)
+    }
+
+    private var rowDivider: some View {
+        Divider().overlay(AppPalette.stroke).padding(.horizontal, 12)
+    }
+
+    private func assetSymbol(_ item: [String: Any]) -> String {
+        switch ((item["kind"] as? String) ?? "").lowercased() {
+        case "property", "real estate", "home": "house.fill"
+        case "vehicle", "car", "bike": "car.fill"
+        case "investment", "stocks", "mutual fund": "chart.line.uptrend.xyaxis"
+        case "cash", "savings", "account": "banknote"
+        default: "square.stack.3d.up"
+        }
+    }
+}
+
+private struct NetWorthTrendLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let points: [CGPoint] = [
+            CGPoint(x: 0.02, y: 0.91), CGPoint(x: 0.20, y: 0.79),
+            CGPoint(x: 0.37, y: 0.62), CGPoint(x: 0.55, y: 0.35),
+            CGPoint(x: 0.70, y: 0.45), CGPoint(x: 0.86, y: 0.27),
+            CGPoint(x: 0.99, y: 0.04)
+        ].map { CGPoint(x: rect.width * $0.x, y: rect.height * $0.y) }
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        for index in 1..<points.count {
+            let previous = points[index - 1]
+            let current = points[index]
+            let midpoint = CGPoint(x: (previous.x + current.x) / 2,
+                                   y: (previous.y + current.y) / 2)
+            path.addQuadCurve(to: midpoint, control: previous)
+            if index == points.count - 1 { path.addQuadCurve(to: current, control: current) }
+        }
+        return path
     }
 }
 
