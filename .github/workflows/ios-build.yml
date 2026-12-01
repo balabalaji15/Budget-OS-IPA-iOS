@@ -136,7 +136,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BORA-SideStore-${{ github.run_number }}
-          path: release/BudgetOS-SideStore-unsigned.ipa
+          path: release/BORA-SideStore-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub prerelease
@@ -145,4 +145,4 @@ jobs:
           tag_name: sidestore-ipa-${{ github.run_number }}
           name: BORA SideStore IPA ${{ github.run_number }}
           prerelease: true
-          files: release/BudgetOS-SideStore-unsigned.ipa
+          files: release/BORA-SideStore-unsigned.ipa
