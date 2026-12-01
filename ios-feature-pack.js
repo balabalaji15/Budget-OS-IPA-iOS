@@ -154,15 +154,75 @@ window.bosxMonthlyReport=()=>{
  const rows=monthEntries(),inc=income(),out=rows.filter(x=>x.type==='expense').reduce((n,x)=>n+Number(x.amount||0),0),save=rows.filter(x=>x.type==='saving').reduce((n,x)=>n+Number(x.amount||0),0);
  showModal('Monthly Financial Report','<p class="tiny">'+esc(fmtMonth())+'</p><div class="bosx-stat"><div class="card"><small class="tiny">Income</small><h2>'+money2(inc)+'</h2></div><div class="card"><small class="tiny">Expenses</small><h2>'+money2(out)+'</h2></div><div class="card"><small class="tiny">Savings recorded</small><h2>'+money2(save)+'</h2></div><div class="card"><small class="tiny">Net cash flow</small><h2>'+money2(inc-out)+'</h2></div></div><p class="tiny">Based only on records available for this month.</p><div class="modalactions"><button class="primary" onclick="closeModal()">Close</button></div>');
 };
-const oldImport=window.importBackup;
-window.importBackup=function(e){
- const file=e.target.files?.[0];if(!file)return;const r=new FileReader();
- r.onload=()=>{try{const d=JSON.parse(r.result);if(fullAndroidBackup(d)){if(!confirm('Import the full Android BudgetOS backup? This replaces the current local iOS data. Export a backup first.'))return;convertAndroidBackup(d);return}
- if(!d||!Array.isArray(d.categories)||!Array.isArray(d.entries))throw Error('Unsupported backup format');
- db=normalizeData(d);saveData();toast('Backup restored');
- }catch(err){toast('Invalid backup: '+(err.message||''))}};r.onerror=()=>toast('Could not read backup');r.readAsText(file);e.target.value='';
-};
-const oldJarvis=window.jarvisReply;
+/* Versioned JSON backup + planning import/export. */
+ const BACKUP_APP='BudgetOS';
+ const BACKUP_VERSION=1;
+ function downloadJSON(payload,filename){
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=filename;a.style.display='none';document.body.appendChild(a);
+  a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},1200);
+ }
+ function exportFullBackup(){
+  const payload={app:BACKUP_APP,format:'budgetos-full-app',formatVersion:BACKUP_VERSION,exportedAt:new Date().toISOString(),data:db};
+  downloadJSON(payload,'BudgetOS-Full-Backup.json');toast('Full app backup exported');
+ }
+ function exportPlanningJSON(){
+  const payload={app:BACKUP_APP,format:'budgetos-planning',formatVersion:BACKUP_VERSION,exportedAt:new Date().toISOString(),
+   data:{monthlyIncome:Number(db.income)||0,categories:(db.categories||[]).map(c=>({id:String(c.id||''),name:String(c.name||''),icon:c.icon||'•',budget:Number(c.budget)||0,kind:c.kind||c.type||'expense',group:c.group||'living'}))}};
+  downloadJSON(payload,'BudgetOS-Budget-Planning.json');toast('Budget planning JSON exported');
+ }
+ function applyPlanningJSON(data){
+  if(!data||!Array.isArray(data.categories)||!Number.isFinite(Number(data.monthlyIncome)))throw Error('Planning JSON must include monthlyIncome and a categories array.');
+  const current=db.categories||[],byId=new Map(current.map(c=>[String(c.id),c])),byName=new Map(current.map(c=>[String(c.name).toLowerCase(),c]));
+  const next=data.categories.map((c,i)=>{
+   if(!c||!String(c.name||'').trim())throw Error('A category is missing its name.');
+   const old=(c.id&&byId.get(String(c.id)))||byName.get(String(c.name).toLowerCase());
+   return {...(old||{}),id:String(c.id||old?.id||uid2()),name:String(c.name).trim(),icon:c.icon||old?.icon||'•',
+    budget:Math.max(0,Number(c.budget)||0),kind:c.kind||old?.kind||'expense',group:c.group||old?.group||'living',
+    spent:Number(old?.spent)||0};
+  });
+  db={...db,income:Math.max(0,Number(data.monthlyIncome)||0),categories:next};
+  saveData();toast('Planning imported · Existing transactions and loans were kept');
+ }
+ function decodeAndImportBackup(raw){
+  if(fullAndroidBackup(raw)){convertAndroidBackup(raw);return}
+  if(raw&&raw.app===BACKUP_APP&&raw.format==='budgetos-planning'){
+   if(Number(raw.formatVersion)!==BACKUP_VERSION)throw Error('This planning file version is not supported.');
+   applyPlanningJSON(raw.data);return;
+  }
+  let full=raw&&raw.app===BACKUP_APP&&raw.format==='budgetos-full-app'?raw.data:raw;
+  if(raw&&raw.app===BACKUP_APP&&raw.format==='budgetos-full-app'&&Number(raw.formatVersion)!==BACKUP_VERSION)throw Error('This backup version is not supported.');
+  if(!full||!Array.isArray(full.categories)||!Array.isArray(full.entries))throw Error('This is not a supported BudgetOS JSON file.');
+  if(!confirm('Restore the full BudgetOS backup? This replaces the current local data on this iPhone. Export a backup first if needed.'))return;
+  db=normalizeData(full);ensure();saveData();toast('Full backup restored');
+ }
+ window.exportBackup=exportFullBackup;
+ window.exportData=exportFullBackup;
+ window.bosxExportPlanningJSON=exportPlanningJSON;
+ window.importBackup=function(e){
+  const input=e?.target||e,file=input?.files?.[0];if(!file)return;
+  if(!/\.json$/i.test(file.name||'')&&file.type&&file.type!=='application/json'&&!file.type.endsWith('+json')){toast('Please choose a .json backup file');input.value='';return}
+  const reader=new FileReader();
+  reader.onload=()=>{try{const raw=JSON.parse(String(reader.result||''));decodeAndImportBackup(raw)}catch(err){toast('Import failed: '+(err?.message||'Invalid JSON file'))}finally{input.value=''}};
+  reader.onerror=()=>{toast('Could not read this file. Try saving it to Files and selecting it again.');input.value=''};
+  reader.readAsText(file);
+ };
+ const priorOpenSettingsPanel=window.openSettingsPanel;
+ window.openSettingsPanel=function(name){
+  if(name!=='Backup & Restore'&&name!=='Manage Data'){return priorOpenSettingsPanel(name)}
+  const panel=$('settingsPanel');if(!panel)return;
+  panel.classList.remove('hidden');
+  panel.innerHTML='<div class="row between"><b>Backup & Restore</b><button class="link" onclick="$(\'settingsPanel\').classList.add(\'hidden\')">Close</button></div>'+
+   '<p class="tiny">Full backup restores all local app data. Planning JSON updates monthly income and category budgets while keeping transactions, loans and assets unchanged.</p>'+
+   '<button class="menurow" style="width:100%;text-align:left" onclick="exportBackup()">⇩ Export Full App Backup</button>'+
+   '<button class="menurow" style="width:100%;text-align:left" onclick="bosxExportPlanningJSON()">⇩ Export Budget Planning JSON</button>'+
+   '<label class="tiny" for="budgetosJsonImport">Import a JSON file</label>'+
+   '<input class="bosx-field" type="file" id="budgetosJsonImport" accept=".json,application/json,application/*+json" onchange="importBackup(event)">'+
+   '<p class="tiny">Supported: BudgetOS full backup, BudgetOS planning JSON, legacy iOS JSON and Android full backup.</p>'+
+   '<button class="menurow danger" style="width:100%;text-align:left" onclick="clearData()">Clear all local data</button>';
+ };
+ const oldJarvis=window.jarvisReply;
 window.jarvisReply=function(q){
  const text=String(q||'').trim(),low=text.toLowerCase();
  if(/^remember\s+/i.test(text)){db.jarvisMemory.push({text:text.replace(/^remember\s+/i,''),date:new Date().toISOString()});db.jarvisMemory=db.jarvisMemory.slice(-50);saveData();return 'Saved that note in local JARVIS memory on this device.'}
