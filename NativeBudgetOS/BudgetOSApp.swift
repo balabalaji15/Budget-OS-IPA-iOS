@@ -1819,6 +1819,8 @@ struct BackupSettingsScreen: View {
     @State private var confirmRestore = false
     @State private var importedData: Data?
     @State private var confirmDriveBackup = false
+    @State private var selectedCloudBackupID: String?
+    @State private var showCloudRestoreConfirmation = false
     @State private var message = ""
     @State private var showingMessage = false
 
@@ -1883,6 +1885,44 @@ struct BackupSettingsScreen: View {
                         .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
+                SettingsSectionCard("Google Drive backups") {
+                    if !drive.isSignedIn {
+                        Text("Connect Google Drive in Data Sync settings to view cloud backups.")
+                            .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                    } else if drive.backupHistory.isEmpty {
+                        Text("No cloud backups yet. Choose Back Up Now to create one.")
+                            .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                    } else {
+                        ForEach(Array(drive.backupHistory.enumerated()), id: \.offset) { item in
+                            let backup = item.element
+                            Button {
+                                selectedCloudBackupID = backup["id"] as? String
+                                showCloudRestoreConfirmation = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(AppPalette.lavender)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(backup["name"] as? String ?? "BORA backup")
+                                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                                            .lineLimit(1)
+                                        Text(backup["folderName"] as? String ?? "")
+                                            .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                    }
+                                    Spacer()
+                                    Text("Restore").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                                }.padding(.vertical, 7)
+                            }.buttonStyle(.plain)
+                            Divider().overlay(AppPalette.stroke)
+                        }
+                    }
+                    if drive.isSignedIn {
+                        Button { Task { await drive.refreshBackupHistory() } } label: {
+                            Label("Refresh backup list", systemImage: "arrow.clockwise")
+                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                        }.padding(.top, 5)
+                    }
+                }
+
                 Text(drive.isSignedIn ? "Google Drive: \(drive.email)" : "Google Drive is not connected. Back Up Now will download a local backup.")
                     .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                     .padding(.horizontal, 4)
@@ -1890,6 +1930,16 @@ struct BackupSettingsScreen: View {
             .padding(16)
         }
         .background(AppPalette.background)
+        .onAppear { if drive.isSignedIn { Task { await drive.refreshBackupHistory() } } }
+        .confirmationDialog("Restore this cloud backup?", isPresented: $showCloudRestoreConfirmation, titleVisibility: .visible) {
+            Button("Restore Backup", role: .destructive) {
+                guard let selectedCloudBackupID else { return }
+                Task { await drive.restoreBackup(store: store, fileID: selectedCloudBackupID) }
+            }
+            Button("Cancel", role: .cancel) { selectedCloudBackupID = nil }
+        } message: {
+            Text("This replaces the data on this iPhone and updates the shared BORA Main App Data.json file.")
+        }
         .fileExporter(isPresented: $exportBackup, document: BudgetBackupDocument(data: store.backupData() ?? Data()),
                       contentType: .json, defaultFilename: "BudgetOS-Backup") { result in
             switch result {
