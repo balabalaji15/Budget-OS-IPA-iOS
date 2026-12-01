@@ -30,6 +30,8 @@ jobs:
           targets: aarch64-apple-ios
       - name: Install frontend dependencies
         run: npm install
+      - name: Apply BORA main-file and dated-backup Drive architecture
+        run: python3 .github/scripts/patch_bora_drive.py
       - name: Preserve existing app icon for BORA web and in-app branding
         run: |
           set -euo pipefail
@@ -46,7 +48,7 @@ jobs:
           grep -q '<div class="brandname">BORA</div>' index.html
           grep -q 'BALANCED AURA' index.html
           grep -q 'Your Money. Your Balance.' index.html
-          grep -q 'budgetos-data.json' drive-sync.js
+          grep -q 'Main App Data.json' drive-sync.js
           grep -q 'jarvis-memory.json' drive-sync.js
           grep -q 'budgetos-project.json' drive-sync.js
           grep -q 'BORA' src-tauri/tauri.conf.json
