@@ -1,5 +1,11 @@
 name: BudgetOS Native Swift iOS (Experiment)
 on:
+  push:
+    branches:
+      - experiment/swift-native-ios
+    paths:
+      - 'NativeBudgetOS/**'
+      - '.github/workflows/native-swift-ios.yml'
   workflow_dispatch:
 permissions:
   contents: read
