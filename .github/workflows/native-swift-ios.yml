@@ -69,3 +69,5 @@ jobs:
             build/preview/BudgetOS-iPhone-Simulator.png
           if-no-files-found: error
           retention-days: 30
+
+# Re-trigger native iOS validation after the Drive sync fixes.
