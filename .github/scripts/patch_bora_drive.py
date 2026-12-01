@@ -19,17 +19,6 @@ def replace_region(text, start, end, replacement):
     return text[:a] + replacement + text[b:]
 
 drive_helpers = r"""
-async function findOrCreateDriveFolder(tokens, name, parentId) {
-  const parent = parentId ? "'" + parentId + "' in parents" : "'root' in parents";
-  const q = encodeURIComponent("name = '" + name.replace(/'/g, "\\'") + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and " + parent);
-  const result = await api("files?q=" + q + "&spaces=drive&pageSize=100&fields=files(id,name)", tokens);
-  if (result.files?.length) return result.files[0].id;
-  const metadata = { name, mimeType: "application/vnd.google-apps.folder" };
-  if (parentId) metadata.parents = [parentId];
-  const created = await api("files?fields=id,name", tokens, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(metadata) });
-  if (!created?.id) throw new Error("Google Drive could not create the BORA folder.");
-  return created.id;
-}
 async function ensureBoraFolder(tokens) {
   return findOrCreateDriveFolder(tokens, "BORA", null);
 }
