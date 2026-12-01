@@ -6,7 +6,7 @@ const CLIENT_ID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleuser
 const REDIRECT_SCHEME = "com.googleusercontent.apps.992722983409-v95basvmf0b41hsctac4nga5kpcapigt";
 const REDIRECT_URI = REDIRECT_SCHEME + ":/oauth2redirect";
 const TOKEN_KEY = "budgetos.google.drive.tokens.v1";
-const BACKUP_NAME = "BudgetOS Backup.json";
+const BACKUP_NAME = "Main App Data.json";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const EMAIL_SCOPE = "openid email";
 const $ = (id) => document.getElementById(id);
@@ -158,8 +158,21 @@ async function signIn() {
     if (button) button.disabled = false;
   }
 }
+async function ensureBackupFolder(tokens) {
+  const q = encodeURIComponent("name = 'BORA' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  const found = await api("files?q=" + q + "&spaces=drive&pageSize=10&fields=files(id,name)", tokens);
+  if (found.files?.length) return found.files[0].id;
+  const created = await api("files?fields=id,name", tokens, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "BORA", mimeType: "application/vnd.google-apps.folder" })
+  });
+  if (!created.id) throw new Error("Google Drive could not create the BORA backup folder.");
+  return created.id;
+}
 async function findBackup(tokens) {
-  const q = encodeURIComponent("name = '" + BACKUP_NAME.replace(/'/g, "\\'") + "' and trashed = false");
+  const folderId = await ensureBackupFolder(tokens);
+  const q = encodeURIComponent("name = '" + BACKUP_NAME.replace(/'/g, "\\'") + "' and '" + folderId + "' in parents and trashed = false");
   const result = await api("files?q=" + q + "&spaces=drive&pageSize=20&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)", tokens);
   return result.files?.[0] || null;
 }
@@ -170,7 +183,10 @@ function backupSnapshot() {
 }
 async function uploadBackup(tokens, existing, payload) {
   const boundary = "budgetos_" + base64Url(randomBytes(18));
-  const metadata = JSON.stringify({ name: BACKUP_NAME, mimeType: "application/json" });
+  const folderId = existing ? null : await ensureBackupFolder(tokens);
+  const metadata = JSON.stringify(existing
+    ? { name: BACKUP_NAME, mimeType: "application/json" }
+    : { name: BACKUP_NAME, mimeType: "application/json", parents: [folderId] });
   const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + metadata +
     "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(payload) +
     "\r\n--" + boundary + "--";
