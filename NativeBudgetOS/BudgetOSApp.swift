@@ -1874,8 +1874,9 @@ struct BackupSettingsScreen: View {
                         exportBackup = true
                     }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
-                    SettingsToggleRow(title: "Auto Backup", subtitle: "Back up automatically when data changes", symbol: "clock.arrow.circlepath", isOn: $autoBackup)
-                        .onChange(of: autoBackup) { _, value in store.setSetting("autoBackup", value: value) }
+                    Text("Cloud sync keeps Main App Data.json updated automatically. Backup files are created only when you choose Back Up Now.")
+                        .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
                 Text(drive.isSignedIn ? "Google Drive: \(drive.email)" : "Google Drive is not connected. Back Up Now will download a local backup.")
                     .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
@@ -3000,8 +3001,7 @@ struct BudgetOSRootView: View {
         }
         .onChange(of: store.syncRevision) { _, _ in
             let settings = store.db["settings"] as? [String: Any] ?? [:]
-            guard settings["dataSyncEnabled"] as? Bool ?? true,
-                  settings["autoBackup"] as? Bool ?? true else { return }
+            guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
             UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
             guard drive.isSignedIn else { return }
             Task { await drive.backup(store: store) }
