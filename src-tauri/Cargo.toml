@@ -12,3 +12,4 @@ tauri={version="2"}
 tauri-plugin-auth-session = { git = "https://github.com/yanqianglu/tauri-plugin-auth-session" }
 tauri-plugin-http = "2"
 tauri-plugin-secure-keystore = "0.0.2"
+serde_json = "1"
