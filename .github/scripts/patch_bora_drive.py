@@ -177,7 +177,7 @@ source = source.replace(
 )
 source = source.replace('$("bosxSyncNow").onclick = () => runTask(syncAcrossDevices);', '$("bosxSyncNow").onclick = () => runTask(syncAcrossDevices);\n  $("bosxBackupHistoryButton").onclick = () => runTask(showBackupHistory);')
 source = source.replace('const remote = await downloadDriveBackup(fresh, file);\n  validateRemoteBackup(remote);',
-                      'const remote = normalizeRemoteBackup(await downloadDriveBackup(fresh, file));\\n  validateRemoteBackup(remote);')
+                      'const remote = normalizeRemoteBackup(await downloadDriveBackup(fresh, file));\n  validateRemoteBackup(remote);')
 
 # Ensure BORA's folder name is used in all folder creation and labels.
 source = source.replace('"BudgetOS", null', '"BORA", null')
