@@ -138,8 +138,11 @@ final class BudgetStore: ObservableObject {
         var cursor = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 1)) ?? selectedMonth
         let end = calendar.date(from: DateComponents(year: selected[0], month: selected[1], day: 1)) ?? selectedMonth
         var carry = 0.0
+        let monthFormatter = DateFormatter()
+        monthFormatter.calendar = calendar
+        monthFormatter.dateFormat = "yyyy-MM"
         while cursor < end {
-            let ym = String(cursor.formatted(.iso8601.year().month().dateTimeSeparator(.omitted).time(includingFractionalSeconds: false).timeZone(separator: .omitted)).prefix(7))
+            let ym = monthFormatter.string(from: cursor)
             let spent = entries.filter { (($0["date"] as? String) ?? "").hasPrefix(ym) && ($0["category"] as? String) == (category["name"] as? String ?? "") && ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) }
             carry = max(0, base + carry - spent)
             guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
