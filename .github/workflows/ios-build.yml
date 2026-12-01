@@ -49,8 +49,8 @@ jobs:
           grep -q 'BALANCED AURA' index.html
           grep -q 'Your Money. Your Balance.' index.html
           grep -q 'Main App Data.json' drive-sync.js
-          grep -q 'jarvis-memory.json' drive-sync.js
-          grep -q 'budgetos-project.json' drive-sync.js
+          grep -q 'Backup history' .github/scripts/patch_bora_drive.py
+          grep -q 'https://www.googleapis.com/auth/drive' .github/scripts/patch_bora_drive.py
           grep -q 'BORA' src-tauri/tauri.conf.json
           echo "BORA branding and unified Google Drive/Gemini sync checks passed."
       - name: Build frontend
