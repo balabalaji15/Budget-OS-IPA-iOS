@@ -593,7 +593,9 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     }
 
     private func uploadJSON(_ data: Data, name: String, parentID: String, existingID: String?, token: String) async throws -> [String: Any] {
-        let metadata = try JSONSerialization.data(withJSONObject: ["name": name, "mimeType": "application/json", "parents": [parentID]])
+        var metadataObject: [String: Any] = ["name": name, "mimeType": "application/json"]
+        if existingID == nil { metadataObject["parents"] = [parentID] }
+        let metadata = try JSONSerialization.data(withJSONObject: metadataObject)
         let boundary = "bora_" + Self.randomURLSafeString(byteCount: 18)
         var body = Data()
         body.append(Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
