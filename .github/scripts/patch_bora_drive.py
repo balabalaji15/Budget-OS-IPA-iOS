@@ -107,6 +107,9 @@ async function listDatedBackups(tokens) {
 """
 source = replace_region(source, "async function ensureBackupFolder(tokens) {", "async function backupToDrive() {", drive_helpers + "\n")
 
+# Remove the former separate Jarvis JSON files: Gemini and BORA now share the one main file.
+source = replace_region(source, "const JARVIS_DRIVE_MARKER =", "async function syncAcrossDevices(direction)", "")
+
 # Raw Gemini JSON and BORA's own wrapped JSON are both accepted.
 source = re.sub(
     r'function normalizeRemoteBackup\(backup\) \{.*?\n\}',
