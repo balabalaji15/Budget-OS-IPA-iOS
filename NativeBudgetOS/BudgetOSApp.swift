@@ -491,6 +491,12 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         do {
             let tokens = try await validTokens()
             try await loadBackupHistory(token: tokens.accessToken)
+            if backupHistory.count > 5 {
+                for old in backupHistory.dropFirst(5) {
+                    if let oldID = old["id"] as? String { try await deleteDriveFile(oldID, token: tokens.accessToken) }
+                }
+                try await loadBackupHistory(token: tokens.accessToken)
+            }
         } catch {
             statusMessage = "Couldn't load backup history: \(error.localizedDescription)"
         }
