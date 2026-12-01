@@ -2024,7 +2024,7 @@ struct GoogleDriveSettingsScreen: View {
                         Task {
                             isSyncing = true
                             if UserDefaults.standard.bool(forKey: "bora.pendingLocalChanges") {
-                                await drive.createBackup(store: store)
+                                await drive.backup(store: store)
                             } else {
                                 await drive.syncFromCloud(store: store)
                             }
