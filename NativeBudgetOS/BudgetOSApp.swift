@@ -853,31 +853,33 @@ struct OnboardingFlowScreen: View {
 
     private var onboardingFooter: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 14) {
-                Button {
-                    if step > 0 { step -= 1; errorMessage = "" }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(AppPalette.text)
-                        .frame(width: 48, height: 54)
-                        .contentShape(Rectangle())
-                }
-                .disabled(step == 0)
-                .opacity(step == 0 ? 0.35 : 1)
-                Button(action: advance) {
-                    HStack(spacing: 12) {
-                        Text(step == 4 ? "Finish setup" : "Continue")
-                            .font(.system(size: 16, weight: .bold))
-                        Image(systemName: "arrow.right").font(.system(size: 22, weight: .medium))
+            // The first launch sign-in screen stays clean: no Back or Continue controls.
+            if step > 0 {
+                HStack(spacing: 14) {
+                    Button {
+                        step -= 1
+                        errorMessage = ""
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(AppPalette.text)
+                            .frame(width: 48, height: 54)
+                            .contentShape(Rectangle())
                     }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 58)
-                    .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x5424C8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
-                    .shadow(color: AppPalette.purple.opacity(0.28), radius: 12, y: 5)
+                    Button(action: advance) {
+                        HStack(spacing: 12) {
+                            Text(step == 4 ? "Finish setup" : "Continue")
+                                .font(.system(size: 16, weight: .bold))
+                            Image(systemName: "arrow.right").font(.system(size: 22, weight: .medium))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).frame(height: 58)
+                        .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x5424C8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
+                        .shadow(color: AppPalette.purple.opacity(0.28), radius: 12, y: 5)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             Button("Set up later") { skipSetup() }
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(AppPalette.muted)
