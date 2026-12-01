@@ -428,28 +428,14 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                                             existingID: existingMain?["id"] as? String,
                                             token: tokens.accessToken)
 
-            let backupsID = try await ensureFolder(backupsFolderName, parentID: rootID, token: tokens.accessToken)
-            let dateFormatter = DateFormatter()
-            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-            dateFormatter.dateFormat = "yyyy-MM-dd"
-            let dateFolderName = dateFormatter.string(from: Date())
-            let dateFolderID = try await ensureFolder(dateFolderName, parentID: backupsID, token: tokens.accessToken)
-            let time = DateFormatter()
-            time.locale = Locale(identifier: "en_US_POSIX")
-            time.dateFormat = "HH-mm-ss"
-            let snapshotName = "\(time.string(from: Date())) Main App Data.json"
-            _ = try await uploadJSON(data, name: snapshotName, parentID: dateFolderID,
-                                     existingID: nil, token: tokens.accessToken)
-
             store.db["auth"] = [
                 "mode": "google-drive", "localOnly": false, "email": email,
-                "lastDriveBackupAt": ISO8601DateFormatter().string(from: Date()),
+                "lastDriveSyncAt": ISO8601DateFormatter().string(from: Date()),
                 "driveFileId": main["id"] as? String ?? ""
             ]
             store.persist(syncable: false)
             UserDefaults.standard.set(false, forKey: "bora.pendingLocalChanges")
-            try await loadBackupHistory(token: tokens.accessToken)
-            statusMessage = "Sync complete. BORA/Main App Data.json and a dated backup are saved in Google Drive."
+            statusMessage = "Sync complete. Shared BORA/Main App Data.json is up to date."
         } catch {
             statusMessage = "Backup failed: \(error.localizedDescription)"
         }
@@ -508,6 +494,59 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         } catch {
             statusMessage = "Couldn't load backup history: \(error.localizedDescription)"
         }
+    }
+
+    func createBackup(store: BudgetStore) async {
+        guard isSignedIn else {
+            statusMessage = "Connect Google Drive before creating a cloud backup."
+            return
+        }
+        guard !isBusy else { return }
+        isBusy = true
+        statusMessage = "Creating a dated BORA backup…"
+        defer { isBusy = false }
+        do {
+            let tokens = try await validTokens()
+            var snapshot = store.db
+            snapshot.removeValue(forKey: "auth")
+            let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.prettyPrinted, .sortedKeys])
+            let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: tokens.accessToken)
+            let backupsID = try await ensureFolder(backupsFolderName, parentID: rootID, token: tokens.accessToken)
+            let now = Date()
+            let dateFormatter = DateFormatter()
+            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+            dateFormatter.dateFormat = "yyyy-MM-dd"
+            let dateFolderID = try await ensureFolder(dateFormatter.string(from: now), parentID: backupsID, token: tokens.accessToken)
+            let timeFormatter = DateFormatter()
+            timeFormatter.locale = Locale(identifier: "en_US_POSIX")
+            timeFormatter.dateFormat = "HH-mm-ss"
+            let fileName = "Backup_\(dateFormatter.string(from: now))_\(timeFormatter.string(from: now)).json"
+            _ = try await uploadJSON(data, name: fileName, parentID: dateFolderID, existingID: nil, token: tokens.accessToken)
+            try await loadBackupHistory(token: tokens.accessToken)
+            // Keep only the five newest backup files across all dated folders.
+            if backupHistory.count > 5 {
+                for old in backupHistory.dropFirst(5) {
+                    if let oldID = old["id"] as? String { try await deleteDriveFile(oldID, token: tokens.accessToken) }
+                }
+                try await loadBackupHistory(token: tokens.accessToken)
+            }
+            store.db["auth"] = [
+                "mode": "google-drive", "localOnly": false, "email": email,
+                "lastDriveBackupAt": ISO8601DateFormatter().string(from: now),
+                "driveFileId": (try await findFile(named: mainDataName, parentID: rootID, token: tokens.accessToken))?["id"] as? String ?? ""
+            ]
+            store.persist(syncable: false)
+            statusMessage = "Backup created. The five newest backups are retained."
+        } catch {
+            statusMessage = "Backup failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func deleteDriveFile(_ fileID: String, token: String) async throws {
+        var request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)")!)
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        _ = try await performData(request)
     }
 
     func restoreBackup(store: BudgetStore, fileID: String) async {
@@ -1801,8 +1840,8 @@ struct BackupSettingsScreen: View {
                     Button {
                         if drive.isSignedIn {
                             Task {
-                                await drive.backup(store: store)
-                                if drive.statusMessage.localizedCaseInsensitiveContains("backup complete") {
+                                await drive.createBackup(store: store)
+                                if drive.statusMessage.localizedCaseInsensitiveContains("backup created") {
                                     store.setSetting("lastBackupAt", value: ISO8601DateFormatter().string(from: Date()))
                                     message = "Backup saved to Google Drive."
                                 } else {
@@ -1882,7 +1921,7 @@ struct BackupSettingsScreen: View {
         } message: { Text("This replaces the data currently stored on this iPhone.") }
         .alert("Backup & Restore", isPresented: $showingMessage) { Button("OK", role: .cancel) {} } message: { Text(message) }
         .confirmationDialog("Create a Google Drive backup now?", isPresented: $confirmDriveBackup) {
-            Button("Back Up Now") { Task { await drive.backup(store: store) } }
+            Button("Back Up Now") { Task { await drive.createBackup(store: store) } }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -1943,7 +1982,7 @@ struct GoogleDriveSettingsScreen: View {
 
                 SettingsSectionCard("Backup history") {
                     if drive.backupHistory.isEmpty {
-                        Text("No dated backups yet. Your next sync will create one.")
+                        Text("No backups yet. Choose Create Backup to save a restore point.")
                             .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                     } else {
@@ -1985,7 +2024,7 @@ struct GoogleDriveSettingsScreen: View {
                         Task {
                             isSyncing = true
                             if UserDefaults.standard.bool(forKey: "bora.pendingLocalChanges") {
-                                await drive.backup(store: store)
+                                await drive.createBackup(store: store)
                             } else {
                                 await drive.syncFromCloud(store: store)
                             }
@@ -2791,6 +2830,7 @@ struct BudgetOSRootView: View {
     @State private var backupDocument: BudgetBackupDocument?
     @State private var showingImporter = false
     @State private var showingExporter = false
+    @State private var periodicSyncTask: Task<Void, Never>?
 
     @EnvironmentObject private var drive: GoogleDriveService
 
@@ -2914,6 +2954,14 @@ struct BudgetOSRootView: View {
             }
         }
         .onAppear {
+            periodicSyncTask?.cancel()
+            periodicSyncTask = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(600))
+                    if Task.isCancelled { break }
+                    if scenePhase == .active { await syncFromCloudIfEnabled() }
+                }
+            }
             if store.themeMode == "system" {
                 UserDefaults.standard.set(systemColorScheme == .light, forKey: "budgetos.systemIsLight")
             }
@@ -2931,7 +2979,17 @@ struct BudgetOSRootView: View {
             // Only relock after the app genuinely entered the background.
             if phase == .background {
                 enteredBackground = true
+                periodicSyncTask?.cancel()
+                periodicSyncTask = nil
             } else if phase == .active {
+                periodicSyncTask?.cancel()
+                periodicSyncTask = Task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(600))
+                        if Task.isCancelled { break }
+                        if scenePhase == .active { await syncFromCloudIfEnabled() }
+                    }
+                }
                 if enteredBackground && store.appLockEnabled { isLocked = true }
                 enteredBackground = false
                 Task { await syncFromCloudIfEnabled() }
