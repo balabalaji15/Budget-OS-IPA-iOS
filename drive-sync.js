@@ -276,20 +276,20 @@ async function restoreFromDrive() {
     headers: { Authorization: "Bearer " + fresh.access_token }
   });
   if (backup.app !== "BudgetOS" || backup.formatVersion !== 1 || !backup.data || typeof backup.data !== "object") {
-    throw new Error("The Drive file is not a supported BudgetOS backup.");
+    throw new Error("The Drive file is not a supported BORA backup.");
   }
   applyRemoteBackup(backup, file);
   status("Restore complete. Your BORA data has been restored from Google Drive.");
   setHeroState("synced", "Restore complete", "Your data is now available on this iPhone");
-  if (typeof toast === "function") toast("BudgetOS restore complete");
+  if (typeof toast === "function") toast("BORA restore complete");
 }
 async function disconnect() {
-  if (!confirm("Disconnect Google Drive on this iPhone? Your local BudgetOS data and Drive backup will not be deleted.")) return;
+  if (!confirm("Disconnect Google Drive on this iPhone? Your local BORA data and Drive backup will not be deleted.")) return;
   await deleteItem(TOKEN_KEY);
   db.auth = { ...(db.auth || {}), mode: "local", localOnly: true, email: "", disconnectedAt: new Date().toISOString() };
   persistCloudMetadata();
   setSignedIn("");
-  status("Google Drive disconnected. Your local BudgetOS data and existing Drive backup are unchanged.");
+  status("Google Drive disconnected. Your local BORA data and existing Drive backup are unchanged.");
   setHeroState("local", "Cloud sync disconnected", "Your data is still saved safely on this iPhone");
 }
 async function runTask(task) {
@@ -400,7 +400,7 @@ async function syncBudgetOSDataAcrossDevices(direction) {
     return { direction: "local" };
   }
   setHeroState("syncing", "Syncing with Cloud...", "Updating your data across devices");
-  status("Checking your latest BudgetOS data…");
+  status("Checking your latest BORA data…");
   const fresh = await refreshAccess(tokens);
   const file = await findBackup(fresh);
   if (!file) {
@@ -424,7 +424,7 @@ async function syncBudgetOSDataAcrossDevices(direction) {
     const now = new Date().toISOString();
     db.auth = { ...(db.auth || {}), lastDriveSyncAt: now, driveFileId: file.id };
     persistCloudMetadata();
-    setHeroState("synced", "Cloud is up to date", "No new BudgetOS data needs syncing");
+    setHeroState("synced", "Cloud is up to date", "No new BORA data needs syncing");
     status("Your local data and Google Drive backup are up to date.");
     return { direction: "none" };
   }
