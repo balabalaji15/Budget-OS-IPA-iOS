@@ -314,13 +314,17 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     @Published private(set) var isBusy = false
     @Published private(set) var isWiFiAvailable = false
     @Published var statusMessage = "Google Drive is not connected."
+    @Published private(set) var backupHistory: [[String: Any]] = []
+    private var wasNetworkConnected = false
     private let networkMonitor = NWPathMonitor()
     private let networkQueue = DispatchQueue(label: "BudgetOS.NetworkMonitor")
     private var backupRequestedWhileBusy = false
 
     private let clientID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleusercontent.com"
     private let callbackScheme = "com.googleusercontent.apps.992722983409-v95basvmf0b41hsctac4nga5kpcapigt"
-    private let backupName = "budgetos-data.json"
+    private let rootFolderName = "BORA"
+    private let backupsFolderName = "Backups"
+    private let mainDataName = "Main App Data.json"
     private let keychainService = "com.balabalaji.budgetos.google-drive"
     private let keychainAccount = "oauth-tokens"
     // Keychain items may survive app deletion/reinstallation. This local preference
@@ -332,7 +336,12 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         super.init()
         networkMonitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
-                self?.isWiFiAvailable = path.usesInterfaceType(.wifi)
+                guard let self else { return }
+                self.isWiFiAvailable = path.usesInterfaceType(.wifi)
+                if path.status == .satisfied && !self.wasNetworkConnected {
+                    NotificationCenter.default.post(name: .budgetOSNetworkAvailable, object: nil)
+                }
+                self.wasNetworkConnected = path.status == .satisfied
             }
         }
         networkMonitor.start(queue: networkQueue)
@@ -399,7 +408,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             return
         }
         isBusy = true
-        statusMessage = "Preparing your BudgetOS backup…"
+        statusMessage = "Updating BORA/Main App Data.json…"
         defer {
             isBusy = false
             if backupRequestedWhileBusy {
@@ -409,49 +418,40 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         }
         do {
             let tokens = try await validTokens()
-            let existing = try await findBackup(token: tokens.accessToken)
             var snapshot = store.db
             snapshot.removeValue(forKey: "auth")
-            let backupData = try JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys])
-            let folderID = try await ensureBackupFolder(token: tokens.accessToken)
-            let metadata = try JSONSerialization.data(withJSONObject: ["name": backupName, "mimeType": "application/json", "parents": [folderID]])
-            let boundary = "budgetos_" + Self.randomURLSafeString(byteCount: 18)
-            var body = Data()
-            body.append(Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
-            body.append(metadata)
-            body.append(Data("\r\n--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
-            body.append(backupData)
-            body.append(Data("\r\n--\(boundary)--".utf8))
+            let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.prettyPrinted, .sortedKeys])
+            let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: tokens.accessToken)
+            let existingMain = try await findFile(named: mainDataName, parentID: rootID, token: tokens.accessToken)
+            let main = try await uploadJSON(data, name: mainDataName, parentID: rootID,
+                                            existingID: existingMain?["id"] as? String,
+                                            token: tokens.accessToken)
 
-            let url: URL
-            let method: String
-            if let id = existing?["id"] as? String {
-                url = URL(string: "https://www.googleapis.com/upload/drive/v3/files/\(id)?uploadType=multipart")!
-                method = "PATCH"
-            } else {
-                url = URL(string: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")!
-                method = "POST"
-            }
-            var request = URLRequest(url: url)
-            request.httpMethod = method
-            request.httpBody = body
-            request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
-            request.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-            let result = try await performJSON(request)
+            let backupsID = try await ensureFolder(backupsFolderName, parentID: rootID, token: tokens.accessToken)
+            let dateFolderName = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
+                .replacingOccurrences(of: "/", with: "-")
+            let dateFolderID = try await ensureFolder(dateFolderName, parentID: backupsID, token: tokens.accessToken)
+            let time = DateFormatter()
+            time.locale = Locale(identifier: "en_US_POSIX")
+            time.dateFormat = "HH-mm-ss"
+            let snapshotName = "\(time.string(from: Date())) Main App Data.json"
+            _ = try await uploadJSON(data, name: snapshotName, parentID: dateFolderID,
+                                     existingID: nil, token: tokens.accessToken)
+
             store.db["auth"] = [
                 "mode": "google-drive", "localOnly": false, "email": email,
                 "lastDriveBackupAt": ISO8601DateFormatter().string(from: Date()),
-                "driveFileId": result["id"] as? String ?? existing?["id"] as? String ?? ""
+                "driveFileId": main["id"] as? String ?? ""
             ]
             store.persist(syncable: false)
-            statusMessage = "Backup complete. BudgetOS data is saved in Google Drive."
+            try await loadBackupHistory(token: tokens.accessToken)
+            statusMessage = "Sync complete. BORA/Main App Data.json and a dated backup are saved in Google Drive."
         } catch {
             statusMessage = "Backup failed: \(error.localizedDescription)"
         }
     }
 
-    // Pull-to-refresh sync: the newest Drive backup is the source of truth.
-    // When no remote backup exists yet, seed Drive with this device's local data.
+    // The canonical live JSON is shared with Gemini. Dated files are immutable restore points.
     func syncFromCloud(store: BudgetStore) async {
         guard isSignedIn else {
             statusMessage = "Connect Google Drive in Settings to sync your data."
@@ -464,70 +464,190 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         }
         guard !isBusy else { return }
         isBusy = true
-        statusMessage = "Syncing latest BudgetOS data from Google Drive…"
+        statusMessage = "Checking BORA/Main App Data.json…"
         defer { isBusy = false }
         do {
             let tokens = try await validTokens()
-            guard let file = try await findBackup(token: tokens.accessToken),
+            let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: tokens.accessToken)
+            guard let file = try await findFile(named: mainDataName, parentID: rootID, token: tokens.accessToken),
                   let fileID = file["id"] as? String else {
-                statusMessage = "No cloud backup found yet. Uploading this device's data to start sync…"
-                // Release this operation's busy lock before using the normal upload path.
+                statusMessage = "No BORA main file found yet. Creating it from this iPhone…"
                 isBusy = false
                 await backup(store: store)
                 return
             }
-            let url = URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!
-            var request = URLRequest(url: url)
-            request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
-            let data = try await performData(request)
+            let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
+            var authorized = request
+            authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+            let data = try await performData(authorized)
             guard let remoteData = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  !remoteData.isEmpty else {
+                  remoteData["categories"] is [[String: Any]],
+                  remoteData["entries"] is [[String: Any]] else {
                 throw DriveError.unsupportedBackup
             }
-            let localData = try JSONSerialization.data(withJSONObject: remoteData, options: [.sortedKeys])
-            try store.restore(localData, syncable: false)
+            try store.restore(data, syncable: false)
             store.db["auth"] = [
-                "mode": "google-drive",
-                "localOnly": false,
-                "email": email,
+                "mode": "google-drive", "localOnly": false, "email": email,
                 "driveFileId": fileID,
                 "lastDriveSyncAt": ISO8601DateFormatter().string(from: Date())
             ]
             store.persist(syncable: false)
-            statusMessage = "Sync complete. Your latest BudgetOS data was loaded from Google Drive."
+            try await loadBackupHistory(token: tokens.accessToken)
+            statusMessage = "Sync complete. Latest shared BORA data loaded from Google Drive."
         } catch {
             statusMessage = "Sync failed: \(error.localizedDescription)"
+        }
+    }
+
+    func refreshBackupHistory() async {
+        guard isSignedIn, !isBusy else { return }
+        do {
+            let tokens = try await validTokens()
+            try await loadBackupHistory(token: tokens.accessToken)
+        } catch {
+            statusMessage = "Couldn't load backup history: \(error.localizedDescription)"
+        }
+    }
+
+    func restoreBackup(store: BudgetStore, fileID: String) async {
+        guard !isBusy else { return }
+        isBusy = true
+        statusMessage = "Restoring selected BORA backup…"
+        defer { isBusy = false }
+        do {
+            let tokens = try await validTokens()
+            let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
+            var authorized = request
+            authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+            let data = try await performData(authorized)
+            try store.restore(data, syncable: false)
+            isBusy = false
+            await backup(store: store) // Replaces the live file and records the restored state.
+            statusMessage = "Backup restored. The live BORA file has been updated."
+        } catch {
+            statusMessage = "Restore failed: \(error.localizedDescription)"
         }
     }
 
     func restore(store: BudgetStore) async {
         guard !isBusy else { return }
         isBusy = true
-        statusMessage = "Looking for your BudgetOS backup…"
+        statusMessage = "Looking for BORA/Main App Data.json…"
         defer { isBusy = false }
         do {
             let tokens = try await validTokens()
-            guard let file = try await findBackup(token: tokens.accessToken),
+            let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: tokens.accessToken)
+            guard let file = try await findFile(named: mainDataName, parentID: rootID, token: tokens.accessToken),
                   let fileID = file["id"] as? String else { throw DriveError.backupNotFound }
             let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
             var authorized = request
             authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
             let data = try await performData(authorized)
-            guard let backup = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  !backup.isEmpty else {
-                throw DriveError.unsupportedBackup
-            }
-            let local = try JSONSerialization.data(withJSONObject: backup, options: [.sortedKeys])
-            try store.restore(local, syncable: false)
-            store.db["auth"] = [
-                "mode": "google-drive", "localOnly": false, "email": email,
-                "driveFileId": fileID,
-                "lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())
-            ]
+            try store.restore(data, syncable: false)
+            store.db["auth"] = ["mode": "google-drive", "localOnly": false, "email": email,
+                                "driveFileId": fileID, "lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())]
             store.persist(syncable: false)
-            statusMessage = "Restore complete. BudgetOS data was restored from Google Drive."
+            statusMessage = "Restore complete. BORA main data was restored from Google Drive."
         } catch {
             statusMessage = "Restore failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func ensureFolder(_ name: String, parentID: String?, token: String) async throws -> String {
+        var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+        var query = "name = '\(name)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+        if let parentID { query += " and '\(parentID)' in parents" }
+        else { query += " and 'root' in parents" }
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "spaces", value: "drive"),
+            URLQueryItem(name: "pageSize", value: "20"),
+            URLQueryItem(name: "fields", value: "files(id,name)")
+        ]
+        let found = try await getJSON(components.url!, token: token)
+        if let id = (found["files"] as? [[String: Any]])?.first?["id"] as? String { return id }
+        var metadata: [String: Any] = ["name": name, "mimeType": "application/vnd.google-apps.folder"]
+        if let parentID { metadata["parents"] = [parentID] }
+        var request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: metadata)
+        let created = try await performJSON(request)
+        guard let id = created["id"] as? String else { throw DriveError.invalidResponse }
+        return id
+    }
+
+    private func findFile(named name: String, parentID: String, token: String) async throws -> [String: Any]? {
+        var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: "name = '\(name)' and '\(parentID)' in parents and trashed = false"),
+            URLQueryItem(name: "spaces", value: "drive"),
+            URLQueryItem(name: "pageSize", value: "20"),
+            URLQueryItem(name: "orderBy", value: "modifiedTime desc"),
+            URLQueryItem(name: "fields", value: "files(id,name,modifiedTime,size)")
+        ]
+        let result = try await getJSON(components.url!, token: token)
+        return (result["files"] as? [[String: Any]])?.first
+    }
+
+    private func uploadJSON(_ data: Data, name: String, parentID: String, existingID: String?, token: String) async throws -> [String: Any] {
+        let metadata = try JSONSerialization.data(withJSONObject: ["name": name, "mimeType": "application/json", "parents": [parentID]])
+        let boundary = "bora_" + Self.randomURLSafeString(byteCount: 18)
+        var body = Data()
+        body.append(Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
+        body.append(metadata)
+        body.append(Data("\r\n--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--".utf8))
+        let url: URL
+        let method: String
+        if let existingID {
+            url = URL(string: "https://www.googleapis.com/upload/drive/v3/files/\(existingID)?uploadType=multipart")!
+            method = "PATCH"
+        } else {
+            url = URL(string: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")!
+            method = "POST"
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        return try await performJSON(request)
+    }
+
+    private func loadBackupHistory(token: String) async throws {
+        let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: token)
+        let backupsID = try await ensureFolder(backupsFolderName, parentID: rootID, token: token)
+        var foldersQuery = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+        foldersQuery.queryItems = [
+            URLQueryItem(name: "q", value: "'\(backupsID)' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"),
+            URLQueryItem(name: "spaces", value: "drive"),
+            URLQueryItem(name: "pageSize", value: "100"),
+            URLQueryItem(name: "orderBy", value: "name desc"),
+            URLQueryItem(name: "fields", value: "files(id,name)")
+        ]
+        let folders = try await getJSON(foldersQuery.url!, token: token)["files"] as? [[String: Any]] ?? []
+        var history: [[String: Any]] = []
+        for folder in folders {
+            guard let folderID = folder["id"] as? String else { continue }
+            var filesQuery = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+            filesQuery.queryItems = [
+                URLQueryItem(name: "q", value: "'\(folderID)' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false"),
+                URLQueryItem(name: "spaces", value: "drive"),
+                URLQueryItem(name: "pageSize", value: "100"),
+                URLQueryItem(name: "orderBy", value: "name desc"),
+                URLQueryItem(name: "fields", value: "files(id,name,modifiedTime,size)")
+            ]
+            let files = try await getJSON(filesQuery.url!, token: token)["files"] as? [[String: Any]] ?? []
+            for var file in files {
+                file["folderName"] = folder["name"] as? String ?? ""
+                history.append(file)
+            }
+        }
+        backupHistory = history.sorted {
+            (($0["modifiedTime"] as? String) ?? "") > (($1["modifiedTime"] as? String) ?? "")
         }
     }
 
