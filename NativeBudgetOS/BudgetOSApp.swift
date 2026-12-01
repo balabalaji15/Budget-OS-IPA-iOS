@@ -320,7 +320,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
 
     private let clientID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleusercontent.com"
     private let callbackScheme = "com.googleusercontent.apps.992722983409-v95basvmf0b41hsctac4nga5kpcapigt"
-    private let backupName = "BudgetOS Backup.json"
+    private let backupName = "budgetos-data.json"
     private let keychainService = "com.balabalaji.budgetos.google-drive"
     private let keychainAccount = "oauth-tokens"
     // Keychain items may survive app deletion/reinstallation. This local preference
@@ -412,14 +412,9 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             let existing = try await findBackup(token: tokens.accessToken)
             var snapshot = store.db
             snapshot.removeValue(forKey: "auth")
-            let payload: [String: Any] = [
-                "app": "BudgetOS",
-                "formatVersion": 1,
-                "updatedAt": ISO8601DateFormatter().string(from: Date()),
-                "data": snapshot
-            ]
-            let backupData = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
-            let metadata = try JSONSerialization.data(withJSONObject: ["name": backupName, "mimeType": "application/json"])
+            let backupData = try JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys])
+            let folderID = try await ensureBackupFolder(token: tokens.accessToken)
+            let metadata = try JSONSerialization.data(withJSONObject: ["name": backupName, "mimeType": "application/json", "parents": [folderID]])
             let boundary = "budgetos_" + Self.randomURLSafeString(byteCount: 18)
             var body = Data()
             body.append(Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
@@ -485,10 +480,8 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             var request = URLRequest(url: url)
             request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
             let data = try await performData(request)
-            guard let wrapper = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  wrapper["app"] as? String == "BudgetOS",
-                  wrapper["formatVersion"] as? Int == 1,
-                  let remoteData = wrapper["data"] as? [String: Any] else {
+            guard let remoteData = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  !remoteData.isEmpty else {
                 throw DriveError.unsupportedBackup
             }
             let localData = try JSONSerialization.data(withJSONObject: remoteData, options: [.sortedKeys])
@@ -520,10 +513,8 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             var authorized = request
             authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
             let data = try await performData(authorized)
-            guard let wrapper = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  wrapper["app"] as? String == "BudgetOS",
-                  wrapper["formatVersion"] as? Int == 1,
-                  let backup = wrapper["data"] as? [String: Any] else {
+            guard let backup = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  !backup.isEmpty else {
                 throw DriveError.unsupportedBackup
             }
             let local = try JSONSerialization.data(withJSONObject: backup, options: [.sortedKeys])
@@ -668,10 +659,40 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         return next
     }
 
+    private func ensureBackupFolder(token: String) async throws -> String {
+        func findOrCreate(_ name: String, parent: String?) async throws -> String {
+            var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+            var query = "name = '\(name)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            if let parent { query += " and '\(parent)' in parents" }
+            else { query += " and 'root' in parents" }
+            components.queryItems = [
+                URLQueryItem(name: "q", value: query),
+                URLQueryItem(name: "spaces", value: "drive"),
+                URLQueryItem(name: "pageSize", value: "10"),
+                URLQueryItem(name: "fields", value: "files(id,name)")
+            ]
+            let found = try await getJSON(components.url!, token: token)
+            if let id = (found["files"] as? [[String: Any]])?.first?["id"] as? String { return id }
+            var metadata: [String: Any] = ["name": name, "mimeType": "application/vnd.google-apps.folder"]
+            if let parent { metadata["parents"] = [parent] }
+            var request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: metadata)
+            let created = try await performJSON(request)
+            guard let id = created["id"] as? String else { throw DriveError.invalidResponse }
+            return id
+        }
+        let root = try await findOrCreate("BudgetOS", parent: nil)
+        return try await findOrCreate("Backups", parent: root)
+    }
+
     private func findBackup(token: String) async throws -> [String: Any]? {
+        let folderID = try await ensureBackupFolder(token: token)
         var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
         components.queryItems = [
-            URLQueryItem(name: "q", value: "name = '\(backupName)' and trashed = false"),
+            URLQueryItem(name: "q", value: "name = '\(backupName)' and '\(folderID)' in parents and trashed = false"),
             URLQueryItem(name: "spaces", value: "drive"),
             URLQueryItem(name: "pageSize", value: "20"),
             URLQueryItem(name: "orderBy", value: "modifiedTime desc"),
