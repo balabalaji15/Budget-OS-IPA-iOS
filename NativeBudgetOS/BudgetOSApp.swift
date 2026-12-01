@@ -446,6 +446,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 "driveFileId": main["id"] as? String ?? ""
             ]
             store.persist(syncable: false)
+            UserDefaults.standard.set(false, forKey: "bora.pendingLocalChanges")
             try await loadBackupHistory(token: tokens.accessToken)
             statusMessage = "Sync complete. BORA/Main App Data.json and a dated backup are saved in Google Drive."
         } catch {
@@ -1946,7 +1947,8 @@ struct GoogleDriveSettingsScreen: View {
                             .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                     } else {
-                        ForEach(Array(drive.backupHistory.enumerated()), id: \\.offset) { _, backup in
+                        ForEach(Array(drive.backupHistory.enumerated()), id: \\.offset) { item in
+                            let backup = item.element
                             let fileID = backup["id"] as? String ?? ""
                             Button {
                                 selectedBackupID = fileID
@@ -1966,9 +1968,7 @@ struct GoogleDriveSettingsScreen: View {
                                 }.padding(.vertical, 7)
                             }
                             .buttonStyle(.plain)
-                            if backup["id"] as? String != drive.backupHistory.last?["id"] as? String {
-                                Divider().overlay(AppPalette.stroke)
-                            }
+                            Divider().overlay(AppPalette.stroke)
                         }
                     }
                     Button { Task { await drive.refreshBackupHistory() } } label: {
@@ -1984,7 +1984,11 @@ struct GoogleDriveSettingsScreen: View {
                     } else {
                         Task {
                             isSyncing = true
-                            await drive.syncFromCloud(store: store)
+                            if UserDefaults.standard.bool(forKey: "bora.pendingLocalChanges") {
+                                await drive.backup(store: store)
+                            } else {
+                                await drive.syncFromCloud(store: store)
+                            }
                             if drive.statusMessage.localizedCaseInsensitiveContains("sync complete") ||
                                 drive.statusMessage.localizedCaseInsensitiveContains("backup complete") {
                                 var auth = store.db["auth"] as? [String: Any] ?? [:]
@@ -2938,9 +2942,10 @@ struct BudgetOSRootView: View {
         }
         .onChange(of: store.syncRevision) { _, _ in
             let settings = store.db["settings"] as? [String: Any] ?? [:]
-            guard drive.isSignedIn,
-                  settings["dataSyncEnabled"] as? Bool ?? true,
+            guard settings["dataSyncEnabled"] as? Bool ?? true,
                   settings["autoBackup"] as? Bool ?? true else { return }
+            UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
+            guard drive.isSignedIn else { return }
             Task { await drive.backup(store: store) }
         }
         .onChange(of: drive.isSignedIn) { _, connected in
@@ -2959,7 +2964,11 @@ struct BudgetOSRootView: View {
             drive.statusMessage = "Data Sync is turned off in Settings."
             return
         }
-        await drive.syncFromCloud(store: store)
+        if UserDefaults.standard.bool(forKey: "bora.pendingLocalChanges") {
+            await drive.backup(store: store)
+        } else {
+            await drive.syncFromCloud(store: store)
+        }
     }
 
     private func authenticateToUnlock() {
