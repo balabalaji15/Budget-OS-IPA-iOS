@@ -32,7 +32,15 @@ async function findMainFile(tokens) {
   const folderId = await ensureBoraFolder(tokens);
   const q = encodeURIComponent("name = '" + MAIN_FILE_NAME + "' and '" + folderId + "' in parents and trashed = false");
   const result = await api("files?q=" + q + "&spaces=drive&pageSize=20&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,size,parents)", tokens);
-  return result.files?.[0] || null;
+  if (result.files?.length) return result.files[0];
+  // One-time migration: Gemini's previous BudgetOS/Backups/budgetos-data.json becomes BORA's canonical main file.
+  const legacyQ = encodeURIComponent("name = 'budgetos-data.json' and trashed = false");
+  const legacyResult = await api("files?q=" + legacyQ + "&spaces=drive&pageSize=20&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,size,parents)", tokens);
+  const legacy = legacyResult.files?.[0];
+  if (!legacy) return null;
+  const legacyData = normalizeRemoteBackup(await downloadDriveBackup(tokens, legacy));
+  const created = await uploadBackup(tokens, null, legacyData);
+  return { id: created.id, name: MAIN_FILE_NAME, modifiedTime: created.modifiedTime || legacy.modifiedTime };
 }
 async function findBackup(tokens) { return findMainFile(tokens); }
 function plainBoraData(value) {
