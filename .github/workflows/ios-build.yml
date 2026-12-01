@@ -68,23 +68,23 @@ jobs:
               raise SystemExit("Expected exactly one generated iOS Xcode project; found " + str(len(projects)))
           path = projects[0]
           source = path.read_text(encoding="utf-8")
-          pattern = re.compile(r"(buildSettings = \\{)(.*?)(\\n\\s*\\};)", re.S)
+          pattern = re.compile(r"(buildSettings = \{)(.*?)(\n\s*\};)", re.S)
           count = 0
           def patch(match):
               global count
               body = match.group(2)
               if "AuthenticationServices" in body:
                   return match.group(0)
-              setting = re.search(r"OTHER_LDFLAGS\\s*=\\s*([^;]+);", body)
+              setting = re.search(r"OTHER_LDFLAGS\s*=\s*([^;]+);", body)
               if setting:
                   value = setting.group(1).strip()
                   if value.startswith("(") and value.endswith(")"):
-                      value = value[:-1] + '\\n                    "-framework",\\n                    "AuthenticationServices",\\n                )'
+                      value = value[:-1] + '\n                    "-framework",\n                    "AuthenticationServices",\n                )'
                   else:
-                      value = '"$(inherited) -framework AuthenticationServices"'
+                      value = '"' + value.strip('"') + ' -framework AuthenticationServices"'
                   body = body[:setting.start(1)] + value + body[setting.end(1):]
               else:
-                  body = '\\n\\t\\t\\t\\tOTHER_LDFLAGS = "$(inherited) -framework AuthenticationServices";' + body
+                  body = '\n\t\t\t\tOTHER_LDFLAGS = "$(inherited) -framework AuthenticationServices";' + body
               count += 1
               return match.group(1) + body + match.group(3)
           source = pattern.sub(patch, source)
