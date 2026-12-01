@@ -2885,7 +2885,7 @@ struct BudgetOSRootView: View {
     @State private var backupDocument: BudgetBackupDocument?
     @State private var showingImporter = false
     @State private var showingExporter = false
-    @State private var periodicSyncTask: Task<Void, Never>?
+    @State private var changeSyncTask: Task<Void, Never>?
 
     @EnvironmentObject private var drive: GoogleDriveService
 
@@ -3009,14 +3009,6 @@ struct BudgetOSRootView: View {
             }
         }
         .onAppear {
-            periodicSyncTask?.cancel()
-            periodicSyncTask = Task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(600))
-                    if Task.isCancelled { break }
-                    if scenePhase == .active { await syncFromCloudIfEnabled() }
-                }
-            }
             if store.themeMode == "system" {
                 UserDefaults.standard.set(systemColorScheme == .light, forKey: "budgetos.systemIsLight")
             }
@@ -3034,31 +3026,24 @@ struct BudgetOSRootView: View {
             // Only relock after the app genuinely entered the background.
             if phase == .background {
                 enteredBackground = true
-                periodicSyncTask?.cancel()
-                periodicSyncTask = nil
+                changeSyncTask?.cancel()
+                changeSyncTask = nil
             } else if phase == .active {
-                periodicSyncTask?.cancel()
-                periodicSyncTask = Task {
-                    while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(600))
-                        if Task.isCancelled { break }
-                        if scenePhase == .active { await syncFromCloudIfEnabled() }
-                    }
-                }
                 if enteredBackground && store.appLockEnabled { isLocked = true }
                 enteredBackground = false
-                Task { await syncFromCloudIfEnabled() }
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
-            Task { await syncFromCloudIfEnabled() }
         }
         .onChange(of: store.syncRevision) { _, _ in
             let settings = store.db["settings"] as? [String: Any] ?? [:]
             guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
             UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
+            changeSyncTask?.cancel()
             guard drive.isSignedIn else { return }
-            Task { await drive.backup(store: store) }
+            changeSyncTask = Task {
+                try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled else { return }
+                await drive.backup(store: store)
+            }
         }
         .onChange(of: drive.isSignedIn) { _, connected in
             guard connected else { return }
