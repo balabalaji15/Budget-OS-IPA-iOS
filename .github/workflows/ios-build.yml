@@ -1,4 +1,4 @@
-name: BudgetOS iOS IPA (SideStore)
+name: BORA iOS IPA (SideStore)
 
 on:
   push:
@@ -30,13 +30,27 @@ jobs:
           targets: aarch64-apple-ios
       - name: Install frontend dependencies
         run: npm install
-      - name: Sync BudgetOS icon for web and in-app branding
+      - name: Preserve existing app icon for BORA web and in-app branding
         run: |
           set -euo pipefail
           test -s icon-512.png
           mkdir -p public/icons
           cp icon-512.png public/icons/icon-512.png
           sips -z 192 192 icon-512.png --out public/icons/icon-192.png
+      - name: Verify BORA branding, Gemini handoff and unified Drive sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check drive-sync.js
+          node --check jarvis-knowledge.js
+          grep -q '<div class="brandname">BORA</div>' index.html
+          grep -q 'BALANCED AURA' index.html
+          grep -q 'Your Money. Your Balance.' index.html
+          grep -q 'budgetos-data.json' drive-sync.js
+          grep -q 'jarvis-memory.json' drive-sync.js
+          grep -q 'budgetos-project.json' drive-sync.js
+          grep -q 'BORA' src-tauri/tauri.conf.json
+          echo "BORA branding and unified Google Drive/Gemini sync checks passed."
       - name: Build frontend
         run: npm run build
       - name: Initialize Tauri iOS project
@@ -77,13 +91,13 @@ jobs:
             exit 1
           fi
           mkdir -p release
-          cp "$IPA_PATH" release/BudgetOS-SideStore-unsigned.ipa
+          cp "$IPA_PATH" release/BORA-SideStore-unsigned.ipa
           test -s release/BudgetOS-SideStore-unsigned.ipa
-          unzip -l release/BudgetOS-SideStore-unsigned.ipa | grep -q 'Payload/BudgetOS.app/'
+          unzip -l release/BudgetOS-SideStore-unsigned.ipa | grep -q 'Payload/BORA.app/'
       - name: Upload SideStore IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BudgetOS-SideStore-${{ github.run_number }}
+          name: BORA-SideStore-${{ github.run_number }}
           path: release/BudgetOS-SideStore-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
@@ -91,6 +105,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: sidestore-ipa-${{ github.run_number }}
-          name: BudgetOS SideStore IPA ${{ github.run_number }}
+          name: BORA SideStore IPA ${{ github.run_number }}
           prerelease: true
           files: release/BudgetOS-SideStore-unsigned.ipa

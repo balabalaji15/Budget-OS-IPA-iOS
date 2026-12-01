@@ -6,7 +6,7 @@ const CLIENT_ID = "992722983409-v95basvmf0b41hsctac4nga5kpcapigt.apps.googleuser
 const REDIRECT_SCHEME = "com.googleusercontent.apps.992722983409-v95basvmf0b41hsctac4nga5kpcapigt";
 const REDIRECT_URI = REDIRECT_SCHEME + ":/oauth2redirect";
 const TOKEN_KEY = "budgetos.google.drive.tokens.v1";
-const BACKUP_NAME = "BudgetOS Backup.json";
+const BACKUP_NAME = "budgetos-data.json";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const EMAIL_SCOPE = "openid email";
 const $ = (id) => document.getElementById(id);
@@ -31,15 +31,11 @@ function actions() {
   host.id = "bosxDriveActions";
   host.style.cssText = "display:none;width:100%;max-width:330px;margin-top:12px;gap:9px;flex-direction:column";
   host.innerHTML =
-    '<button type="button" class="primary" id="bosxSyncNow">Sync across devices</button>' +
-    '<button type="button" class="secondary" id="bosxBackupNow">Back up to Google Drive</button>' +
-    '<button type="button" class="secondary" id="bosxRestoreNow">Restore from Google Drive</button>' +
+    '<button type="button" class="primary" id="bosxSyncNow">Sync now</button>' +
     '<div id="bosxSyncConflict" class="bosx-sync-conflict hidden"></div>' +
     '<button type="button" class="link" id="bosxDisconnect">Disconnect Google</button>';
   anchor.insertAdjacentElement("afterend", host);
   $("bosxSyncNow").onclick = () => runTask(syncAcrossDevices);
-  $("bosxBackupNow").onclick = () => runTask(backupToDrive);
-  $("bosxRestoreNow").onclick = () => runTask(restoreFromDrive);
   $("bosxDisconnect").onclick = disconnect;
   return host;
 }
@@ -55,7 +51,7 @@ function setSignedIn(email) {
     setHeroState("ready", "Cloud connected", "Pull down to sync your data across devices");
   } else {
     status("");
-    setHeroState("local", "Cloud sync not connected", "Connect Google Drive to update your data across devices");
+    setHeroState("local", "Cloud sync not connected", "Connect Google Drive to update your BORA data across devices");
   }
 }
 function randomBytes(n = 32) {
@@ -175,10 +171,41 @@ async function signIn() {
     if (button) button.disabled = false;
   }
 }
+async function findOrCreateDriveFolder(tokens, name, parentId) {
+  const parent = parentId ? "'" + parentId + "' in parents" : "'root' in parents";
+  const q = encodeURIComponent("name = '" + name.replace(/'/g, "\\'") + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and " + parent);
+  const result = await api("files?q=" + q + "&spaces=drive&pageSize=20&fields=files(id,name)", tokens);
+  if (result.files?.length) return result.files[0].id;
+  const metadata = { name, mimeType: "application/vnd.google-apps.folder" };
+  if (parentId) metadata.parents = [parentId];
+  const created = await api("files?fields=id,name", tokens, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(metadata)
+  });
+  if (!created?.id) throw new Error("Google Drive could not create the BORA folder.");
+  return created.id;
+}
+async function ensureBackupFolder(tokens) {
+  const rootId = await findOrCreateDriveFolder(tokens, "BudgetOS", null);
+  return findOrCreateDriveFolder(tokens, "Backups", rootId);
+}
 async function findBackup(tokens) {
-  const q = encodeURIComponent("name = '" + BACKUP_NAME.replace(/'/g, "\\'") + "' and trashed = false");
-  const result = await api("files?q=" + q + "&spaces=drive&pageSize=20&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)", tokens);
-  return result.files?.[0] || null;
+  const folderId = await ensureBackupFolder(tokens);
+  const q = encodeURIComponent("name = '" + BACKUP_NAME.replace(/'/g, "\\'") + "' and '" + folderId + "' in parents and trashed = false");
+  const result = await api("files?q=" + q + "&spaces=drive&pageSize=20&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size,parents)", tokens);
+  if (result.files?.length) return result.files[0];
+
+  // Migrate the previous iOS-only root-level backup into the shared Android/iOS location.
+  const legacyQ = encodeURIComponent("name = 'BudgetOS Backup.json' and trashed = false");
+  const legacyResult = await api("files?q=" + legacyQ + "&spaces=drive&pageSize=10&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size,parents)", tokens);
+  const legacy = legacyResult.files?.[0];
+  if (!legacy) return null;
+  const removeParents = (legacy.parents || []).join(",");
+  const moveQuery = "addParents=" + encodeURIComponent(folderId) +
+    (removeParents ? "&removeParents=" + encodeURIComponent(removeParents) : "") + "&fields=id,name,modifiedTime,size,parents";
+  const moved = await api("files/" + encodeURIComponent(legacy.id) + "?" + moveQuery, tokens, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: BACKUP_NAME })
+  });
+  return moved || { ...legacy, name: BACKUP_NAME };
 }
 function backupSnapshot() {
   const snapshot = JSON.parse(JSON.stringify(db));
@@ -193,7 +220,10 @@ function backupSnapshot() {
 }
 async function uploadBackup(tokens, existing, payload) {
   const boundary = "budgetos_" + base64Url(randomBytes(18));
-  const metadata = JSON.stringify({ name: BACKUP_NAME, mimeType: "application/json" });
+  const folderId = existing ? null : await ensureBackupFolder(tokens);
+  const metadata = JSON.stringify(existing
+    ? { name: BACKUP_NAME, mimeType: "application/json" }
+    : { name: BACKUP_NAME, mimeType: "application/json", parents: [folderId] });
   const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + metadata +
     "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(payload) +
     "\r\n--" + boundary + "--";
@@ -210,7 +240,7 @@ async function uploadBackup(tokens, existing, payload) {
 async function backupToDrive() {
   const tokens = await readTokens();
   if (!tokens) throw new Error("Please sign in with Google first.");
-  setHeroState("syncing", "Syncing with Cloud...", "Uploading your latest BudgetOS data");
+  setHeroState("syncing", "Syncing with Cloud...", "Uploading your latest BORA data");
   if (!db.auth?.localChangedAt) {
     db.auth = { ...(db.auth || {}), localChangedAt: new Date().toISOString() };
     persistCloudMetadata();
@@ -227,17 +257,17 @@ async function backupToDrive() {
   persistCloudMetadata();
   pendingConflict = null;
   showSyncConflict();
-  status("Backup complete. Your latest BudgetOS data is saved in Google Drive.");
+  status("Backup complete. Your latest BORA data is saved in Google Drive.");
   setHeroState("synced", "Cloud sync complete", "Your latest data is saved in Google Drive");
   if (typeof toast === "function") toast("Google Drive backup complete");
 }
 async function restoreFromDrive() {
   const tokens = await readTokens();
   if (!tokens) throw new Error("Please sign in with Google first.");
-  status("Looking for your BudgetOS backup…");
+  status("Looking for your BORA backup…");
   const file = await findBackup(tokens);
-  if (!file) throw new Error("No BudgetOS backup was found in this Google Drive account.");
-  if (!confirm("Restore the BudgetOS backup from " + new Date(file.modifiedTime).toLocaleString() + "? This replaces the data currently on this iPhone. Export a local backup first if you need one.")) {
+  if (!file) throw new Error("No BORA backup was found in this Google Drive account.");
+  if (!confirm("Restore the BORA backup from " + new Date(file.modifiedTime).toLocaleString() + "? This replaces the data currently on this iPhone. Export a local backup first if you need one.")) {
     status("Restore cancelled. Your current data was not changed.");
     return;
   }
@@ -249,7 +279,7 @@ async function restoreFromDrive() {
     throw new Error("The Drive file is not a supported BudgetOS backup.");
   }
   applyRemoteBackup(backup, file);
-  status("Restore complete. Your BudgetOS data has been restored from Google Drive.");
+  status("Restore complete. Your BORA data has been restored from Google Drive.");
   setHeroState("synced", "Restore complete", "Your data is now available on this iPhone");
   if (typeof toast === "function") toast("BudgetOS restore complete");
 }
@@ -265,7 +295,7 @@ async function disconnect() {
 async function runTask(task) {
   if (busy) return;
   busy = true;
-  const buttons = ["bosxSyncNow", "bosxBackupNow", "bosxRestoreNow", "bosxDisconnect"].map($);
+  const buttons = ["bosxSyncNow", "bosxDisconnect"].map($);
   buttons.forEach((button) => { if (button) button.disabled = true; });
   try { await task(); }
   catch (error) {
@@ -361,7 +391,7 @@ function showSyncConflict() {
   $("bosxUseThisDevice").onclick = () => runTask(() => syncAcrossDevices("upload"));
   $("bosxUseCloudData").onclick = () => runTask(() => syncAcrossDevices("restore"));
 }
-async function syncAcrossDevices(direction) {
+async function syncBudgetOSDataAcrossDevices(direction) {
   const tokens = await readTokens();
   if (!tokens) {
     setHeroState("local", "Cloud sync not connected", "Connect Google Drive to sync your data across devices");
@@ -410,7 +440,7 @@ async function syncAcrossDevices(direction) {
     pendingConflict = null;
     showSyncConflict();
     setHeroState("synced", "Cloud is up to date", "Your data is synced across devices");
-    status("Your BudgetOS data is up to date across devices.");
+    status("Your BORA data is up to date across devices.");
     return { direction: "none" };
   }
 
@@ -420,6 +450,107 @@ async function syncAcrossDevices(direction) {
   status("Choose which copy to keep before syncing. Your current data has not been overwritten.");
   return { direction: "conflict" };
 }
+
+const JARVIS_DRIVE_MARKER = "bora.jarvis.drive.sync.v1";
+const JARVIS_DRIVE_FILES = {
+  memory: { name: "jarvis-memory.json", fallback: { schema_version: 1, memory_type: "budgetos_jarvis_memory", updated_at: new Date().toISOString(), preferences: [], decisions: [], goals: [], insights: [] } },
+  project: { name: "budgetos-project.json", fallback: { schema_version: 1, project_name: "BudgetOS", updated_at: new Date().toISOString(), features: [], development_tasks: [], decisions: [], progress: [] } }
+};
+const jarvisFingerprint = value => JSON.stringify(value ?? null);
+async function findJarvisDriveFile(tokens, folderId, name) {
+  const q = encodeURIComponent("name = '" + name.replace(/'/g, "\\\\'") + "' and '" + folderId + "' in parents and trashed = false");
+  const result = await api("files?q=" + q + "&spaces=drive&pageSize=20&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,version)", tokens);
+  return result.files?.[0] || null;
+}
+async function uploadJarvisDriveFile(tokens, file, folderId, name, payload) {
+  const boundary = "bora_jarvis_" + base64Url(randomBytes(18));
+  const metadata = JSON.stringify(file
+    ? { name, mimeType: "application/json" }
+    : { name, mimeType: "application/json", parents: [folderId] });
+  const body = "--" + boundary + "\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n" + metadata +
+    "\\r\\n--" + boundary + "\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n" + JSON.stringify(payload) +
+    "\\r\\n--" + boundary + "--";
+  const endpoint = file
+    ? "https://www.googleapis.com/upload/drive/v3/files/" + encodeURIComponent(file.id) + "?uploadType=multipart&fields=id,modifiedTime,version"
+    : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime,version";
+  const fresh = await refreshAccess(tokens);
+  return request(endpoint, {
+    method: file ? "PATCH" : "POST",
+    headers: { Authorization: "Bearer " + fresh.access_token, "Content-Type": "multipart/related; boundary=" + boundary },
+    body
+  });
+}
+async function syncJarvisKnowledge(tokens) {
+  const bridge = window.BudgetOSJarvisKnowledge;
+  if (!bridge?.get || !bridge?.importFile) return;
+  const rootId = await findOrCreateDriveFolder(tokens, "BudgetOS", null);
+  const folderId = await findOrCreateDriveFolder(tokens, "Jarvis", rootId);
+  let markers = {};
+  try { markers = JSON.parse(localStorage.getItem(JARVIS_DRIVE_MARKER) || "{}"); } catch (_) {}
+  const conflicts = [];
+  for (const type of ["memory", "project"]) {
+    const spec = JARVIS_DRIVE_FILES[type];
+    const localState = bridge.get();
+    let local = localState[type] || null;
+    let file = await findJarvisDriveFile(tokens, folderId, spec.name);
+    if (!file) {
+      const payload = local || spec.fallback;
+      const created = await uploadJarvisDriveFile(tokens, null, folderId, spec.name, payload);
+      markers[type] = { local: jarvisFingerprint(payload), remote: jarvisFingerprint(payload), fileId: created.id || "" };
+      continue;
+    }
+    const fresh = await refreshAccess(tokens);
+    const remote = await request("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(file.id) + "?alt=media", {
+      headers: { Authorization: "Bearer " + fresh.access_token }
+    });
+    const remoteFp = jarvisFingerprint(remote);
+    let localFp = jarvisFingerprint(local);
+    const previous = markers[type];
+    let direction = "none";
+    if (!local) {
+      await bridge.importFile(type, new Blob([JSON.stringify(remote)], { type: "application/json" }));
+      direction = "download";
+    } else if (!previous) {
+      const localTime = Date.parse(local.updated_at || "");
+      const remoteTime = Date.parse(remote.updated_at || file.modifiedTime || "");
+      if (Number.isFinite(localTime) && Number.isFinite(remoteTime) && localTime > remoteTime) {
+        await uploadJarvisDriveFile(tokens, file, folderId, spec.name, local);
+        direction = "upload";
+      } else {
+        await bridge.importFile(type, new Blob([JSON.stringify(remote)], { type: "application/json" }));
+        direction = "download";
+      }
+    } else if (localFp !== previous.local && remoteFp !== previous.remote && localFp !== remoteFp) {
+      conflicts.push(spec.name);
+      continue;
+    } else if (remoteFp !== previous.remote && localFp === previous.local) {
+      await bridge.importFile(type, new Blob([JSON.stringify(remote)], { type: "application/json" }));
+      direction = "download";
+    } else if (localFp !== previous.local && remoteFp === previous.remote) {
+      await uploadJarvisDriveFile(tokens, file, folderId, spec.name, local);
+      direction = "upload";
+    } else if (localFp !== remoteFp) {
+      conflicts.push(spec.name);
+      continue;
+    }
+    const latest = bridge.get()[type] || local;
+    const latestRemote = direction === "upload" ? latest : remote;
+    markers[type] = { local: jarvisFingerprint(latest), remote: jarvisFingerprint(latestRemote), fileId: file.id };
+  }
+  localStorage.setItem(JARVIS_DRIVE_MARKER, JSON.stringify(markers));
+  if (conflicts.length) {
+    status("Gemini Drive files changed both locally and in Drive. Resolve before syncing: " + conflicts.join(", "));
+  } else {
+    status("BORA data and Gemini memory are synced with Google Drive.");
+  }
+}
+async function syncAcrossDevices(direction) {
+  const result = await syncBudgetOSDataAcrossDevices(direction);
+  const tokens = await readTokens();
+  if (tokens) await syncJarvisKnowledge(tokens);
+  return result;
+}
+
 function createSyncUI() {
   if (!$("bosxSyncStyles")) {
     const style = document.createElement("style");
@@ -477,7 +608,7 @@ function createSyncUI() {
     gate.innerHTML =
       '<section class="bosx-sync-panel" role="dialog" aria-modal="true" aria-labelledby="bosxSyncPanelTitle">' +
         '<div class="bosx-sync-panel-head"><h2 id="bosxSyncPanelTitle">Cloud Sync</h2><button type="button" class="bosx-sync-close" id="bosxSyncClose" aria-label="Close">×</button></div>' +
-        '<p>Connect Google Drive to keep your BudgetOS data available across your devices. Your existing local data stays on this iPhone.</p>' +
+        '<p>Connect Google Drive to keep your BORA data available across your devices. Your existing local data stays on this iPhone.</p>' +
         '<div id="bosxAuthStatus" role="status" aria-live="polite"></div>' +
         '<button type="button" class="primary" id="bosxGoogleSignIn">Connect Google Drive</button>' +
         '<button type="button" class="secondary" id="bosxContinueLocal" style="width:100%;margin-top:9px">Continue with this iPhone</button>' +
