@@ -36,7 +36,7 @@ async function ensureBoraFolder(tokens) {
 async function ensureBackupFolder(tokens, date = new Date()) {
   const rootId = await ensureBoraFolder(tokens);
   const backupsId = await findOrCreateDriveFolder(tokens, "Backups", rootId);
-  const day = date.toISOString().slice(0, 10);
+  const day = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
   return findOrCreateDriveFolder(tokens, day, backupsId);
 }
 async function findMainFile(tokens) {
