@@ -329,7 +329,7 @@ function hasSyncData(data) {
 }
 function validateRemoteBackup(backup) {
   if (backup?.app !== "BudgetOS" || backup?.formatVersion !== 1 || !backup.data || typeof backup.data !== "object") {
-    throw new Error("The Google Drive file is not a supported BudgetOS backup.");
+    throw new Error("The Google Drive file is not a supported BORA backup.");
   }
 }
 function applyRemoteBackup(backup, file) {

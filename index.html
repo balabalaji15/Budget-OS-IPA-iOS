@@ -1137,7 +1137,7 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
 
 <!-- HOME -->
 <section class="screen active" id="home">
-  <div class="row between"><div><div class="eyebrow">YOUR MONEY AT A GLANCE</div><h1 style="font-size:14px">Good Morning, Buddy 👋</h1><div class="tiny">Here's your financial snapshot</div></div><img class="brandmark" src="./icons/icon-192.png" alt="BudgetOS app icon" style="width:34px;height:34px;border-radius:50%;object-fit:cover"></div>
+  <div class="row between"><div><div class="eyebrow">YOUR MONEY AT A GLANCE</div><h1 style="font-size:14px">Good Morning, Buddy 👋</h1><div class="tiny">Here's your financial snapshot</div></div><img class="brandmark" src="./icons/icon-192.png" alt="BORA app icon" style="width:34px;height:34px;border-radius:50%;object-fit:cover"></div>
   <div class="hero" style="margin-top:12px"><div class="row"><div class="ico" style="font-size:22px;width:42px;height:42px">💰</div><div><div class="tiny">Monthly Income</div><div class="money" style="font-size:25px;margin:1px 0" id="homeIncome">₹50,000</div></div></div><div class="hero-foot"><div><span>Spent</span><b id="homeSpent">₹24,500</b></div><div style="text-align:right"><span>Remaining balance</span><b class="green" id="homeRemain">₹25,500</b></div></div></div>
   <div class="section"><h2>Fixed Commitments</h2><span class="tiny">Monthly</span></div>
   <div class="card" id="homeEmiSummary"></div>
@@ -1217,7 +1217,7 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
 
 <!-- SETTINGS -->
 <section class="screen" id="settings">
-  <h1>Settings</h1><p class="sub">Customize your Budget OS experience</p>
+  <h1>Settings</h1><p class="sub">Customize your BORA experience</p>
   <div id="settingsMenu">
     <button class="menurow" style="width:100%;text-align:left" onclick="openSettingsPanel('Profile')"><span class="ico">♙</span><span class="grow">Profile</span>›</button>
     <button class="menurow" style="width:100%;text-align:left" onclick="navigate('appearance')"><span class="ico">◐</span><span class="grow">Themes</span><span class="tiny">Dark / Light</span>›</button>
@@ -1249,7 +1249,7 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
 
 <!-- MORE -->
 <section class="screen" id="more">
-  <h1>More features</h1><p class="sub">Additional Budget OS screens</p>
+  <h1>More features</h1><p class="sub">Additional BORA screens</p>
   <button class="menurow" style="width:100%;text-align:left" onclick="navigate('emi')"><span class="ico">▱</span><span class="grow">EMI Tracker</span>›</button>
   <button class="menurow" style="width:100%;text-align:left" onclick="navigate('jarvis')"><span class="ico">✧</span><span class="grow">Jarvis Assistant</span>›</button>
   <button class="menurow" style="width:100%;text-align:left" onclick="navigate('insights')"><span class="ico">⚡</span><span class="grow">Insights</span>›</button>
@@ -1266,7 +1266,7 @@ button, a, input, select, textarea, label, .navbtn, .fab, .menurow, .quickitem {
   <button class="navbtn" data-nav="networth" onclick="navigate('networth')"><span class="navico">◇</span>Net Worth</button>
 </nav>
 
-<div class="quickback" id="quickback" onclick="if(event.target===this)closeQuickAdd()"><div class="quickpanel"><div class="quickhandle"></div><div class="row between"><div class="row"><div class="ico" style="background:linear-gradient(140deg,#9c1cff,#d13cff);font-size:23px">ϟ</div><div><h2>Quick Add</h2><div class="tiny">Choose what you want to add to BudgetOS.</div></div></div><button class="secondary" onclick="closeQuickAdd()">✕</button></div><div class="quickgrid">
+<div class="quickback" id="quickback" onclick="if(event.target===this)closeQuickAdd()"><div class="quickpanel"><div class="quickhandle"></div><div class="row between"><div class="row"><div class="ico" style="background:linear-gradient(140deg,#9c1cff,#d13cff);font-size:23px">ϟ</div><div><h2>Quick Add</h2><div class="tiny">Choose what you want to add to BORA.</div></div></div><button class="secondary" onclick="closeQuickAdd()">✕</button></div><div class="quickgrid">
 <button class="quickitem" onclick="quickAction('transaction')"><span class="qico">➕</span><b>Add Transaction</b><small>Record an expense or income</small></button>
 <button class="quickitem" onclick="quickAction('income')"><span class="qico">📈</span><b>Add Income</b><small>Record money received</small></button>
 <button class="quickitem" onclick="quickAction('expense')"><span class="qico">↘️</span><b>Add Expense</b><small>Record money spent</small></button>
@@ -1555,7 +1555,7 @@ function saveProfile(){db.profile.name=$('profileName').value;db.income=Number($
 function exportBackup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bora-backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(a.href)},1500)}
 function exportData(){exportBackup();toast('Backup exported')}
 function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!d||!Array.isArray(d.categories)||!Array.isArray(d.entries))throw Error();db=normalizeData(d);saveData();toast('Backup restored')}catch(_){toast('Invalid backup file')}};r.onerror=()=>toast('Could not read that file');r.readAsText(f);e.target.value=''}
-function clearData(){if(!confirm('Clear all Budget OS preview data from this browser?'))return;db={...defaultData(),entries:[],categories:[],loans:[],assets:[],liabilities:[]};saveData();toast('Local data cleared')}
+function clearData(){if(!confirm('Clear all BORA preview data from this browser?'))return;db={...defaultData(),entries:[],categories:[],loans:[],assets:[],liabilities:[]};saveData();toast('Local data cleared')}
 function renderAppearance(){let s=db.settings;$('appearanceToggles').innerHTML=[['animations','Animations'],['glow','Card Glow'],['smooth','Smooth Transitions']].map(([k,n])=>`<div class="row between" style="padding:9px 0"><b style="font-size:11px">${n}</b><button class="settingtoggle ${s[k]?'on':''}" onclick="toggleSetting('${k}',this)"></button></div>`).join('');document.querySelectorAll('.themechoice[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===db.theme));document.querySelectorAll('[data-mode-choice]').forEach(b=>b.classList.toggle('active',b.dataset.modeChoice===(db.themeMode||'dark')))}
 function toggleSetting(k,b){db.settings[k]=!db.settings[k];b.classList.toggle('on',db.settings[k]);applyEffects();saveData()}
 function applyEffects(){const r=document.documentElement,s=db.settings||{};r.classList.toggle('no-anim',s.animations===false);r.classList.toggle('no-glow',s.glow===false)}
