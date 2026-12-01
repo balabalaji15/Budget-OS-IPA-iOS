@@ -124,6 +124,29 @@ final class BudgetStore: ObservableObject {
         return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
     }
     var monthEntries: [[String: Any]] { entries.filter { (($0["date"] as? String) ?? "").hasPrefix(monthKey) } }
+
+    func budgetAmount(for category: [String: Any]) -> Double {
+        let frequency = category["budgetFrequency"] as? String ?? "monthly"
+        let createdMonth = category["createdMonth"] as? String ?? monthKey
+        let base = max(0, number(category["budget"]))
+        if frequency == "thisMonth" { return createdMonth == monthKey ? base : 0 }
+        guard category["carryForward"] as? Bool == true else { return base }
+        let parts = createdMonth.split(separator: "-").compactMap { Int($0) }
+        let selected = monthKey.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2, selected.count == 2 else { return base }
+        let calendar = Calendar(identifier: .gregorian)
+        var cursor = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 1)) ?? selectedMonth
+        let end = calendar.date(from: DateComponents(year: selected[0], month: selected[1], day: 1)) ?? selectedMonth
+        var carry = 0.0
+        while cursor < end {
+            let ym = String(cursor.formatted(.iso8601.year().month().dateTimeSeparator(.omitted).time(includingFractionalSeconds: false).timeZone(separator: .omitted)).prefix(7))
+            let spent = entries.filter { (($0["date"] as? String) ?? "").hasPrefix(ym) && ($0["category"] as? String) == (category["name"] as? String ?? "") && ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) }
+            carry = max(0, base + carry - spent)
+            guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
+            cursor = next
+        }
+        return base + carry
+    }
     var monthlyIncome: Double { number(db["income"]) + monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) } }
     var expenses: Double { monthEntries.filter { ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) } }
     var savings: Double { monthEntries.filter { ($0["type"] as? String) == "saving" }.reduce(0) { $0 + number($1["amount"]) } }
@@ -169,10 +192,11 @@ final class BudgetStore: ObservableObject {
         persist()
     }
 
-    func addCategory(name: String, kind: String, budget: Double, icon: String, group: String, fixed: Bool, dueDay: Int) {
+    func addCategory(name: String, kind: String, budget: Double, icon: String, group: String, fixed: Bool, dueDay: Int, budgetFrequency: String = "monthly", carryForward: Bool = false) {
         var rows = categories
         rows.append(["id": UUID().uuidString, "name": name, "kind": kind, "budget": budget,
-                     "icon": icon, "group": group, "fixedEnabled": fixed, "dueDay": dueDay])
+                     "icon": icon, "group": group, "fixedEnabled": fixed, "dueDay": dueDay,
+                     "budgetFrequency": budgetFrequency, "createdMonth": monthKey, "carryForward": carryForward])
         db["categories"] = rows
         persist()
     }
@@ -3094,7 +3118,7 @@ struct BudgetScreen: View {
                 } else {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
                         let name = (item["name"] as? String) ?? "Category"
-                        let budget = number(item["budget"])
+                        let budget = store.budgetAmount(for: item)
                         let used = store.monthEntries.filter {
                             ($0["category"] as? String) == name && ($0["type"] as? String) == "expense"
                         }.reduce(0) { $0 + number($1["amount"]) }
@@ -3106,7 +3130,7 @@ struct BudgetScreen: View {
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(name).font(.system(size: 15, weight: .semibold))
-                                        Text("\((item["kind"] as? String) == "saving" ? "Savings" : "Expense") · \((item["fixedEnabled"] as? Bool) == true ? "Fixed" : "Monthly")")
+                                        Text("\((item["kind"] as? String) == "saving" ? "Savings" : "Expense") · \((item["budgetFrequency"] as? String ?? "monthly") == "thisMonth" ? "This month" : "Every month")\((item["carryForward"] as? Bool) == true ? " · Carry forward" : "")")
                                             .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                                     }
                                     Spacer(minLength: 3)
@@ -4158,6 +4182,8 @@ struct NativeFormSheet: View {
     @State private var icon = "📁"
     @State private var group = "living"
     @State private var fixed = false
+    @State private var budgetFrequency = "monthly"
+    @State private var carryForward = false
     @State private var account = ""
     @State private var assetKind = "account"
     @State private var entryDate = Date()
@@ -4198,7 +4224,8 @@ struct NativeFormSheet: View {
     }
 
     private var selectedCategoryBudget: Double {
-        number(selectedCategory?["budget"])
+        guard let selectedCategory else { return 0 }
+        return store.budgetAmount(for: selectedCategory)
     }
 
     private var selectedCategorySpent: Double {
@@ -4426,10 +4453,29 @@ struct NativeFormSheet: View {
                             .textFieldStyle(.plain).font(.system(size: 13))
                     }
                     rowDivider
-                    detailRow(icon: "coins", title: "Monthly budget / amount (₹)") {
+                    detailRow(icon: "coins", title: "Budget amount (₹)") {
                         TextField("Enter amount", text: $amount)
                             .keyboardType(.decimalPad).textFieldStyle(.plain).font(.system(size: 13))
                     }
+                    rowDivider
+                    detailRow(icon: "repeat", title: "Budget period", subtitle: "Choose when this budget applies") {
+                        Picker("Budget period", selection: $budgetFrequency) {
+                            Text("Every month").tag("monthly")
+                            Text("This month").tag("thisMonth")
+                        }.pickerStyle(.menu).tint(AppPalette.text)
+                    }
+                    rowDivider
+                    HStack(spacing: 12) {
+                        iconTile("arrowshape.turn.up.right")
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Carry forward unused budget").font(.system(size: 13, weight: .semibold))
+                            Text("Add the remaining amount to the next month").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        Toggle("Carry forward unused budget", isOn: $carryForward).labelsHidden().tint(AppPalette.purple)
+                    }.padding(.vertical, 13)
+                    .disabled(budgetFrequency != "monthly")
+                    .opacity(budgetFrequency == "monthly" ? 1 : 0.5)
                     rowDivider
                     detailRow(icon: "arrow.left.arrow.right", title: "Type", subtitle: "Choose category type") {
                         Picker("Type", selection: $type) {
@@ -4701,6 +4747,8 @@ struct NativeFormSheet: View {
         type = (item["kind"] as? String) ?? "expense"
         group = (item["group"] as? String) ?? "living"
         fixed = (item["fixedEnabled"] as? Bool) ?? false
+        budgetFrequency = (item["budgetFrequency"] as? String) ?? "monthly"
+        carryForward = (item["carryForward"] as? Bool) ?? false
         let day = (item["dueDay"] as? Int) ?? 1
         var components = Calendar.current.dateComponents([.year, .month], from: Date())
         components.day = day
@@ -4741,7 +4789,9 @@ struct NativeFormSheet: View {
                 icon: categoryIcon(for: name),
                 group: group,
                 fixed: fixed || kind == .bill,
-                dueDay: Calendar.current.component(.day, from: commitmentDate)
+                dueDay: Calendar.current.component(.day, from: commitmentDate),
+                budgetFrequency: budgetFrequency,
+                carryForward: carryForward
             )
         case .editCategory(let id):
             var rows = store.categories
@@ -4753,6 +4803,9 @@ struct NativeFormSheet: View {
                 rows[index]["group"] = group
                 rows[index]["fixedEnabled"] = fixed
                 rows[index]["dueDay"] = Calendar.current.component(.day, from: commitmentDate)
+                rows[index]["budgetFrequency"] = budgetFrequency
+                rows[index]["carryForward"] = carryForward
+                if rows[index]["createdMonth"] == nil { rows[index]["createdMonth"] = store.monthKey }
                 store.db["categories"] = rows
                 store.persist()
             }
