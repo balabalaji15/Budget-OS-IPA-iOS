@@ -1567,6 +1567,7 @@ struct NotificationSettingsScreen: View {
                                 let formatter = DateFormatter()
                                 formatter.dateFormat = "HH:mm"
                                 // Persist the formatted reminder time using the store API's explicit value label.
+                                // Build trigger after fixing the explicit store argument label.
                                 store.setSetting("reminderTime", value: formatter.string(from: value))
                             }
                     }
