@@ -1813,7 +1813,6 @@ struct BackupSettingsScreen: View {
     @State private var confirmRestore = false
     @State private var importedData: Data?
     @State private var confirmDriveBackup = false
-    @State private var autoBackup = true
     @State private var message = ""
     @State private var showingMessage = false
 
@@ -1885,7 +1884,6 @@ struct BackupSettingsScreen: View {
             .padding(16)
         }
         .background(AppPalette.background)
-        .onAppear { autoBackup = (store.db["settings"] as? [String: Any])?["autoBackup"] as? Bool ?? true }
         .fileExporter(isPresented: $exportBackup, document: BudgetBackupDocument(data: store.backupData() ?? Data()),
                       contentType: .json, defaultFilename: "BudgetOS-Backup") { result in
             switch result {
