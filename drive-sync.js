@@ -467,9 +467,9 @@ async function uploadJarvisDriveFile(tokens, file, folderId, name, payload) {
   const metadata = JSON.stringify(file
     ? { name, mimeType: "application/json" }
     : { name, mimeType: "application/json", parents: [folderId] });
-  const body = "--" + boundary + "\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n" + metadata +
-    "\\r\\n--" + boundary + "\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n" + JSON.stringify(payload) +
-    "\\r\\n--" + boundary + "--";
+  const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + metadata +
+    "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(payload) +
+    "\r\n--" + boundary + "--";
   const endpoint = file
     ? "https://www.googleapis.com/upload/drive/v3/files/" + encodeURIComponent(file.id) + "?uploadType=multipart&fields=id,modifiedTime,version"
     : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime,version";
