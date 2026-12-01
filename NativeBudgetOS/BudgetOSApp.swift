@@ -428,8 +428,10 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                                             token: tokens.accessToken)
 
             let backupsID = try await ensureFolder(backupsFolderName, parentID: rootID, token: tokens.accessToken)
-            let dateFolderName = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
-                .replacingOccurrences(of: "/", with: "-")
+            let dateFormatter = DateFormatter()
+            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+            dateFormatter.dateFormat = "yyyy-MM-dd"
+            let dateFolderName = dateFormatter.string(from: Date())
             let dateFolderID = try await ensureFolder(dateFolderName, parentID: backupsID, token: tokens.accessToken)
             let time = DateFormatter()
             time.locale = Locale(identifier: "en_US_POSIX")
@@ -1892,6 +1894,8 @@ struct GoogleDriveSettingsScreen: View {
     @State private var wifiOnly = true
     @State private var confirmDisconnect = false
     @State private var isSyncing = false
+    @State private var selectedBackupID: String?
+    @State private var showRestoreConfirmation = false
 
     private var lastSyncText: String {
         let auth = store.db["auth"] as? [String: Any] ?? [:]
@@ -1936,6 +1940,44 @@ struct GoogleDriveSettingsScreen: View {
                 }
                 .opacity(dataSync ? 1 : 0.58)
 
+                SettingsSectionCard("Backup history") {
+                    if drive.backupHistory.isEmpty {
+                        Text("No dated backups yet. Your next sync will create one.")
+                            .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                    } else {
+                        ForEach(Array(drive.backupHistory.enumerated()), id: \\.offset) { _, backup in
+                            let fileID = backup["id"] as? String ?? ""
+                            Button {
+                                selectedBackupID = fileID
+                                showRestoreConfirmation = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(AppPalette.lavender)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(backup["name"] as? String ?? "BORA backup")
+                                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                                            .lineLimit(1)
+                                        Text(backup["folderName"] as? String ?? "")
+                                            .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                    }
+                                    Spacer()
+                                    Text("Restore").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                                }.padding(.vertical, 7)
+                            }
+                            .buttonStyle(.plain)
+                            if backup["id"] as? String != drive.backupHistory.last?["id"] as? String {
+                                Divider().overlay(AppPalette.stroke)
+                            }
+                        }
+                    }
+                    Button { Task { await drive.refreshBackupHistory() } } label: {
+                        Label("Refresh history", systemImage: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                    }
+                    .padding(.top, 5)
+                }
+
                 Button {
                     if !drive.isSignedIn {
                         Task { await drive.signIn() }
@@ -1978,6 +2020,16 @@ struct GoogleDriveSettingsScreen: View {
             let settings = store.db["settings"] as? [String: Any] ?? [:]
             dataSync = settings["dataSyncEnabled"] as? Bool ?? true
             wifiOnly = settings["syncWifiOnly"] as? Bool ?? true
+            Task { await drive.refreshBackupHistory() }
+        }
+        .confirmationDialog("Restore this backup?", isPresented: $showRestoreConfirmation, titleVisibility: .visible) {
+            Button("Restore Backup", role: .destructive) {
+                guard let selectedBackupID else { return }
+                Task { await drive.restoreBackup(store: store, fileID: selectedBackupID) }
+            }
+            Button("Cancel", role: .cancel) { selectedBackupID = nil }
+        } message: {
+            Text("This replaces the current data on this iPhone and updates the shared Main App Data.json file.")
         }
         .alert("Disconnect Google Drive?", isPresented: $confirmDisconnect) {
             Button("Cancel", role: .cancel) {}
@@ -2878,7 +2930,11 @@ struct BudgetOSRootView: View {
             } else if phase == .active {
                 if enteredBackground && store.appLockEnabled { isLocked = true }
                 enteredBackground = false
+                Task { await syncFromCloudIfEnabled() }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
+            Task { await syncFromCloudIfEnabled() }
         }
         .onChange(of: store.syncRevision) { _, _ in
             let settings = store.db["settings"] as? [String: Any] ?? [:]
@@ -2997,6 +3053,7 @@ enum NativeDestination: String, CaseIterable, Identifiable {
 
 extension Notification.Name {
     static let budgetOSRequestEditEntry = Notification.Name("budgetOSRequestEditEntry")
+    static let budgetOSNetworkAvailable = Notification.Name("budgetOSNetworkAvailable")
 }
 
 enum NativeSheet: Identifiable, Equatable {
