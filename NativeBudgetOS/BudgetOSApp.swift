@@ -815,7 +815,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         let folderID = try await ensureBackupFolder(token: token)
         var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
         components.queryItems = [
-            URLQueryItem(name: "q", value: "name = '\(backupName)' and '\(folderID)' in parents and trashed = false"),
+            URLQueryItem(name: "q", value: "name = '\(mainDataName)' and '\(folderID)' in parents and trashed = false"),
             URLQueryItem(name: "spaces", value: "drive"),
             URLQueryItem(name: "pageSize", value: "20"),
             URLQueryItem(name: "orderBy", value: "modifiedTime desc"),
