@@ -1947,7 +1947,7 @@ struct GoogleDriveSettingsScreen: View {
                             .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                     } else {
-                        ForEach(Array(drive.backupHistory.enumerated()), id: \\.offset) { item in
+                        ForEach(Array(drive.backupHistory.enumerated()), id: \.offset) { item in
                             let backup = item.element
                             let fileID = backup["id"] as? String ?? ""
                             Button {
