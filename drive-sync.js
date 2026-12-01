@@ -7,7 +7,7 @@ const REDIRECT_SCHEME = "com.googleusercontent.apps.992722983409-v95basvmf0b41hs
 const REDIRECT_URI = REDIRECT_SCHEME + ":/oauth2redirect";
 const TOKEN_KEY = "budgetos.google.drive.tokens.v1";
 const BACKUP_NAME = "budgetos-data.json";
-const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
 const EMAIL_SCOPE = "openid email";
 const $ = (id) => document.getElementById(id);
 let busy = false;
@@ -327,12 +327,23 @@ function hasSyncData(data) {
   return Number(value.income || 0) > 0 ||
     ["categories", "entries", "loans", "assets", "liabilities"].some((key) => Array.isArray(value[key]) && value[key].length > 0);
 }
-function validateRemoteBackup(backup) {
-  if (backup?.app !== "BudgetOS" || backup?.formatVersion !== 1 || !backup.data || typeof backup.data !== "object") {
-    throw new Error("The Google Drive file is not a supported BORA backup.");
+function normalizeRemoteBackup(backup) {
+  if (!backup || typeof backup !== "object" || Array.isArray(backup)) {
+    throw new Error("The Google Drive JSON is not a valid object.");
   }
+  const data = backup.data && typeof backup.data === "object" && !Array.isArray(backup.data)
+    ? backup.data
+    : backup;
+  if (!Array.isArray(data.categories) || !Array.isArray(data.entries)) {
+    throw new Error("The Google Drive JSON is not a BORA budget export: categories or entries are missing.");
+  }
+  return { ...backup, app: backup.app || "BORA", formatVersion: backup.formatVersion || 1, data };
+}
+function validateRemoteBackup(backup) {
+  normalizeRemoteBackup(backup);
 }
 function applyRemoteBackup(backup, file) {
+  backup = normalizeRemoteBackup(backup);
   const previousAuth = db.auth || {};
   const remoteStamp = backup.localChangedAt || backup.updatedAt || file?.modifiedTime || new Date().toISOString();
   db = normalizeData(backup.data);
