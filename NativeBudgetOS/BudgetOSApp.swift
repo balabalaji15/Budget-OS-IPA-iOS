@@ -371,7 +371,8 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 URLQueryItem(name: "client_id", value: clientID),
                 URLQueryItem(name: "redirect_uri", value: callbackScheme + ":/oauth2redirect"),
                 URLQueryItem(name: "response_type", value: "code"),
-                URLQueryItem(name: "scope", value: "openid email https://www.googleapis.com/auth/drive.file"),
+                // Shared Drive scope: Android and iOS must see the same canonical BORA file.
+            URLQueryItem(name: "scope", value: "openid email https://www.googleapis.com/auth/drive"),
                 URLQueryItem(name: "access_type", value: "offline"),
                 URLQueryItem(name: "prompt", value: "consent"),
                 URLQueryItem(name: "include_granted_scopes", value: "true"),
@@ -483,11 +484,8 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             var authorized = request
             authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
             let data = try await performData(authorized)
-            guard let remoteData = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  remoteData["categories"] is [[String: Any]],
-                  remoteData["entries"] is [[String: Any]] else {
-                throw DriveError.unsupportedBackup
-            }
+            // BudgetStore.restore validates plain exports and the versioned { app, formatVersion, data } envelope.
+            // Avoid rejecting a valid wrapped backup before the restore validator can inspect it.
             try store.restore(data, syncable: false)
             store.db["auth"] = [
                 "mode": "google-drive", "localOnly": false, "email": email,
@@ -807,8 +805,8 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             guard let id = created["id"] as? String else { throw DriveError.invalidResponse }
             return id
         }
-        let root = try await findOrCreate("BudgetOS", parent: nil)
-        return try await findOrCreate("Backups", parent: root)
+        let root = try await findOrCreate(rootFolderName, parent: nil)
+        return try await findOrCreate(backupsFolderName, parent: root)
     }
 
     private func findBackup(token: String) async throws -> [String: Any]? {
