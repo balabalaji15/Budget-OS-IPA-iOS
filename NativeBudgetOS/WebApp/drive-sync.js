@@ -143,7 +143,10 @@ async function signIn() {
       if (previous?.refresh_token) tokens.refresh_token = previous.refresh_token;
     }
     await saveTokens(tokens);
-    const user = await request("https://www.googleapis.com/oauth2/v2/userinfo", {
+    // Drive is connected only after the user explicitly opens Settings and signs in.
+    // Create the new BORA folder now; do not search legacy backup locations here.
+    await ensureBackupFolder(tokens);
+    const user = await request("https://www.googleapis.com/oauth2/v2/userinfo",
       headers: { Authorization: "Bearer " + tokens.access_token }
     });
     db.auth = { ...(db.auth || {}), mode: "google-drive", localOnly: false, email: user.email || "", connectedAt: new Date().toISOString() };
@@ -276,16 +279,8 @@ function init() {
   if (row) row.onclick = openSyncPanel;
   window.bosxOpenGoogleAccount = openSyncPanel;
   actions();
-  readTokens().then(async (tokens) => {
-    if (!tokens) return;
-    try {
-      const fresh = await refreshAccess(tokens);
-      const user = await request("https://www.googleapis.com/oauth2/v2/userinfo", {
-        headers: { Authorization: "Bearer " + fresh.access_token }
-      });
-      setSignedIn(user.email || "Google account");
-    } catch { /* Keep local mode until the user opens Settings and signs in again. */ }
-  }).catch(() => {});
+  // Do not inspect stored Drive credentials or contact Google during app launch.
+  // Drive connection is initiated only by the explicit Settings action.
 }
 function signInGoogle() { return signIn(); }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
