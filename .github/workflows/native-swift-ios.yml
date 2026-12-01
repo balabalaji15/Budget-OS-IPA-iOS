@@ -70,4 +70,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Re-trigger native iOS validation after the Drive sync fixes.
+# Re-run native iOS validation after fixing the Drive backup filename reference.
