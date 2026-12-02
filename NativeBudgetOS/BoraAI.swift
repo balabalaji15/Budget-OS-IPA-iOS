@@ -1,0 +1,1153 @@
+import SwiftUI
+import LiteRTLM
+import AVFoundation
+import Speech
+import AudioToolbox
+import Security
+
+// MARK: - Bora AI local model manager
+
+@MainActor
+final class BoraModelManager: ObservableObject {
+    static let shared = BoraModelManager()
+
+    @Published private(set) var isInstalled = false
+    @Published private(set) var isDownloading = false
+    @Published private(set) var downloadProgress = 0.0
+    @Published private(set) var status = "Gemma 3 1B is not downloaded."
+    @Published private(set) var hasSavedToken = false
+
+    private let modelFileName = "gemma3-1b-it-int4.litertlm"
+    private let keychainService = "com.balabalaji.boraai"
+    private let keychainAccount = "huggingface-read-token"
+    private var engine: Engine?
+    private var conversation: Conversation?
+
+    private init() {
+        refreshModelStatus()
+        hasSavedToken = readAccessToken() != nil
+    }
+
+    private var modelURL: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return support.appendingPathComponent("BoraAI", isDirectory: true).appendingPathComponent(modelFileName)
+    }
+
+    private var cacheURL: URL {
+        modelURL.deletingLastPathComponent().appendingPathComponent("RuntimeCache", isDirectory: true)
+    }
+
+    func refreshModelStatus() {
+        isInstalled = FileManager.default.fileExists(atPath: modelURL.path)
+        if isInstalled { status = "Gemma 3 1B INT4 is downloaded and ready on this iPhone." }
+    }
+
+    func saveAccessToken(_ rawToken: String) throws {
+        let token = rawToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard token.hasPrefix("hf_"), token.count > 12 else {
+            throw NSError(domain: "BoraAI", code: 1, userInfo: [NSLocalizedDescriptionKey: "Enter a valid Hugging Face read token beginning with hf_."])
+        }
+        let data = Data(token.utf8)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let result = SecItemAdd(item as CFDictionary, nil)
+        guard result == errSecSuccess else {
+            throw NSError(domain: "BoraAI", code: Int(result), userInfo: [NSLocalizedDescriptionKey: "The token could not be saved securely in iPhone Keychain."])
+        }
+        hasSavedToken = true
+        status = "Hugging Face token saved securely in Keychain."
+    }
+
+    func clearAccessToken() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+        hasSavedToken = false
+        status = "Hugging Face token removed from this iPhone."
+    }
+
+    private func readAccessToken() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func downloadModel() async {
+        guard !isDownloading else { return }
+        guard let token = readAccessToken(), !token.isEmpty else {
+            status = "Save a Hugging Face read token first. Accept the Gemma licence on the model page before downloading."
+            return
+        }
+        isDownloading = true
+        downloadProgress = 0
+        status = "Connecting to Hugging Face…"
+        defer { isDownloading = false }
+
+        do {
+            let directory = modelURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: cacheURL, withIntermediateDirectories: true)
+
+            var request = URLRequest(url: URL(string: "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.litertlm?download=true")!)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+
+            let delegate = BoraModelDownloadDelegate { [weak self] fraction in
+                Task { @MainActor in self?.downloadProgress = fraction }
+            }
+            status = "Downloading Gemma 3 1B INT4 (~584 MB)…"
+            let (temporaryURL, response) = try await URLSession.shared.download(for: request, delegate: delegate)
+            guard let http = response as? HTTPURLResponse else {
+                throw NSError(domain: "BoraAI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Hugging Face returned an invalid download response."])
+            }
+            guard http.statusCode == 200 else {
+                let message: String
+                if http.statusCode == 401 || http.statusCode == 403 {
+                    message = "Model access denied. Sign in to Hugging Face, accept the Gemma licence on the model page, create a read token, and save it here."
+                } else {
+                    message = "Model download failed (HTTP \(http.statusCode)). Please try again."
+                }
+                throw NSError(domain: "BoraAI", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
+            }
+            let attributes = try FileManager.default.attributesOfItem(atPath: temporaryURL.path)
+            let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+            guard size > 100_000_000 else {
+                throw NSError(domain: "BoraAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "The downloaded file is too small to be the Gemma model. Check model access and try again."])
+            }
+            if FileManager.default.fileExists(atPath: modelURL.path) {
+                try FileManager.default.removeItem(at: modelURL)
+            }
+            try FileManager.default.moveItem(at: temporaryURL, to: modelURL)
+            downloadProgress = 1
+            isInstalled = true
+            engine = nil
+            conversation = nil
+            status = "Gemma 3 1B INT4 downloaded successfully. Bora AI can now run offline."
+        } catch {
+            status = error.localizedDescription
+            downloadProgress = 0
+        }
+    }
+
+    func removeModel() {
+        do {
+            if FileManager.default.fileExists(atPath: modelURL.path) {
+                try FileManager.default.removeItem(at: modelURL)
+            }
+            engine = nil
+            conversation = nil
+            isInstalled = false
+            downloadProgress = 0
+            status = "Gemma model removed from this iPhone. Your BORA financial data was not changed."
+        } catch {
+            status = "Couldn't remove model: \(error.localizedDescription)"
+        }
+    }
+
+    func generate(question: String, financeContext: String, memories: String) async throws -> String {
+        guard isInstalled else {
+            throw NSError(domain: "BoraAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Download Gemma 3 1B in Manage Data to enable full offline AI."])
+        }
+        if conversation == nil {
+            try FileManager.default.createDirectory(at: cacheURL, withIntermediateDirectories: true)
+            let configuration = try EngineConfig(
+                modelPath: modelURL.path,
+                backend: .gpu,
+                maxNumTokens: 768,
+                cacheDir: cacheURL.path
+            )
+            let localEngine = Engine(engineConfig: configuration)
+            status = "Starting local Gemma model…"
+            try await localEngine.initialize()
+            let sampler = try SamplerConfig(topK: 40, topP: 0.92, temperature: 0.35)
+            let systemPrompt = """
+            You are Bora AI, a private on-device personal finance assistant inside BORA.
+            Use only the financial context and memories supplied below. Never invent balances, transactions, dates, or income.
+            Give practical, concise answers in clear English. Use Indian rupees (₹). Distinguish planned income from recorded income.
+            You may suggest actions, but never claim that you changed app data unless the user explicitly asked and the app confirms it.
+            Keep all financial data on this device. Do not ask for bank passwords, UPI PINs, or OTPs.
+
+            FINANCIAL CONTEXT:
+            \(financeContext)
+
+            USER MEMORY:
+            \(memories)
+            """
+            let conversationConfiguration = ConversationConfig(
+                systemMessage: Message(systemPrompt),
+                samplerConfig: sampler
+            )
+            conversation = try await localEngine.createConversation(with: conversationConfiguration)
+            engine = localEngine
+            status = "Gemma 3 1B is running locally."
+        }
+        guard let conversation else {
+            throw NSError(domain: "BoraAI", code: 5, userInfo: [NSLocalizedDescriptionKey: "The local AI conversation could not be started."])
+        }
+        let response = try await conversation.sendMessage(Message(question))
+        return response.toString.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private final class BoraModelDownloadDelegate: NSObject, URLSessionDownloadDelegate {
+    private let onProgress: (Double) -> Void
+    init(onProgress: @escaping (Double) -> Void) { self.onProgress = onProgress }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        onProgress(min(1, max(0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))))
+    }
+}
+
+// MARK: - Secure model controls shown in Manage Data and Bora AI
+
+struct BoraModelSettingsCard: View {
+    @ObservedObject private var manager = BoraModelManager.shared
+    @State private var token = ""
+    @State private var tokenMessage = ""
+    @State private var showRemoveConfirmation = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles.rectangle.stack.fill")
+                    .font(.system(size: 23))
+                    .foregroundStyle(AppPalette.lavender)
+                    .frame(width: 46, height: 46)
+                    .background(AppPalette.purple.opacity(0.2), in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Bora AI · Local model").font(.system(size: 15, weight: .bold))
+                    Text("Gemma 3 1B · INT4 · On-device").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Circle().fill(manager.isInstalled ? AppPalette.green : AppPalette.muted)
+                    .frame(width: 8, height: 8)
+            }
+            Text(manager.isInstalled ? "The model is stored privately on this iPhone and can answer offline." :
+                 "Download the lightweight Gemma 3 1B model to enable full offline Bora AI conversations.")
+                .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+
+            Link(destination: URL(string: "https://huggingface.co/litert-community/Gemma3-1B-IT")!) {
+                Label("Open Gemma model page and accept licence", systemImage: "arrow.up.right.square")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppPalette.lavender)
+            }
+            Text("The model is gated by its Gemma licence. After accepting the terms while signed in to Hugging Face, create a read token and paste it below. The token is saved in iPhone Keychain only.")
+                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            SecureField("Hugging Face read token (hf_…)", text: $token)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.system(size: 12))
+                .padding(12)
+                .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppPalette.stroke, lineWidth: 1))
+
+            HStack(spacing: 9) {
+                Button {
+                    do {
+                        try manager.saveAccessToken(token)
+                        token = ""
+                        tokenMessage = "Token saved securely."
+                    } catch { tokenMessage = error.localizedDescription }
+                } label: {
+                    Label("Save token", systemImage: "lock.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        .background(AppPalette.card, in: Capsule())
+                        .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                }
+                .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Button {
+                    Task { await manager.downloadModel() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if manager.isDownloading { ProgressView().tint(.white).scaleEffect(0.8) }
+                        else { Image(systemName: manager.isInstalled ? "checkmark.circle.fill" : "arrow.down.circle.fill") }
+                        Text(manager.isInstalled ? "Downloaded" : "Download AI")
+                    }
+                    .font(.system(size: 11, weight: .bold))
+                    .frame(maxWidth: .infinity).padding(.vertical, 11)
+                    .foregroundStyle(.white)
+                    .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9A45D8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                }
+                .disabled(manager.isDownloading || manager.isInstalled || !manager.hasSavedToken)
+            }
+            if manager.isDownloading {
+                ProgressView(value: manager.downloadProgress)
+                    .tint(AppPalette.purple)
+                Text("\(Int(manager.downloadProgress * 100))% downloaded")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppPalette.lavender)
+            }
+            if manager.isInstalled {
+                Button(role: .destructive) { showRemoveConfirmation = true } label: {
+                    Label("Remove Download", systemImage: "trash")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+            }
+            if !tokenMessage.isEmpty {
+                Text(tokenMessage).font(.system(size: 10)).foregroundStyle(AppPalette.green)
+            }
+            Text(manager.status).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(15)
+        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppPalette.stroke, lineWidth: 1))
+        .onAppear { manager.refreshModelStatus() }
+        .confirmationDialog("Remove Gemma from this iPhone?", isPresented: $showRemoveConfirmation, titleVisibility: .visible) {
+            Button("Remove Download", role: .destructive) { manager.removeModel() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes only the local AI model. Your budgets, transactions, chat history and backups remain unchanged.")
+        }
+    }
+}
+
+struct BoraModelSettingsScreen: View {
+    var body: some View {
+        ScrollView {
+            BoraModelSettingsCard().padding(16)
+        }
+        .background(AppPalette.background)
+        .navigationTitle("Bora AI · Local model")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Bora AI speech input
+
+@MainActor
+final class BoraSpeechCapture: ObservableObject {
+    @Published private(set) var isListening = false
+    @Published private(set) var transcript = ""
+    @Published var errorMessage: String?
+    private var audioEngine = AVAudioEngine()
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    private var speechRecognizer: SFSpeechRecognizer?
+    private var onFinalTranscript: ((String) -> Void)?
+
+    func start(language: String, onFinal: @escaping (String) -> Void) {
+        guard !isListening else { return }
+        errorMessage = nil
+        transcript = ""
+        onFinalTranscript = onFinal
+        SFSpeechRecognizer.requestAuthorization { [weak self] authorization in
+            AVAudioSession.sharedInstance().requestRecordPermission { permitted in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    guard authorization == .authorized, permitted else {
+                        self.errorMessage = "Allow Speech Recognition and Microphone access in iPhone Settings to use Bora voice input."
+                        return
+                    }
+                    self.beginCapture(language: language)
+                }
+            }
+        }
+    }
+
+    private func beginCapture(language: String) {
+        do {
+            let locale = language == "Tamil" ? Locale(identifier: "ta-IN") : Locale(identifier: "en-IN")
+            guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
+                errorMessage = "Speech recognition is not available for the selected language right now."
+                return
+            }
+            speechRecognizer = recognizer
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            recognitionRequest = request
+
+            let input = audioEngine.inputNode
+            input.removeTap(onBus: 0)
+            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+                request.append(buffer)
+            }
+            audioEngine.prepare()
+            try audioEngine.start()
+            isListening = true
+
+            recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let result {
+                        self.transcript = result.bestTranscription.formattedString
+                        if result.isFinal {
+                            let final = self.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                            self.finishCapture()
+                            if !final.isEmpty { self.onFinalTranscript?(final) }
+                        }
+                    }
+                    if let error, self.isListening {
+                        self.errorMessage = error.localizedDescription
+                        self.finishCapture()
+                    }
+                }
+            }
+        } catch {
+            errorMessage = "Couldn't start the microphone: \(error.localizedDescription)"
+            finishCapture()
+        }
+    }
+
+    func stop() {
+        guard isListening else { return }
+        audioEngine.stop()
+        audioEngine.inputNode.removeTap(onBus: 0)
+        recognitionRequest?.endAudio()
+        isListening = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func finishCapture() {
+        if audioEngine.isRunning { audioEngine.stop() }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        recognitionRequest?.endAudio()
+        recognitionRequest = nil
+        recognitionTask = nil
+        isListening = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+// MARK: - Bora AI chat and animated orb
+
+private enum BoraOrbMode: String {
+    case idle = "Ready"
+    case listening = "Listening…"
+    case thinking = "Thinking…"
+    case speaking = "Speaking…"
+}
+
+private struct BoraChatLine: Identifiable {
+    let id: String
+    let role: String
+    let text: String
+}
+
+struct BoraAIChatScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var model = BoraModelManager.shared
+    @StateObject private var speech = BoraSpeechCapture()
+    @State private var lines: [BoraChatLine] = []
+    @State private var draft = ""
+    @State private var mode: BoraOrbMode = .idle
+    @State private var voiceEnabled = true
+    @State private var language = "English"
+    @State private var showModelSettings = false
+    @State private var synthesizer = AVSpeechSynthesizer()
+    @FocusState private var inputFocused: Bool
+
+    private let suggestions = ["Plan my budget", "Analyze my spending", "Save more money", "Clear my debts"]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "square.stack.3d.up.fill")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(AppPalette.lavender)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bora AI").font(.system(size: 15, weight: .bold))
+                    Text("Your personal finance assistant").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Menu {
+                    Picker("Language", selection: $language) {
+                        Text("English").tag("English")
+                        Text("Tamil").tag("Tamil")
+                    }
+                    Toggle("Speak replies", isOn: $voiceEnabled)
+                } label: {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 17)).foregroundStyle(AppPalette.lavender)
+                        .frame(width: 38, height: 38).background(AppPalette.card, in: Circle())
+                }
+                Button { showModelSettings = true } label: {
+                    Image(systemName: "cpu").font(.system(size: 16)).foregroundStyle(AppPalette.lavender)
+                        .frame(width: 38, height: 38).background(AppPalette.card, in: Circle())
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+
+            VStack(spacing: 5) {
+                Button {
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                    AudioServicesPlaySystemSound(1104)
+                    if speech.isListening { speech.stop() }
+                    else {
+                        mode = .listening
+                        speech.start(language: language) { text in
+                            draft = text
+                            send(text)
+                        }
+                    }
+                } label: {
+                    BoraAnimatedOrb(mode: mode)
+                }
+                .buttonStyle(.plain)
+                Text(mode.rawValue).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                BoraWaveform(active: mode != .idle)
+                    .frame(height: 24)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+
+            if !model.isInstalled {
+                HStack(spacing: 8) {
+                    Image(systemName: "cpu").foregroundStyle(AppPalette.lavender)
+                    Text("Local Gemma model not downloaded · Basic finance answers available")
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    Spacer()
+                    Button("Get model") { showModelSettings = true }
+                        .font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                }
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .background(AppPalette.card, in: Capsule())
+                .padding(.horizontal, 14).padding(.bottom, 7)
+            } else {
+                HStack(spacing: 6) {
+                    Circle().fill(AppPalette.green).frame(width: 6, height: 6)
+                    Text("Gemma 3 1B · Running on this iPhone · Offline")
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.green)
+                }
+                .padding(.bottom, 7)
+            }
+
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 11) {
+                        if lines.isEmpty {
+                            VStack(alignment: .leading, spacing: 9) {
+                                Text("Hey there! 👋").font(.system(size: 18, weight: .bold))
+                                Text("I'm Bora, your private finance assistant. Ask about your budget, spending, savings or EMIs.")
+                                    .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                    ForEach(suggestions, id: \.self) { item in
+                                        Button { send(item) } label: {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: suggestionIcon(item)).font(.system(size: 11))
+                                                Text(item).font(.system(size: 10, weight: .semibold))
+                                                Spacer(minLength: 0)
+                                            }
+                                            .padding(.horizontal, 10).padding(.vertical, 11)
+                                            .foregroundStyle(AppPalette.lavender)
+                                            .background(AppPalette.card, in: Capsule())
+                                            .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding(13).nativeCard()
+                        }
+
+                        ForEach(lines) { line in
+                            HStack(alignment: .top, spacing: 8) {
+                                if line.role == "assistant" {
+                                    Image(systemName: "square.stack.3d.up.fill")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(AppPalette.lavender)
+                                        .frame(width: 28, height: 28)
+                                        .background(AppPalette.purple.opacity(0.2), in: Circle())
+                                } else {
+                                    Spacer(minLength: 34)
+                                }
+                                Text(line.text)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(AppPalette.text)
+                                    .textSelection(.enabled)
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(line.role == "user" ? AppPalette.purple.opacity(0.24) : AppPalette.card,
+                                                in: RoundedRectangle(cornerRadius: 16))
+                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppPalette.stroke, lineWidth: 1))
+                                if line.role == "user" {
+                                    Image(systemName: "person.fill")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(AppPalette.lavender)
+                                        .frame(width: 28, height: 28)
+                                        .background(AppPalette.purple.opacity(0.2), in: Circle())
+                                }
+                            }
+                            .id(line.id)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                }
+                .onChange(of: lines.count) { _, _ in
+                    if let last = lines.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
+                }
+            }
+
+            if let error = speech.errorMessage {
+                Text(error).font(.system(size: 10)).foregroundStyle(AppPalette.pink)
+                    .padding(.horizontal, 14).padding(.bottom, 5)
+            }
+
+            HStack(spacing: 9) {
+                TextField("Ask Bora AI…", text: $draft, axis: .vertical)
+                    .font(.system(size: 13))
+                    .lineLimit(1...4)
+                    .focused($inputFocused)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(AppPalette.card, in: Capsule())
+                    .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                    .onSubmit { sendDraft() }
+                Button {
+                    if speech.isListening {
+                        speech.stop()
+                        mode = .idle
+                    } else {
+                        inputFocused = false
+                        mode = .listening
+                        speech.start(language: language) { text in
+                            draft = text
+                            send(text)
+                        }
+                    }
+                } label: {
+                    Image(systemName: speech.isListening ? "stop.fill" : "mic.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(speech.isListening ? AppPalette.pink : AppPalette.purple, in: Circle())
+                }
+                .buttonStyle(.plain)
+                Button(action: sendDraft) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(LinearGradient(colors: [AppPalette.purple, AppPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || mode == .thinking)
+            }
+            .padding(.horizontal, 13).padding(.vertical, 10)
+            .background(AppPalette.background)
+        }
+        .background(AppPalette.background.ignoresSafeArea())
+        .navigationTitle("Bora AI")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { loadHistory() }
+        .sheet(isPresented: $showModelSettings) {
+            NavigationStack {
+                BoraModelSettingsScreen()
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(AppPalette.background)
+        }
+        .onChange(of: speech.isListening) { _, listening in
+            if listening { mode = .listening }
+            else if mode == .listening { mode = .idle }
+        }
+    }
+
+    private func sendDraft() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        inputFocused = false
+        send(text)
+    }
+
+    private func send(_ rawText: String) {
+        let question = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, mode != .thinking else { return }
+        draft = ""
+        appendLine(role: "user", text: question)
+        mode = .thinking
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        AudioServicesPlaySystemSound(1104)
+
+        Task {
+            let answer: String
+            let lower = question.lowercased()
+            if lower.hasPrefix("remember ") || lower.hasPrefix("remember that ") {
+                let prefix = lower.hasPrefix("remember that ") ? 14 : 9
+                store.remember(String(question.dropFirst(prefix)))
+                answer = "Got it. I've saved that in Bora's private on-device memory."
+            } else if model.isInstalled {
+                do {
+                    answer = try await model.generate(
+                        question: question,
+                        financeContext: financeContext(),
+                        memories: memoryContext()
+                    )
+                } catch {
+                    answer = "I couldn't start the local Gemma model: \(error.localizedDescription). Your financial data remains on this device."
+                }
+            } else {
+                answer = localFinanceAnswer(for: question)
+            }
+
+            appendLine(role: "assistant", text: answer)
+            mode = .speaking
+            if voiceEnabled { speak(answer) }
+            try? await Task.sleep(for: .seconds(3))
+            if mode == .speaking { mode = .idle }
+        }
+    }
+
+    private func loadHistory() {
+        let stored = store.db["chatHistory"] as? [[String: Any]] ?? []
+        lines = stored.filter { ($0["source"] as? String) == "boraAI" }.suffix(60).map {
+            BoraChatLine(id: $0["id"] as? String ?? UUID().uuidString,
+                         role: $0["role"] as? String ?? "assistant",
+                         text: $0["text"] as? String ?? "")
+        }
+    }
+
+    private func appendLine(role: String, text: String) {
+        lines.append(BoraChatLine(id: UUID().uuidString, role: role, text: text))
+        var stored = store.db["chatHistory"] as? [[String: Any]] ?? []
+        stored.append(["id": lines.last!.id, "source": "boraAI", "role": role, "text": text, "date": Date().ISO8601Format()])
+        store.db["chatHistory"] = Array(stored.suffix(120))
+        store.persist()
+    }
+
+    private func financeContext() -> String {
+        let month = store.monthKey
+        let categoryLines = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }.map { category -> String in
+            let name = category["name"] as? String ?? "Other"
+            let budget = store.budgetAmount(for: category)
+            let spent = store.monthEntries.filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
+                .reduce(0.0) { $0 + number($1["amount"]) }
+            return "\(name): budget \(money(budget)), spent \(money(spent)), remaining \(money(budget - spent))"
+        }
+        let loanLines = store.loans.map {
+            "\(($0["name"] as? String) ?? "Loan"): outstanding \(money(number($0["balance"] ?? $0["amount"]))), monthly EMI \(money(number($0["emi"])))"
+        }
+        return """
+        Selected month: \(month)
+        Recorded income: \(money(store.recordedIncome))
+        Expenses: \(money(store.expenses))
+        Savings entries: \(money(store.savings))
+        Assets: \(money(store.assetsTotal))
+        Liabilities and loans: \(money(store.liabilitiesTotal))
+        Budget categories:
+        \(categoryLines.joined(separator: "\n"))
+        Loans:
+        \(loanLines.joined(separator: "\n"))
+        Savings goals: \(store.goals.count)
+        """
+    }
+
+    private func memoryContext() -> String {
+        let rows = store.db["jarvisMemory"] as? [[String: Any]] ?? []
+        return rows.suffix(20).compactMap { $0["text"] as? String }.joined(separator: "\n")
+    }
+
+    private func localFinanceAnswer(for question: String) -> String {
+        let lower = question.lowercased()
+        if lower.contains("debt") || lower.contains("loan") || lower.contains("emi") {
+            let total = store.loans.reduce(0.0) { $0 + number($1["balance"] ?? $1["amount"]) }
+            let emi = store.loans.reduce(0.0) { $0 + number($1["emi"]) }
+            return "Your local records show \(store.loans.count) loan/EMI items, with \(money(total)) outstanding and \(money(emi)) in monthly EMIs. This is a basic calculation from BORA data, not a Gemma AI response."
+        }
+        if lower.contains("spend") || lower.contains("expense") || lower.contains("analysis") {
+            let top = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }.map { item -> (String, Double) in
+                let name = item["name"] as? String ?? "Other"
+                let amount = store.monthEntries.filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
+                    .reduce(0.0) { $0 + number($1["amount"]) }
+                return (name, amount)
+            }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(4)
+            let listing = top.map { "\($0.0): \(money($0.1))" }.joined(separator: "\n")
+            return "For \(store.monthKey), recorded expenses are \(money(store.expenses)) and recorded income is \(money(store.recordedIncome)).\nTop categories:\n\(listing.isEmpty ? "No category expenses recorded yet." : listing)\n\nThis is a local data summary. Download Gemma 3 1B to activate full offline Bora AI responses."
+        }
+        if lower.contains("save") || lower.contains("plan") || lower.contains("budget") {
+            let remaining = store.recordedIncome - store.expenses - store.savings
+            return "For \(store.monthKey), recorded income is \(money(store.recordedIncome)), expenses are \(money(store.expenses)), and savings entries are \(money(store.savings)). The simple recorded balance is \(money(remaining)). Check each category's remaining budget before planning new spending.\n\nThis is a basic local calculation. Download Gemma 3 1B for full offline Bora AI responses."
+        }
+        return "I can already calculate summaries from your on-device BORA data. Try asking about spending, your budget, savings, or EMIs. Download Gemma 3 1B in Manage Data to activate full offline Bora AI conversations."
+    }
+
+    private func suggestionIcon(_ title: String) -> String {
+        if title.contains("Plan") { return "calendar" }
+        if title.contains("Analyze") { return "chart.pie.fill" }
+        if title.contains("Save") { return "sparkles" }
+        return "creditcard"
+    }
+
+    private func speak(_ text: String) {
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        utterance.voice = AVSpeechSynthesisVoice(language: language == "Tamil" ? "ta-IN" : "en-IN")
+        synthesizer.speak(utterance)
+    }
+}
+
+private struct BoraAnimatedOrb: View {
+    let mode: BoraOrbMode
+    @State private var rotates = false
+    @State private var pulses = false
+
+    private var pulseDuration: Double {
+        mode == .thinking ? 0.85 : mode == .speaking ? 0.58 : mode == .listening ? 1.05 : 2.0
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [AppPalette.purple.opacity(0.45), AppPalette.pink.opacity(0.1), .clear],
+                                     center: .center, startRadius: 14, endRadius: 100))
+                .frame(width: 205, height: 205)
+                .blur(radius: 10)
+                .scaleEffect(pulses ? 1.06 : 0.9)
+
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .trim(from: index == 0 ? 0.03 : 0.22, to: index == 1 ? 0.78 : 0.94)
+                    .stroke(AngularGradient(colors: [AppPalette.pink, AppPalette.lavender, Color(hex: 0x42C9FF), AppPalette.purple, AppPalette.pink],
+                                            center: .center), style: StrokeStyle(lineWidth: index == 0 ? 3.4 : 1.5, lineCap: .round))
+                    .frame(width: CGFloat(138 - index * 16), height: CGFloat(138 - index * 16))
+                    .rotationEffect(.degrees(rotates ? Double(360 + index * 60) : Double(index * 60)))
+                    .blur(radius: index == 0 ? 0 : 0.4)
+                    .shadow(color: AppPalette.purple.opacity(0.75), radius: 9)
+            }
+
+            Circle()
+                .fill(RadialGradient(colors: [Color(hex: 0xB78CFF), Color(hex: 0x492080), Color(hex: 0x10091E)],
+                                     center: .init(x: 0.34, y: 0.28), startRadius: 4, endRadius: 75))
+                .frame(width: 104, height: 104)
+                .overlay {
+                    Circle().stroke(.white.opacity(0.45), lineWidth: 1)
+                }
+                .shadow(color: AppPalette.purple.opacity(0.8), radius: 18)
+                .scaleEffect(pulses ? 1.045 : 0.96)
+
+            Image(systemName: mode == .listening ? "waveform" : mode == .thinking ? "sparkles" : mode == .speaking ? "waveform.circle.fill" : "sparkle")
+                .font(.system(size: 39, weight: .light))
+                .foregroundStyle(LinearGradient(colors: [.white, Color(hex: 0x65D8FF), AppPalette.pink],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: AppPalette.pink, radius: 12)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .frame(width: 205, height: 205)
+        .onAppear {
+            withAnimation(.linear(duration: mode == .thinking ? 4 : 11).repeatForever(autoreverses: false)) { rotates = true }
+            withAnimation(.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)) { pulses = true }
+        }
+        .onChange(of: mode) { _, newMode in
+            withAnimation(.easeInOut(duration: newMode == .thinking ? 0.85 : newMode == .speaking ? 0.58 : 1.05).repeatForever(autoreverses: true)) {
+                pulses.toggle()
+            }
+        }
+    }
+}
+
+private struct BoraWaveform: View {
+    let active: Bool
+    @State private var animate = false
+    private let heights: [CGFloat] = [5, 9, 14, 8, 18, 11, 21, 10, 15, 7, 17, 9, 5]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(heights.enumerated()), id: \.offset) { index, height in
+                Capsule()
+                    .fill(LinearGradient(colors: [AppPalette.pink, AppPalette.lavender, Color(hex: 0x49CFFF)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: 3, height: active ? (animate ? height : max(3, height * 0.32)) : 3)
+                    .animation(.easeInOut(duration: 0.28 + Double(index % 4) * 0.08).repeatForever(autoreverses: true)
+                        .delay(Double(index) * 0.035), value: animate)
+            }
+        }
+        .onAppear { animate = true }
+        .onChange(of: active) { _, value in animate = value }
+    }
+}
+
+// MARK: - Editable dashboard and account sheet
+
+struct DashboardCustomizationSheet: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var tab = "Layout"
+    @State private var order = ["balance", "metrics", "assistants", "fixed", "monthlyOut", "budgetBalance"]
+    @State private var hidden: Set<String> = []
+    @State private var widgets: [String: Bool] = ["income": true, "spent": true, "gemini": true, "boraAI": true]
+
+    private let sections: [(String, String, String)] = [
+        ("balance", "Remaining balance", "indianrupeesign.circle"),
+        ("metrics", "Income and spent", "chart.bar"),
+        ("assistants", "AI assistants", "sparkles"),
+        ("fixed", "Fixed commitments", "calendar"),
+        ("monthlyOut", "Monthly out", "chart.pie"),
+        ("budgetBalance", "Budget balance", "wallet.pass")
+    ]
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppPalette.lavender).frame(width: 36, height: 36).background(AppPalette.card, in: Circle())
+                }
+                Spacer()
+                VStack(spacing: 2) {
+                    Text("Edit Dashboard").font(.system(size: 16, weight: .bold))
+                    Text("Reorder, show/hide, or customize sections").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Button("Done") { save() }
+                    .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(AppPalette.purple, in: Capsule())
+            }
+            .padding(.horizontal, 15).padding(.top, 12)
+
+            Picker("Dashboard editor", selection: $tab) {
+                Text("Layout").tag("Layout")
+                Text("Sections").tag("Sections")
+                Text("Widgets").tag("Widgets")
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 15)
+
+            ScrollView {
+                VStack(spacing: 9) {
+                    if tab == "Layout" {
+                        ForEach(Array(order.enumerated()), id: \.element) { index, key in
+                            let item = sectionInfo(key)
+                            HStack(spacing: 10) {
+                                Image(systemName: item.2).foregroundStyle(AppPalette.lavender).frame(width: 28)
+                                Text(item.1).font(.system(size: 12, weight: .semibold))
+                                Spacer()
+                                Button { move(key, by: -1) } label: { Image(systemName: "chevron.up") }
+                                    .disabled(index == 0)
+                                Button { move(key, by: 1) } label: { Image(systemName: "chevron.down") }
+                                    .disabled(index == order.count - 1)
+                                Toggle("Visible", isOn: visibilityBinding(key))
+                                    .labelsHidden().tint(AppPalette.purple).frame(width: 48)
+                            }
+                            .font(.system(size: 12)).foregroundStyle(AppPalette.text)
+                            .padding(12).nativeCard()
+                        }
+                        Button {
+                            if !order.contains("insights") { order.append("insights") }
+                            hidden.remove("insights")
+                        } label: {
+                            Label("Add Section", systemImage: "plus.circle")
+                                .font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                                .frame(maxWidth: .infinity).padding(13)
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppPalette.purple, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                        }
+                    } else if tab == "Sections" {
+                        ForEach(sections, id: \.0) { item in
+                            HStack {
+                                Image(systemName: item.2).foregroundStyle(AppPalette.lavender).frame(width: 30)
+                                Text(item.1).font(.system(size: 12, weight: .semibold))
+                                Spacer()
+                                Toggle(item.1, isOn: visibilityBinding(item.0)).labelsHidden().tint(AppPalette.purple)
+                            }.padding(12).nativeCard()
+                        }
+                    } else {
+                        ForEach([("income", "Income", "arrow.down.left"), ("spent", "Spent", "arrow.up.right"),
+                                 ("gemini", "Budget with Gemini", "sparkles"), ("boraAI", "Bora AI (Local AI)", "cpu")], id: \.0) { item in
+                            HStack {
+                                Image(systemName: item.2).foregroundStyle(AppPalette.lavender).frame(width: 30)
+                                Text(item.1).font(.system(size: 12, weight: .semibold))
+                                Spacer()
+                                Toggle(item.1, isOn: widgetBinding(item.0)).labelsHidden().tint(AppPalette.purple)
+                            }.padding(12).nativeCard()
+                        }
+                    }
+                }
+                .padding(.horizontal, 15).padding(.vertical, 8)
+            }
+
+            HStack(spacing: 10) {
+                Button("Reset Layout") {
+                    order = ["balance", "metrics", "assistants", "fixed", "monthlyOut", "budgetBalance"]
+                    hidden = []
+                    widgets = ["income": true, "spent": true, "gemini": true, "boraAI": true]
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AppPalette.text)
+                .frame(maxWidth: .infinity).padding(.vertical, 13)
+                .background(AppPalette.card, in: Capsule())
+                Button("Save Changes") { save() }
+                    .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 13)
+                    .background(LinearGradient(colors: [AppPalette.purple, AppPalette.pink], startPoint: .leading, endPoint: .trailing), in: Capsule())
+            }
+            .padding(.horizontal, 15).padding(.bottom, 15)
+        }
+        .background(AppPalette.background.ignoresSafeArea())
+        .onAppear(perform: load)
+    }
+
+    private func load() {
+        let settings = store.db["settings"] as? [String: Any] ?? [:]
+        if let saved = settings["dashboardOrder"] as? [String], !saved.isEmpty { order = saved }
+        hidden = Set(settings["dashboardHiddenSections"] as? [String] ?? [])
+        if let savedWidgets = settings["dashboardWidgets"] as? [String: Bool] {
+            widgets.merge(savedWidgets) { _, new in new }
+        }
+    }
+
+    private func save() {
+        var settings = store.db["settings"] as? [String: Any] ?? [:]
+        settings["dashboardOrder"] = order
+        settings["dashboardHiddenSections"] = Array(hidden)
+        settings["dashboardWidgets"] = widgets
+        store.db["settings"] = settings
+        store.persist()
+        dismiss()
+    }
+
+    private func sectionInfo(_ key: String) -> (String, String, String) {
+        sections.first(where: { $0.0 == key }) ?? ("insights", "Insights", "lightbulb")
+    }
+
+    private func visibilityBinding(_ key: String) -> Binding<Bool> {
+        Binding(get: { !hidden.contains(key) }, set: { visible in
+            if visible { hidden.remove(key) } else { hidden.insert(key) }
+        })
+    }
+
+    private func widgetBinding(_ key: String) -> Binding<Bool> {
+        Binding(get: { widgets[key] ?? true }, set: { widgets[key] = $0 })
+    }
+
+    private func move(_ key: String, by delta: Int) {
+        guard let index = order.firstIndex(of: key) else { return }
+        let next = index + delta
+        guard order.indices.contains(next) else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+            order.swapAt(index, next)
+        }
+    }
+}
+
+struct BoraAccountSheet: View {
+    @EnvironmentObject private var store: BudgetStore
+    @EnvironmentObject private var drive: GoogleDriveService
+    @Environment(\.dismiss) private var dismiss
+
+    private var displayName: String {
+        let profile = store.db["profile"] as? [String: Any] ?? [:]
+        let name = (profile["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "BORA User" : name
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    VStack(spacing: 7) {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 62)).foregroundStyle(AppPalette.lavender)
+                        Text(displayName).font(.system(size: 19, weight: .bold))
+                        Text(drive.isSignedIn ? drive.email : "Local account")
+                            .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                        Label(drive.isSignedIn ? "Signed in with Google" : "Local data on this iPhone",
+                              systemImage: drive.isSignedIn ? "g.circle.fill" : "iphone")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(AppPalette.card, in: Capsule())
+                    }
+                    .frame(maxWidth: .infinity).padding(18).nativeCard()
+
+                    if drive.isSignedIn {
+                        Link(destination: URL(string: "https://myaccount.google.com/")!) {
+                            accountRow("Manage Google Account", subtitle: "Update your Google profile and security", icon: "g.circle.fill")
+                        }
+                    }
+                    NavigationLink { GoogleDriveSettingsScreen() } label: {
+                        accountRow("Sync & Backup", subtitle: "Keep your BORA data across devices", icon: "icloud")
+                    }
+                    NavigationLink { ProfileSettingsScreen() } label: {
+                        accountRow("Account Settings", subtitle: "Profile, data and app preferences", icon: "gearshape")
+                    }
+                    NavigationLink { ManageDataSettingsScreen() } label: {
+                        accountRow("Manage Data", subtitle: "Export, import and control local data", icon: "externaldrive")
+                    }
+
+                    if drive.isSignedIn {
+                        Button {
+                            drive.disconnect(store: store)
+                            Task { await drive.signIn() }
+                        } label: {
+                            accountRow("Switch Account", subtitle: "Connect a different Google account", icon: "person.crop.circle.badge.arrow.trianglehead.2.clockwise")
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            drive.disconnect(store: store)
+                            Task { await drive.signIn() }
+                        } label: {
+                            accountRow("Add Another Account", subtitle: "Sign in with another Google account", icon: "person.badge.plus")
+                        }
+                        .buttonStyle(.plain)
+                        Button(role: .destructive) { drive.disconnect(store: store) } label: {
+                            Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                                .font(.system(size: 13, weight: .bold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                                .background(AppPalette.pink.opacity(0.1), in: Capsule())
+                        }
+                    } else {
+                        Button { Task { await drive.signIn() } } label: {
+                            Label("Sign in with Google", systemImage: "g.circle.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                                .background(AppPalette.purple, in: Capsule())
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(AppPalette.background)
+            .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }.foregroundStyle(AppPalette.lavender)
+                }
+            }
+        }
+    }
+
+    private func accountRow(_ title: String, subtitle: String, icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 21)).foregroundStyle(AppPalette.lavender).frame(width: 36)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.muted)
+        }
+        .padding(13).nativeCard()
+    }
+}
