@@ -405,7 +405,7 @@ final class BudgetStore: ObservableObject {
         if low.hasPrefix("remember ") {
             let note = String(q.dropFirst(9))
             remember(note)
-            return "I saved that note in local JARVIS memory on this device."
+            return "I saved that note in Bora AI memory on this device."
         }
         if low.contains("emi") || low.contains("loan") {
             return "You have \(loans.count) tracked loans. Outstanding balance: \(money(liabilitiesTotal)). Open EMI Tracker to review each repayment."
@@ -1552,8 +1552,8 @@ struct SettingsScreen: View {
                         DestinationDetailScreen(destination: .emi)
                     }
                     settingsDivider
-                    settingsLink("JARVIS", "sparkles", "Your AI budget assistant for quick actions") {
-                        DestinationDetailScreen(destination: .jarvis)
+                    settingsLink("Bora AI", "sparkles", "Your private on-device finance assistant") {
+                        DestinationDetailScreen(destination: .bora)
                     }
                     settingsDivider
                     settingsLink("Savings Goals", "target", "Set and track your savings targets") {
@@ -2292,6 +2292,7 @@ struct ManageDataSettingsScreen: View {
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
                     SettingsActionRow(title: "Clear Data", subtitle: "Remove all app data (cannot undo)", symbol: "trash", tint: Color(hex: 0xE04A59)) { confirmClear = true }
                 }
+                BoraModelSettingsCard()
             }
             .padding(16)
         }
@@ -2680,7 +2681,7 @@ private struct BudgetOSChangelogScreen: View {
             "UI refinements and performance boost"
         ]),
         ("v1.1.0", "Oct 10, 2026", [
-            "Jarvis (AI Assistant) enhancements",
+            "Bora AI (AI Assistant) enhancements",
             "Smarter suggestions and quick actions",
             "General stability improvements"
         ]),
@@ -2995,6 +2996,8 @@ struct BudgetOSRootView: View {
     @State private var tab: BudgetTab = .home
     @State private var sheet: NativeSheet?
     @State private var showMore = false
+    @State private var showDashboardEditor = false
+    @State private var showAccountSheet = false
     @State private var showQuickAdd = false
     @State private var pendingQuickSheet: NativeSheet?
     @State private var isLocked = false
@@ -3015,9 +3018,43 @@ struct BudgetOSRootView: View {
                 ZStack {
                     AppPalette.background.ignoresSafeArea()
                     VStack(spacing: 0) {
-                        HStack {
+                        HStack(spacing: 13) {
+                            Button { showAccountSheet = true } label: {
+                                Image(systemName: "person.crop.circle.fill")
+                                    .font(.system(size: 23, weight: .medium))
+                                    .foregroundStyle(AppPalette.lavender)
+                            }
+                            .buttonStyle(.plain)
+                            .sheet(isPresented: $showAccountSheet) {
+                                BoraAccountSheet()
+                                    .environmentObject(store)
+                                    .environmentObject(drive)
+                                    .presentationDetents([.large])
+                                    .presentationDragIndicator(.visible)
+                                    .presentationCornerRadius(28)
+                                    .presentationBackground(AppPalette.background)
+                            }
                             BrandMark()
-                            Spacer()
+                            Spacer(minLength: 4)
+                            if tab == .home {
+                                Button { showDashboardEditor = true } label: {
+                                    Image(systemName: "pencil")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(AppPalette.lavender)
+                                        .frame(width: 36, height: 36)
+                                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12))
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppPalette.stroke, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                                .sheet(isPresented: $showDashboardEditor) {
+                                    DashboardCustomizationSheet()
+                                        .environmentObject(store)
+                                        .presentationDetents([.large])
+                                        .presentationDragIndicator(.visible)
+                                        .presentationCornerRadius(28)
+                                        .presentationBackground(AppPalette.background)
+                                }
+                            }
                             Button { open(.notifications) } label: { Image(systemName: "bell") }
                             Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
                         }
@@ -3273,7 +3310,7 @@ struct BudgetOSRootView: View {
 
 enum NativeDestination: String, CaseIterable, Identifiable {
     case home = "Home", budget = "Budget", spending = "Spending", netWorth = "Net Worth"
-    case emi = "EMI Tracker", jarvis = "JARVIS", insights = "Insights", settings = "Settings", notifications = "Notifications", appearance = "Appearance", goals = "Savings Goals", recurring = "Recurring Payments", cards = "Payment Cards", coach = "Budget Coach"
+    case emi = "EMI Tracker", bora = "Bora AI", insights = "Insights", settings = "Settings", notifications = "Notifications", appearance = "Appearance", goals = "Savings Goals", recurring = "Recurring Payments", cards = "Payment Cards", coach = "Budget Coach"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -3282,7 +3319,7 @@ enum NativeDestination: String, CaseIterable, Identifiable {
         case .spending: "chart.pie.fill"
         case .netWorth: "diamond.fill"
         case .emi: "calendar.badge.clock"
-        case .jarvis: "sparkles"
+        case .bora: "sparkles"
         case .insights: "lightbulb"
         case .settings: "gearshape"
         case .notifications: "bell"
@@ -3329,17 +3366,23 @@ struct DashboardScreen: View {
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
 
+    private let defaultOrder = ["balance", "metrics", "assistants", "fixed", "monthlyOut", "budgetBalance"]
+    private var settings: [String: Any] { store.db["settings"] as? [String: Any] ?? [:] }
+    private var sectionOrder: [String] {
+        let saved = settings["dashboardOrder"] as? [String]
+        let order = (saved?.isEmpty == false ? saved! : defaultOrder)
+        return order.filter { ["balance", "metrics", "assistants", "fixed", "monthlyOut", "budgetBalance", "insights"].contains($0) }
+    }
+    private var hiddenSections: Set<String> { Set(settings["dashboardHiddenSections"] as? [String] ?? []) }
+    private var widgets: [String: Bool] { settings["dashboardWidgets"] as? [String: Bool] ?? [:] }
+
     private var fixedLoans: [(String, String, Double)] {
         let loanItems: [(String, String, Double)] = store.loans.map {
             (($0["name"] as? String) ?? "EMI", ($0["icon"] as? String) ?? "💳", number($0["emi"]))
         }
         let fixedCategoryItems: [(String, String, Double)] = store.categories
             .filter { ($0["fixedEnabled"] as? Bool) == true }
-            .map {
-                (($0["name"] as? String) ?? "Fixed", ($0["icon"] as? String) ?? "💳", number($0["budget"]))
-            }
-        // Show every fixed commitment, while avoiding duplicate rows when a loan
-        // and its linked fixed category share the same name.
+            .map { (($0["name"] as? String) ?? "Fixed", ($0["icon"] as? String) ?? "💳", number($0["budget"])) }
         var combined = loanItems
         let existingNames = Set(loanItems.map { $0.0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
         combined.append(contentsOf: fixedCategoryItems.filter {
@@ -3347,6 +3390,7 @@ struct DashboardScreen: View {
         })
         return combined
     }
+
     private var livingCategories: [[String: Any]] {
         store.categories.filter {
             ($0["kind"] as? String ?? "expense") == "expense" &&
@@ -3368,19 +3412,70 @@ struct DashboardScreen: View {
                     Spacer()
                     monthMenu
                 }
-                balanceCard
-                HStack(spacing: 10) {
-                    incomeCard
+                ForEach(sectionOrder.filter { !hiddenSections.contains($0) }, id: \.self) { section in
+                    dashboardSection(section)
+                }
+            }
+            .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 24)
+        }
+    }
+
+    @ViewBuilder
+    private func dashboardSection(_ section: String) -> some View {
+        switch section {
+        case "balance":
+            balanceCard
+        case "metrics":
+            HStack(spacing: 10) {
+                if widgets["income"] ?? true { incomeCard }
+                if widgets["spent"] ?? true {
                     MetricCard(title: "Spent", amount: money(store.expenses), symbol: "arrow.up.right", tint: AppPalette.pink)
                 }
+            }
+        case "assistants":
+            HStack(spacing: 10) {
+                if widgets["gemini"] ?? true {
+                    Button { onOpen(.coach) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkles").font(.system(size: 21, weight: .medium))
+                                .foregroundStyle(AppPalette.lavender).frame(width: 35, height: 35)
+                                .background(AppPalette.purple.opacity(0.19), in: RoundedRectangle(cornerRadius: 11))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Budget with Gemini").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
+                                Text("Budget coach").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                        }.padding(11).nativeCard()
+                    }.buttonStyle(.plain)
+                }
+                if widgets["boraAI"] ?? true {
+                    Button { onOpen(.bora) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.stack.3d.up.fill").font(.system(size: 21, weight: .medium))
+                                .foregroundStyle(AppPalette.lavender).frame(width: 35, height: 35)
+                                .background(AppPalette.purple.opacity(0.19), in: RoundedRectangle(cornerRadius: 11))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Bora AI").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
+                                Text("Local AI").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                        }.padding(11).nativeCard()
+                    }.buttonStyle(.plain)
+                }
+            }
+        case "fixed":
+            VStack(spacing: 0) {
                 HStack {
                     Text("Fixed commitments").font(.system(size: 17, weight: .bold))
                     Spacer()
                     Text("Monthly").font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.muted)
-                }
+                }.padding(.bottom, 8)
                 VStack(spacing: 0) {
                     if fixedLoans.isEmpty {
-                        Text("No fixed EMI commitments added yet.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                        Text("No fixed EMI commitments added yet.")
+                            .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     } else {
                         ForEach(Array(fixedLoans.enumerated()), id: \.offset) { index, item in
@@ -3391,7 +3486,8 @@ struct DashboardScreen: View {
                                     Text("Fixed commitment").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                                 }
                                 Spacer()
-                                Text(money(item.2)).font(.system(size: 13, weight: .semibold)).foregroundStyle(item.2 < 0 ? AppPalette.pink : AppPalette.text)
+                                Text(money(item.2)).font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(item.2 < 0 ? AppPalette.pink : AppPalette.text)
                             }.padding(.horizontal, 12).padding(.vertical, 8)
                             if index < fixedLoans.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
                         }
@@ -3402,16 +3498,19 @@ struct DashboardScreen: View {
                         Text(money(emiTotal)).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.pink)
                     }.padding(13).background(AppPalette.card.opacity(0.7))
                 }.nativeCard()
-
+            }
+        case "monthlyOut":
+            VStack(spacing: 0) {
                 HStack {
                     Text("Monthly Out").font(.system(size: 17, weight: .bold))
                     Spacer()
                     Button("Manage") { onOpen(.budget) }
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
-                }
+                }.padding(.bottom, 8)
                 VStack(spacing: 0) {
                     if livingCategories.isEmpty {
-                        Text("Add expense categories to see your living expenses here.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                        Text("Add expense categories to see your living expenses here.")
+                            .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     } else {
                         ForEach(Array(livingCategories.enumerated()), id: \.offset) { index, item in
@@ -3429,8 +3528,7 @@ struct DashboardScreen: View {
                                 }
                                 Spacer(minLength: 6)
                                 VStack(alignment: .trailing, spacing: 3) {
-                                    Text(money(budgetRemaining))
-                                        .font(.system(size: 13, weight: .semibold))
+                                    Text(money(budgetRemaining)).font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(budgetRemaining < 0 ? AppPalette.pink : AppPalette.green)
                                     Text(budgetRemaining < 0 ? "Over budget" : "Remaining")
                                         .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
@@ -3445,17 +3543,28 @@ struct DashboardScreen: View {
                         Text(money(livingSpent)).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.pink)
                     }.padding(13).background(AppPalette.card.opacity(0.7))
                 }.nativeCard()
-
-                HStack {
-                    Text("Budget balance").font(.system(size: 17, weight: .semibold))
-                    Spacer()
-                    Text(money(remaining)).font(.system(size: 21, weight: .bold, design: .rounded)).foregroundStyle(remaining < 0 ? AppPalette.pink : Color(hex: 0xB8FFD9))
-                }
-                .padding(.horizontal, 17).padding(.vertical, 18)
-                .background(LinearGradient(colors: AppPalette.isLightTheme ? [Color(hex: 0xDDF8E9), Color(hex: 0xC9F0DC)] : [Color(hex: 0x064A3C), Color(hex: 0x06352E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.isLightTheme ? Color(hex: 0xA5DCC0) : Color(hex: 0x0D8066), lineWidth: 1))
             }
-            .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 24)
+        case "budgetBalance":
+            HStack {
+                Text("Budget balance").font(.system(size: 17, weight: .semibold))
+                Spacer()
+                Text(money(remaining)).font(.system(size: 21, weight: .bold, design: .rounded))
+                    .foregroundStyle(remaining < 0 ? AppPalette.pink : Color(hex: 0xB8FFD9))
+            }
+            .padding(.horizontal, 17).padding(.vertical, 18)
+            .background(LinearGradient(colors: AppPalette.isLightTheme ? [Color(hex: 0xDDF8E9), Color(hex: 0xC9F0DC)] : [Color(hex: 0x064A3C), Color(hex: 0x06352E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.isLightTheme ? Color(hex: 0xA5DCC0) : Color(hex: 0x0D8066), lineWidth: 1))
+        case "insights":
+            Button { onOpen(.insights) } label: {
+                HStack {
+                    Label("Financial Insights", systemImage: "lightbulb.fill")
+                        .font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(AppPalette.muted)
+                }.padding(14).nativeCard()
+            }.buttonStyle(.plain)
+        default:
+            EmptyView()
         }
     }
 
@@ -3470,8 +3579,7 @@ struct DashboardScreen: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
                     Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(AppPalette.lavender)
+                        .font(.system(size: 16, weight: .medium)).foregroundStyle(AppPalette.lavender)
                 }.buttonStyle(.plain)
             }
             AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text)
@@ -3505,6 +3613,7 @@ struct DashboardScreen: View {
             .padding(.horizontal, 13).padding(.vertical, 10).background(AppPalette.card, in: Capsule())
         }
     }
+
     private var balanceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -3515,12 +3624,13 @@ struct DashboardScreen: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
                     Image(systemName: hideRemainingValue ? "eye.slash" : "eye")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.9))
                 }.buttonStyle(.plain)
                 Text("💰").font(.system(size: 25))
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white).font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white).minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white)
+                .font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                .minimumScaleFactor(0.7).lineLimit(1)
             HStack(spacing: 8) {
                 Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
                 Spacer(minLength: 4)
@@ -3534,10 +3644,12 @@ struct DashboardScreen: View {
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.2), lineWidth: 1))
         .shadow(color: AppPalette.purple.opacity(0.2), radius: 16, y: 6)
     }
+
     private func spent(for category: String) -> Double {
         store.monthEntries.filter { ($0["type"] as? String) == "expense" && ($0["category"] as? String) == category }
             .reduce(0) { $0 + number($1["amount"]) }
     }
+
     private func iconTile(_ value: String) -> some View {
         Text(value).font(.system(size: 19)).frame(width: 39, height: 39)
             .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
@@ -4797,8 +4909,16 @@ struct NativeFormSheet: View {
             topBar(title, compactClose: true, save: save)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    entryRow(icon: "square.stack.3d.up", title: "Category") {
-                        categoryMenu
+                    if kind == .income {
+                        entryRow(icon: "square.stack.3d.up", title: "Income Type") {
+                            TextField("Enter income type", text: $category)
+                                .font(.system(size: 14))
+                                .foregroundStyle(AppPalette.text)
+                        }
+                    } else {
+                        entryRow(icon: "square.stack.3d.up", title: "Category") {
+                            categoryMenu
+                        }
                     }
                     rowDivider
                     entryRow(icon: "indianrupeesign", title: "Amount") {
@@ -4841,15 +4961,17 @@ struct NativeFormSheet: View {
                             .font(.system(size: 13)).foregroundStyle(AppPalette.text)
                         }
                     }
-                    rowDivider
-                    entryRow(icon: "arrow.left.arrow.right", title: "Type") {
-                        Picker("Type", selection: $type) {
-                            Text("Expense").tag("expense")
-                            Text("Income").tag("income")
-                            Text("Savings").tag("saving")
+                    if kind != .income {
+                        rowDivider
+                        entryRow(icon: "arrow.left.arrow.right", title: "Type") {
+                            Picker("Type", selection: $type) {
+                                Text("Expense").tag("expense")
+                                Text("Income").tag("income")
+                                Text("Savings").tag("saving")
+                            }
+                            .pickerStyle(.menu)
+                            .tint(AppPalette.text)
                         }
-                        .pickerStyle(.menu)
-                        .tint(AppPalette.text)
                     }
                     rowDivider
                     VStack(alignment: .leading, spacing: 10) {
@@ -5361,7 +5483,7 @@ struct DestinationDetailScreen: View {
     @State private var showAccentColorOptions = false
     let destination: NativeDestination
     @State private var prompt = ""
-    @State private var response = "Hello! I’m JARVIS. Ask about your budget, spending, savings or EMIs."
+    @State private var response = "Hello! I’m Bora AI. Ask about your budget, spending, savings or EMIs."
     @State private var filter = "all"
     @State private var newGoal = ""
     @State private var goalTarget = ""
@@ -5377,7 +5499,7 @@ struct DestinationDetailScreen: View {
             switch destination {
             case .home, .budget, .spending, .netWorth: Text("Open this section from the main navigation.")
             case .emi: emiView
-            case .jarvis: jarvisView
+            case .bora: BoraAIChatScreen()
             case .insights: insightsView
             case .settings: settingsView
             case .notifications: NotificationSettingsScreen()
@@ -5498,7 +5620,7 @@ struct DestinationDetailScreen: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
 
                 SettingsSectionCard("Voice activation") {
-                    SettingsToggleRow(title: "Voice Activation", subtitle: "Use “Hey Jarvis” to give commands", symbol: "mic", isOn: $jarvisVoiceActivation)
+                    SettingsToggleRow(title: "Voice Activation", subtitle: "Use the microphone to talk to Bora AI", symbol: "mic", isOn: $jarvisVoiceActivation)
                         .onChange(of: jarvisVoiceActivation) { _, value in store.setSetting("jarvisVoiceActivation", value: value) }
                 }
                 SettingsSectionCard("Voice preferences") {
@@ -5523,7 +5645,7 @@ struct DestinationDetailScreen: View {
                         Image(systemName: "waveform").foregroundStyle(AppPalette.lavender).frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Voice").font(.system(size: 12, weight: .semibold))
-                            Text("Select JARVIS voice").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            Text("Select Bora AI voice").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                         }
                         Spacer()
                         Menu {
@@ -5537,7 +5659,7 @@ struct DestinationDetailScreen: View {
                     }.padding(12)
                 }
                 SettingsSectionCard("Personalisation") {
-                    SettingsToggleRow(title: "AI Memory", subtitle: "Let JARVIS remember your preferences", symbol: "memorychip", isOn: $jarvisMemory)
+                    SettingsToggleRow(title: "AI Memory", subtitle: "Let Bora AI remember your preferences", symbol: "memorychip", isOn: $jarvisMemory)
                         .onChange(of: jarvisMemory) { _, value in store.setSetting("jarvisMemoryEnabled", value: value) }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
                     SettingsToggleRow(title: "Suggestions", subtitle: "Get smart budget tips and insights", symbol: "sparkles", isOn: $jarvisSuggestions)
@@ -5909,7 +6031,7 @@ struct MoreFeaturesScreen: View {
         NavigationStack {
             List {
                 Section("Finance") {
-                    ForEach([NativeDestination.emi, .jarvis, .insights, .goals, .recurring, .cards, .coach], id: \.self) { destination in
+                    ForEach([NativeDestination.emi, .bora, .insights, .goals, .recurring, .cards, .coach], id: \.self) { destination in
                         Button { onOpen(destination) } label: { Label(destination.rawValue, systemImage: destination.symbol) }
                     }
                 }
