@@ -67,6 +67,7 @@ final class BudgetStore: ObservableObject {
             persist()
         }
         normalize()
+        postDueRecurringIncome()
     }
 
     private func normalize() {
@@ -153,7 +154,16 @@ final class BudgetStore: ObservableObject {
         }
         return monthBase + carry
     }
-    var monthlyIncome: Double { monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) } }
+    var monthlyIncome: Double {
+        let actual = monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) }
+        let planned = recurring.filter { ($0["scheduleType"] as? String) == "income" && ($0["active"] as? Bool ?? true) }.reduce(0.0) { total, item in
+            guard recurringIncomeOccurs(item, in: selectedMonth) else { return total }
+            let occurrenceID = (item["id"] as? String ?? "") + "-" + monthKey
+            let alreadyRecorded = entries.contains { ($0["recurringOccurrenceID"] as? String) == occurrenceID }
+            return total + (alreadyRecorded ? 0 : number(item["amount"]))
+        }
+        return actual + planned
+    }
     var expenses: Double { monthEntries.filter { ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) } }
     var savings: Double { monthEntries.filter { ($0["type"] as? String) == "saving" }.reduce(0) { $0 + number($1["amount"]) } }
     var assetsTotal: Double { assets.reduce(0) { $0 + number($1["amount"]) } }
@@ -210,6 +220,53 @@ final class BudgetStore: ObservableObject {
     func deleteCategory(_ id: String) {
         db["categories"] = categories.filter { ($0["id"] as? String) != id }
         persist()
+    }
+
+    func addRecurringIncome(name: String, amount: Double, firstDate: Date, note: String, method: String) {
+        guard amount.isFinite, amount > 0 else { return }
+        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
+        var rows = recurring
+        rows.append(["id": UUID().uuidString, "scheduleType": "income", "name": name, "amount": amount,
+                     "startDate": formatter.string(from: firstDate), "day": Calendar.current.component(.day, from: firstDate),
+                     "frequency": "monthly", "note": String(note.prefix(200)), "paymentMethod": method, "active": true])
+        db["recurringPayments"] = rows
+        persist()
+    }
+
+    private func recurringIncomeOccurs(_ item: [String: Any], in month: Date) -> Bool {
+        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
+        guard let startString = item["startDate"] as? String, let start = formatter.date(from: startString),
+              let firstMonth = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: start)),
+              let selectedMonthStart = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: month)) else { return false }
+        return selectedMonthStart >= firstMonth
+    }
+
+    func postDueRecurringIncome(asOf date: Date = Date()) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: date)
+        var rows = entries
+        var changed = false
+        for schedule in recurring where (schedule["scheduleType"] as? String) == "income" && (schedule["active"] as? Bool ?? true) {
+            guard let id = schedule["id"] as? String, let startString = schedule["startDate"] as? String else { continue }
+            let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
+            guard let start = formatter.date(from: startString) else { continue }
+            let startMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: start)) ?? start
+            let todayMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: today)) ?? today
+            var cursor = startMonth
+            while cursor <= todayMonth {
+                guard let range = calendar.range(of: .day, in: .month, for: cursor),
+                      let occurrenceDate = calendar.date(byAdding: .day, value: min(max(1, schedule["day"] as? Int ?? 1), range.count) - 1, to: cursor) else { break }
+                let occurrenceID = id + "-" + String(format: "%04d-%02d", calendar.component(.year, from: cursor), calendar.component(.month, from: cursor))
+                if occurrenceDate <= today && !rows.contains(where: { ($0["recurringOccurrenceID"] as? String) == occurrenceID }) {
+                    let parts = calendar.dateComponents([.year, .month, .day], from: occurrenceDate)
+                    let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+                    rows.append(["id": UUID().uuidString, "recurringOccurrenceID": occurrenceID, "type": "income", "amount": number(schedule["amount"]), "category": schedule["name"] as? String ?? "Salary", "date": dateKey, "note": schedule["note"] as? String ?? "", "paymentMethod": schedule["paymentMethod"] as? String ?? ""])
+                    changed = true
+                }
+                guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }; cursor = next
+            }
+        }
+        if changed { db["entries"] = rows; persist() }
     }
 
     func addLoan(name: String, principal: Double, balance: Double, emi: Double, paid: Int, total: Int, rate: Double, start: String, end: String) {
@@ -4384,6 +4441,8 @@ struct NetWorthScreen: View {
                                 .foregroundStyle(AppPalette.muted)
                         }
                         .padding(12)
+                        .contentShape(Rectangle())
+                        .onTapGesture { /* loan detail editor is opened by the dedicated edit sheet */ }
                         if index < store.loans.count - 1 { rowDivider.padding(.leading, 72) }
                     }
                 }
@@ -4524,6 +4583,8 @@ struct NativeFormSheet: View {
     @State private var tenureMonths = 12
     @State private var loanStartDate = Date()
     @State private var loanEndDate = Calendar.current.date(byAdding: .month, value: 12, to: Date()) ?? Date()
+    @State private var recurringIncomeEnabled = false
+    @State private var recurringIncomeDate = Date()
 
     private var title: String {
         switch kind {
@@ -4669,6 +4730,20 @@ struct NativeFormSheet: View {
                         DatePicker("", selection: $entryDate, displayedComponents: .date)
                             .datePickerStyle(.compact).labelsHidden()
                             .tint(AppPalette.lavender)
+                    }
+                    if kind == .income {
+                        rowDivider
+                        entryRow(icon: "repeat", title: "Repeat income") {
+                            Toggle("Every month", isOn: $recurringIncomeEnabled).labelsHidden().tint(AppPalette.purple)
+                        }
+                        if recurringIncomeEnabled {
+                            rowDivider
+                            entryRow(icon: "calendar", title: "Salary date") {
+                                DatePicker("", selection: $recurringIncomeDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact).tint(AppPalette.lavender)
+                            }
+                            Text("Future months will show this planned income. A transaction is recorded only when its scheduled date arrives.")
+                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
+                        }
                     }
                     rowDivider
                     entryRow(icon: "wallet.pass", title: "Account") {
@@ -5094,6 +5169,9 @@ struct NativeFormSheet: View {
                 note: note,
                 method: account
             )
+            if kind == .income && recurringIncomeEnabled && value > 0 {
+                store.addRecurringIncome(name: category.isEmpty ? "Salary" : category, amount: value, firstDate: recurringIncomeDate, note: note, method: account)
+            }
         case .editEntry(let id):
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             store.updateEntry(
