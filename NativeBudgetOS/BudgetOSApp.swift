@@ -4441,8 +4441,6 @@ struct NetWorthScreen: View {
                                 .foregroundStyle(AppPalette.muted)
                         }
                         .padding(12)
-                        .contentShape(Rectangle())
-                        .onTapGesture { /* loan detail editor is opened by the dedicated edit sheet */ }
                         if index < store.loans.count - 1 { rowDivider.padding(.leading, 72) }
                     }
                 }
@@ -5161,16 +5159,18 @@ struct NativeFormSheet: View {
         switch kind {
         case .transaction, .income, .expense:
             let selectedType = kind == .income ? "income" : kind == .expense ? "expense" : type
-            store.addEntry(
-                type: selectedType,
-                amount: value,
-                category: category.isEmpty ? "Other" : category,
-                date: entryDate,
-                note: note,
-                method: account
-            )
-            if kind == .income && recurringIncomeEnabled && value > 0 {
+            if kind == .income && recurringIncomeEnabled {
                 store.addRecurringIncome(name: category.isEmpty ? "Salary" : category, amount: value, firstDate: recurringIncomeDate, note: note, method: account)
+                store.postDueRecurringIncome()
+            } else {
+                store.addEntry(
+                    type: selectedType,
+                    amount: value,
+                    category: category.isEmpty ? "Other" : category,
+                    date: entryDate,
+                    note: note,
+                    method: account
+                )
             }
         case .editEntry(let id):
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
