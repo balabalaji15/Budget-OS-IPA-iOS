@@ -227,6 +227,11 @@ private final class BoraModelDownloadDelegate: NSObject, URLSessionDownloadDeleg
         guard totalBytesExpectedToWrite > 0 else { return }
         onProgress(min(1, max(0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))))
     }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        // URLSession's async download API returns the temporary file URL to the caller.
+    }
 }
 
 // MARK: - Secure model controls shown in Manage Data and Bora AI
