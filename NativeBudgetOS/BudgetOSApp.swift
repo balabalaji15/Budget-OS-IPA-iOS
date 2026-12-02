@@ -67,7 +67,7 @@ final class BudgetStore: ObservableObject {
             persist()
         }
         normalize()
-        postDueRecurringIncome()
+        processDueScheduledEntries()
     }
 
     private func normalize() {
@@ -245,6 +245,11 @@ final class BudgetStore: ObservableObject {
         return selectedMonthStart >= firstMonth
     }
 
+    func processDueScheduledEntries(asOf date: Date = Date()) {
+        postDueRecurringIncome(asOf: date)
+        postDueFixedCommitments(asOf: date)
+    }
+
     func postDueRecurringIncome(asOf date: Date = Date()) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: date)
@@ -268,6 +273,58 @@ final class BudgetStore: ObservableObject {
                     changed = true
                 }
                 guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }; cursor = next
+            }
+        }
+        if changed { db["entries"] = rows; persist() }
+    }
+
+    // Posts each enabled fixed monthly commitment as an expense on its due date.
+    // The occurrence ID makes processing safe to repeat on launch and foreground entry.
+    func postDueFixedCommitments(asOf date: Date = Date()) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: date)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM"
+        var rows = entries
+        var changed = false
+
+        for category in categories where category["fixedEnabled"] as? Bool == true {
+            guard let categoryID = category["id"] as? String,
+                  let name = category["name"] as? String, !name.isEmpty else { continue }
+            let createdMonth = category["createdMonth"] as? String ?? formatter.string(from: today)
+            guard let startMonth = formatter.date(from: createdMonth) else { continue }
+            let start = calendar.date(from: calendar.dateComponents([.year, .month], from: startMonth)) ?? startMonth
+            let currentMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: today)) ?? today
+            var cursor = start
+
+            while cursor <= currentMonth {
+                guard let dayRange = calendar.range(of: .day, in: .month, for: cursor) else { break }
+                let dueDay = min(max(1, category["dueDay"] as? Int ?? 1), dayRange.count)
+                guard let dueDate = calendar.date(byAdding: .day, value: dueDay - 1, to: cursor) else { break }
+                let month = formatter.string(from: cursor)
+                let occurrenceID = "fixed-\(categoryID)-\(month)"
+                if dueDate <= today && !rows.contains(where: { ($0["recurringOccurrenceID"] as? String) == occurrenceID }) {
+                    let overrides = category["monthlyBudgets"] as? [String: Double] ?? [:]
+                    let amount = max(0, overrides[month] ?? number(category["budget"]))
+                    if amount > 0 {
+                        let parts = calendar.dateComponents([.year, .month, .day], from: dueDate)
+                        let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+                        rows.append([
+                            "id": UUID().uuidString,
+                            "recurringOccurrenceID": occurrenceID,
+                            "type": "expense",
+                            "amount": amount,
+                            "category": name,
+                            "date": dateKey,
+                            "note": "Automatic fixed commitment",
+                            "paymentMethod": category["paymentMethod"] as? String ?? ""
+                        ])
+                        changed = true
+                    }
+                }
+                guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
+                cursor = next
             }
         }
         if changed { db["entries"] = rows; persist() }
@@ -3109,7 +3166,7 @@ struct BudgetOSRootView: View {
                 changeSyncTask?.cancel()
                 changeSyncTask = nil
             } else if phase == .active {
-                store.postDueRecurringIncome()
+                store.processDueScheduledEntries()
                 if enteredBackground && store.appLockEnabled { isLocked = true }
                 enteredBackground = false
             }
