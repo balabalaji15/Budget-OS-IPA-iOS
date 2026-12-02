@@ -61,7 +61,7 @@ final class BudgetStore: ObservableObject {
         } else {
             db = ["income": 0.0, "categories": [], "entries": [], "loans": [],
                   "assets": [], "liabilities": [], "goals": [], "recurringPayments": [],
-                  "paymentCards": [], "bankAccounts": [], "chatHistory": [], "jarvisMemory": [],
+                  "paymentCards": [], "bankAccounts": [], "chatHistory": [], "boraMemory": [],
                   "settings": ["animations": true, "glow": true, "smooth": true],
                   "profile": [:], "theme": "purple", "onboarding": ["completed": false]]
             persist()
@@ -71,8 +71,27 @@ final class BudgetStore: ObservableObject {
     }
 
     private func normalize() {
+        // Migrate older local assistant memories/settings into Bora AI without losing user data.
+        if db["boraMemory"] == nil, let oldMemory = db["jarvisMemory"] as? [[String: Any]] {
+            db["boraMemory"] = oldMemory
+        }
+        db.removeValue(forKey: "jarvisMemory")
+        var currentSettings = db["settings"] as? [String: Any] ?? [:]
+        for (oldKey, newKey) in [
+            ("jarvisVoiceActivation", "boraVoiceActivation"),
+            ("jarvisLanguage", "boraLanguage"),
+            ("jarvisVoice", "boraVoice"),
+            ("jarvisMemoryEnabled", "boraMemoryEnabled"),
+            ("jarvisSuggestionsEnabled", "boraSuggestionsEnabled")
+        ] {
+            if currentSettings[newKey] == nil, let oldValue = currentSettings[oldKey] {
+                currentSettings[newKey] = oldValue
+            }
+            currentSettings.removeValue(forKey: oldKey)
+        }
+        db["settings"] = currentSettings
         for name in ["categories", "entries", "loans", "assets", "liabilities", "goals",
-                     "recurringPayments", "paymentCards", "bankAccounts", "chatHistory", "jarvisMemory"] {
+                     "recurringPayments", "paymentCards", "bankAccounts", "chatHistory", "boraMemory"] {
             if !(db[name] is [[String: Any]]) { db[name] = [[String: Any]]() }
         }
         if !(db["settings"] is [String: Any]) { db["settings"] = [:] }
@@ -359,9 +378,9 @@ final class BudgetStore: ObservableObject {
     }
 
     func remember(_ text: String) {
-        var rows = db["jarvisMemory"] as? [[String: Any]] ?? []
+        var rows = db["boraMemory"] as? [[String: Any]] ?? []
         rows.append(["id": UUID().uuidString, "text": text, "date": Date().ISO8601Format()])
-        db["jarvisMemory"] = Array(rows.suffix(50))
+        db["boraMemory"] = Array(rows.suffix(50))
         persist()
     }
 
@@ -399,7 +418,7 @@ final class BudgetStore: ObservableObject {
         persist(syncable: syncable)
     }
 
-    func jarvisAnswer(_ prompt: String) -> String {
+    func boraAnswer(_ prompt: String) -> String {
         let q = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let low = q.lowercased()
         if low.hasPrefix("remember ") {
@@ -2332,7 +2351,7 @@ struct ManageDataSettingsScreen: View {
                     "loans": [[String: Any]](), "assets": [[String: Any]](), "liabilities": [[String: Any]](),
                     "goals": [[String: Any]](), "recurringPayments": [[String: Any]](),
                     "paymentCards": [[String: Any]](), "bankAccounts": [[String: Any]](),
-                    "chatHistory": [[String: Any]](), "jarvisMemory": [[String: Any]](),
+                    "chatHistory": [[String: Any]](), "boraMemory": [[String: Any]](),
                     "settings": ["animations": true, "glow": true, "smooth": true, "mode": "dark"],
                     "profile": [:], "theme": "purple", "onboarding": ["completed": true]
                 ]
@@ -5474,11 +5493,11 @@ struct DestinationDetailScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @EnvironmentObject private var drive: GoogleDriveService
     @State private var presentedSheet: NativeSheet?
-    @State private var jarvisVoiceActivation = true
-    @State private var jarvisLanguage = "English"
-    @State private var jarvisVoice = "Male"
-    @State private var jarvisMemory = true
-    @State private var jarvisSuggestions = true
+    @State private var boraVoiceActivation = true
+    @State private var boraLanguage = "English"
+    @State private var boraVoice = "Male"
+    @State private var boraMemory = true
+    @State private var boraSuggestions = true
     @State private var showAppIconInfo = false
     @State private var showAccentColorOptions = false
     let destination: NativeDestination
@@ -5607,7 +5626,7 @@ struct DestinationDetailScreen: View {
         .background(AppPalette.background)
     }
 
-    private var jarvisView: some View {
+    private var boraSettingsView: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
                 ZStack {
@@ -5620,8 +5639,8 @@ struct DestinationDetailScreen: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
 
                 SettingsSectionCard("Voice activation") {
-                    SettingsToggleRow(title: "Voice Activation", subtitle: "Use the microphone to talk to Bora AI", symbol: "mic", isOn: $jarvisVoiceActivation)
-                        .onChange(of: jarvisVoiceActivation) { _, value in store.setSetting("jarvisVoiceActivation", value: value) }
+                    SettingsToggleRow(title: "Voice Activation", subtitle: "Use the microphone to talk to Bora AI", symbol: "mic", isOn: $boraVoiceActivation)
+                        .onChange(of: boraVoiceActivation) { _, value in store.setSetting("boraVoiceActivation", value: value) }
                 }
                 SettingsSectionCard("Voice preferences") {
                     HStack(spacing: 11) {
@@ -5633,10 +5652,10 @@ struct DestinationDetailScreen: View {
                         Spacer()
                         Menu {
                             ForEach(["English", "Tamil"], id: \.self) { value in
-                                Button(value) { jarvisLanguage = value; store.setSetting("jarvisLanguage", value: value) }
+                                Button(value) { boraLanguage = value; store.setSetting("boraLanguage", value: value) }
                             }
                         } label: {
-                            HStack(spacing: 4) { Text(jarvisLanguage).font(.system(size: 11)); Image(systemName: "chevron.right").font(.system(size: 9)) }
+                            HStack(spacing: 4) { Text(boraLanguage).font(.system(size: 11)); Image(systemName: "chevron.right").font(.system(size: 9)) }
                                 .foregroundStyle(AppPalette.muted)
                         }
                     }.padding(12)
@@ -5650,20 +5669,20 @@ struct DestinationDetailScreen: View {
                         Spacer()
                         Menu {
                             ForEach(["Male", "Female"], id: \.self) { value in
-                                Button(value) { jarvisVoice = value; store.setSetting("jarvisVoice", value: value) }
+                                Button(value) { boraVoice = value; store.setSetting("boraVoice", value: value) }
                             }
                         } label: {
-                            HStack(spacing: 4) { Text(jarvisVoice).font(.system(size: 11)); Image(systemName: "chevron.right").font(.system(size: 9)) }
+                            HStack(spacing: 4) { Text(boraVoice).font(.system(size: 11)); Image(systemName: "chevron.right").font(.system(size: 9)) }
                                 .foregroundStyle(AppPalette.muted)
                         }
                     }.padding(12)
                 }
                 SettingsSectionCard("Personalisation") {
-                    SettingsToggleRow(title: "AI Memory", subtitle: "Let Bora AI remember your preferences", symbol: "memorychip", isOn: $jarvisMemory)
-                        .onChange(of: jarvisMemory) { _, value in store.setSetting("jarvisMemoryEnabled", value: value) }
+                    SettingsToggleRow(title: "AI Memory", subtitle: "Let Bora AI remember your preferences", symbol: "memorychip", isOn: $boraMemory)
+                        .onChange(of: boraMemory) { _, value in store.setSetting("boraMemoryEnabled", value: value) }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
-                    SettingsToggleRow(title: "Suggestions", subtitle: "Get smart budget tips and insights", symbol: "sparkles", isOn: $jarvisSuggestions)
-                        .onChange(of: jarvisSuggestions) { _, value in store.setSetting("jarvisSuggestionsEnabled", value: value) }
+                    SettingsToggleRow(title: "Suggestions", subtitle: "Get smart budget tips and insights", symbol: "sparkles", isOn: $boraSuggestions)
+                        .onChange(of: boraSuggestions) { _, value in store.setSetting("boraSuggestionsEnabled", value: value) }
                 }
             }
             .padding(12)
@@ -5671,11 +5690,11 @@ struct DestinationDetailScreen: View {
         .background(AppPalette.background)
         .onAppear {
             let settings = store.db["settings"] as? [String: Any] ?? [:]
-            jarvisVoiceActivation = settings["jarvisVoiceActivation"] as? Bool ?? true
-            jarvisLanguage = settings["jarvisLanguage"] as? String ?? "English"
-            jarvisVoice = settings["jarvisVoice"] as? String ?? "Male"
-            jarvisMemory = settings["jarvisMemoryEnabled"] as? Bool ?? true
-            jarvisSuggestions = settings["jarvisSuggestionsEnabled"] as? Bool ?? true
+            boraVoiceActivation = settings["boraVoiceActivation"] as? Bool ?? true
+            boraLanguage = settings["boraLanguage"] as? String ?? "English"
+            boraVoice = settings["boraVoice"] as? String ?? "Male"
+            boraMemory = settings["boraMemoryEnabled"] as? Bool ?? true
+            boraSuggestions = settings["boraSuggestionsEnabled"] as? Bool ?? true
         }
     }
 
