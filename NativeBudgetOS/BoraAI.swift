@@ -392,8 +392,13 @@ final class BoraSpeechCapture: ObservableObject {
             try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
 
+            guard recognizer.supportsOnDeviceRecognition else {
+                errorMessage = "On-device speech recognition is not available for this language on this iPhone. You can still type to Bora AI."
+                return
+            }
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
+            request.requiresOnDeviceRecognition = true
             recognitionRequest = request
 
             let input = audioEngine.inputNode
@@ -472,7 +477,8 @@ struct BoraAIChatScreen: View {
     @State private var draft = ""
     @State private var mode: BoraOrbMode = .idle
     @State private var voiceEnabled = true
-    @State private var language = "English"
+    @AppStorage("bora.voice.language") private var language = "English"
+    @AppStorage("bora.voice.gender") private var voiceGender = "Female"
     @State private var showModelSettings = false
     @State private var synthesizer = AVSpeechSynthesizer()
     @FocusState private var inputFocused: Bool
@@ -494,6 +500,10 @@ struct BoraAIChatScreen: View {
                     Picker("Language", selection: $language) {
                         Text("English").tag("English")
                         Text("Tamil").tag("Tamil")
+                    }
+                    Picker("Voice", selection: $voiceGender) {
+                        Text("Female").tag("Female")
+                        Text("Male").tag("Male")
                     }
                     Toggle("Speak replies", isOn: $voiceEnabled)
                 } label: {
@@ -812,7 +822,11 @@ struct BoraAIChatScreen: View {
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        utterance.voice = AVSpeechSynthesisVoice(language: language == "Tamil" ? "ta-IN" : "en-IN")
+        let locale = language == "Tamil" ? "ta-IN" : "en-IN"
+        let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
+        let availableVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == locale }
+        utterance.voice = availableVoices.first(where: { $0.gender == preferredGender })
+            ?? AVSpeechSynthesisVoice(language: locale)
         synthesizer.speak(utterance)
     }
 }
