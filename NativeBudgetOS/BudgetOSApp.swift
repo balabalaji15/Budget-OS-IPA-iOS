@@ -208,11 +208,11 @@ final class BudgetStore: ObservableObject {
         persist()
     }
 
-    func addCategory(name: String, kind: String, budget: Double, icon: String, group: String, fixed: Bool, dueDay: Int, budgetFrequency: String = "monthly", carryForward: Bool = false) {
+    func addCategory(name: String, kind: String, budget: Double, icon: String, group: String, fixed: Bool, dueDay: Int, budgetFrequency: String = "monthly", carryForward: Bool = false, createdMonth: String? = nil) {
         var rows = categories
         rows.append(["id": UUID().uuidString, "name": name, "kind": kind, "budget": budget,
                      "icon": icon, "group": group, "fixedEnabled": fixed, "dueDay": dueDay,
-                     "budgetFrequency": budgetFrequency, "createdMonth": monthKey, "carryForward": carryForward])
+                     "budgetFrequency": budgetFrequency, "createdMonth": createdMonth ?? monthKey, "carryForward": carryForward])
         db["categories"] = rows
         persist()
     }
@@ -2975,6 +2975,8 @@ struct BudgetOSRootView: View {
                             case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onRefresh: { await syncFromCloudIfEnabled() })
                             }
                         }
+                        .id(tab)
+                        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
@@ -3103,6 +3105,7 @@ struct BudgetOSRootView: View {
                 changeSyncTask?.cancel()
                 changeSyncTask = nil
             } else if phase == .active {
+                store.postDueRecurringIncome()
                 if enteredBackground && store.appLockEnabled { isLocked = true }
                 enteredBackground = false
             }
@@ -3183,7 +3186,7 @@ struct BudgetOSRootView: View {
     private func dockButton(_ value: BudgetTab) -> some View {
         Button {
             if tab != value { UISelectionFeedbackGenerator().selectionChanged() }
-            tab = value
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { tab = value }
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: value.symbol).font(.system(size: 18, weight: .semibold))
@@ -3421,7 +3424,16 @@ struct DashboardScreen: View {
         Menu {
             ForEach(-6...6, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .month, value: offset, to: Date()) ?? Date()
-                Button(date.formatted(.dateTime.month(.abbreviated).year())) { store.selectedMonth = date }
+                Button {
+                    withAnimation(.easeInOut(duration: 0.22)) { store.selectedMonth = date }
+                } label: {
+                    HStack {
+                        Text(date.formatted(.dateTime.month(.abbreviated).year()))
+                        if Calendar.current.isDate(date, equalTo: store.selectedMonth, toGranularity: .month) {
+                            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                        }
+                    }
+                }
             }
         } label: {
             HStack(spacing: 7) {
@@ -3478,7 +3490,13 @@ struct BudgetScreen: View {
     let onRefresh: () async -> Void
     @State private var filter = "all"
     private var rows: [[String: Any]] {
-        store.categories.filter { filter == "all" || ($0["kind"] as? String ?? "expense") == filter }
+        store.categories.filter { item in
+            let kind = item["kind"] as? String ?? "expense"
+            if filter == "all" { return kind == "expense" || kind == "saving" }
+            return kind == filter
+        }.filter { item in
+            (item["budgetFrequency"] as? String ?? "monthly") != "thisMonth" || (item["createdMonth"] as? String ?? store.monthKey) == store.monthKey
+        }
     }
 
     var body: some View {
@@ -3547,7 +3565,16 @@ struct BudgetScreen: View {
         Menu {
             ForEach(-6...6, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .month, value: offset, to: Date()) ?? Date()
-                Button(date.formatted(.dateTime.month(.abbreviated).year())) { store.selectedMonth = date }
+                Button {
+                    withAnimation(.easeInOut(duration: 0.22)) { store.selectedMonth = date }
+                } label: {
+                    HStack {
+                        Text(date.formatted(.dateTime.month(.abbreviated).year()))
+                        if Calendar.current.isDate(date, equalTo: store.selectedMonth, toGranularity: .month) {
+                            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                        }
+                    }
+                }
             }
         } label: {
             HStack(spacing: 6) {
@@ -3967,6 +3994,8 @@ struct SpendingScreen: View {
     @State private var selectedMode = "Overview"
     @State private var vanishingEntryID: String?
     @State private var vanishProgress: CGFloat = 0
+    @State private var transactionDateFilter = Date()
+    @State private var isTransactionDateFilterEnabled = false
     private let chartColors: [Color] = [
         Color(hex: 0xA64CFF), Color(hex: 0x269FE8), Color(hex: 0x19C99A),
         Color(hex: 0x8572E8), Color(hex: 0xF3B32F), Color(hex: 0xE76BC6),
@@ -3984,7 +4013,12 @@ struct SpendingScreen: View {
     private var totalPlan: Double { plannedItems.reduce(0) { $0 + $1.budget } }
     private var plannedSpend: Double { plannedItems.reduce(0) { $0 + $1.spent } }
     private var entries: [[String: Any]] {
-        store.monthEntries.reversed()
+        let monthRows = store.monthEntries.filter { entry in
+            guard isTransactionDateFilterEnabled else { return true }
+            let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"
+            return formatter.date(from: (entry["date"] as? String) ?? "").map { Calendar.current.isDate($0, inSameDayAs: transactionDateFilter) } ?? false
+        }
+        return monthRows.reversed()
     }
 
     private func onEditEntry(_ id: String) {
@@ -4066,7 +4100,16 @@ struct SpendingScreen: View {
             HStack {
                 Label("Transactions", systemImage: "arrow.left.arrow.right").font(.system(size: 17, weight: .bold))
                 Spacer()
-                Text("This Month  \(money(store.expenses))").font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                HStack(spacing: 7) {
+                    Text(isTransactionDateFilterEnabled ? transactionDateFilter.formatted(date: .abbreviated, time: .omitted) : store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    DatePicker("Filter transactions by date", selection: $transactionDateFilter, displayedComponents: .date)
+                        .labelsHidden().datePickerStyle(.compact).tint(AppPalette.lavender)
+                        .onChange(of: transactionDateFilter) { _, _ in isTransactionDateFilterEnabled = true }
+                    if isTransactionDateFilterEnabled {
+                        Button { isTransactionDateFilterEnabled = false } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)) }.tint(AppPalette.muted)
+                    }
+                }
             }
             if entries.isEmpty { EmptyCard(text: "Your expense transactions will appear here.") }
             else {
@@ -4123,7 +4166,8 @@ struct SpendingScreen: View {
     }
 
     private var budgetChart: some View {
-        HStack(spacing: 12) {
+        HStack {
+            Spacer(minLength: 0)
             ZStack {
                 ForEach(Array(plannedItems.enumerated()), id: \.offset) { index, item in
                     let preceding = plannedItems.prefix(index).reduce(0) { $0 + $1.budget }
@@ -4154,32 +4198,9 @@ struct SpendingScreen: View {
                 .frame(width: 108)
             }
             .frame(width: 160, height: 176)
-
-            Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 176)
-
-            VStack(alignment: .leading, spacing: 11) {
-                ForEach(Array(plannedItems.enumerated().prefix(5)), id: \.offset) { index, item in
-                    let percent = item.budget > 0 ? Int(item.spent / item.budget * 100) : 0
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 5) {
-                            Circle().fill(chartColors[index % chartColors.count]).frame(width: 8, height: 8)
-                            Text(item.name).font(.system(size: 10, weight: .semibold)).lineLimit(1)
-                            Spacer(minLength: 1)
-                            Text("\(percent)%")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(percent > 100 ? AppPalette.pink : AppPalette.text)
-                        }
-                        Text("\(money(item.spent)) / \(money(item.budget))")
-                            .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
-                    }
-                }
-                if plannedItems.count > 5 {
-                    Text("+\(plannedItems.count - 5) more categories")
-                        .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity)
         .padding(12)
         .nativeCard()
     }
@@ -4569,6 +4590,7 @@ struct NativeFormSheet: View {
     @State private var group = "living"
     @State private var fixed = false
     @State private var budgetFrequency = "monthly"
+    @State private var budgetStartMonth = Calendar.current.startOfMonth
     @State private var carryForward = false
     @State private var account = ""
     @State private var assetKind = "account"
@@ -4866,6 +4888,12 @@ struct NativeFormSheet: View {
                             Text("This month").tag("thisMonth")
                         }.pickerStyle(.menu).tint(AppPalette.text)
                     }
+                    if budgetFrequency == "monthly" {
+                        detailRow(icon: "calendar", title: "Start month", subtitle: "This category repeats from the selected month") {
+                            DatePicker("", selection: $budgetStartMonth, displayedComponents: [.date])
+                                .datePickerStyle(.compact).labelsHidden().tint(AppPalette.lavender)
+                        }
+                    }
                     rowDivider
                     HStack(spacing: 12) {
                         iconTile("arrowshape.turn.up.right")
@@ -4888,17 +4916,19 @@ struct NativeFormSheet: View {
                         }.pickerStyle(.menu).tint(AppPalette.text)
                     }
                     rowDivider
-                    HStack(spacing: 12) {
-                        iconTile("calendar.badge.checkmark")
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Fixed monthly commitment").font(.system(size: 13, weight: .semibold))
-                            Text("Is this a fixed monthly expense?").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                        }
-                        Spacer()
-                        Toggle("Fixed monthly commitment", isOn: $fixed).labelsHidden().tint(AppPalette.purple)
-                    }.padding(.vertical, 13)
+                    if group != "income" && group != "savings" {
+                        HStack(spacing: 12) {
+                            iconTile("calendar.badge.checkmark")
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Fixed monthly commitment").font(.system(size: 13, weight: .semibold))
+                                Text("Is this a fixed monthly expense?").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer()
+                            Toggle("Fixed monthly commitment", isOn: $fixed).labelsHidden().tint(AppPalette.purple)
+                        }.padding(.vertical, 13)
+                    }
 
-                    if fixed {
+                    if fixed && group != "income" && group != "savings" {
                         HStack(spacing: 11) {
                             iconTile("calendar")
                             VStack(alignment: .leading, spacing: 3) {
@@ -5145,6 +5175,9 @@ struct NativeFormSheet: View {
         group = (item["group"] as? String) ?? "living"
         fixed = (item["fixedEnabled"] as? Bool) ?? false
         budgetFrequency = (item["budgetFrequency"] as? String) ?? "monthly"
+        let created = item["createdMonth"] as? String ?? store.monthKey
+        let monthFormatter = DateFormatter(); monthFormatter.dateFormat = "yyyy-MM"
+        budgetStartMonth = monthFormatter.date(from: created) ?? store.selectedMonth
         carryForward = (item["carryForward"] as? Bool) ?? false
         let day = (item["dueDay"] as? Int) ?? 1
         var components = Calendar.current.dateComponents([.year, .month], from: Date())
@@ -5190,10 +5223,11 @@ struct NativeFormSheet: View {
                 budget: value,
                 icon: categoryIcon(for: name),
                 group: group,
-                fixed: fixed || kind == .bill,
+                fixed: (group != "income" && group != "savings" && fixed) || kind == .bill,
                 dueDay: Calendar.current.component(.day, from: commitmentDate),
                 budgetFrequency: budgetFrequency,
-                carryForward: carryForward
+                carryForward: carryForward,
+                createdMonth: budgetFrequency == "monthly" ? String(format: "%04d-%02d", Calendar.current.component(.year, from: budgetStartMonth), Calendar.current.component(.month, from: budgetStartMonth)) : store.monthKey
             )
         case .editCategory(let id):
             var rows = store.categories
@@ -5205,9 +5239,10 @@ struct NativeFormSheet: View {
                 rows[index]["monthlyBudgets"] = monthBudgets
                 rows[index]["icon"] = icon == "📁" ? categoryIcon(for: name) : icon
                 rows[index]["group"] = group
-                rows[index]["fixedEnabled"] = fixed
+                rows[index]["fixedEnabled"] = (group != "income" && group != "savings") ? fixed : false
                 rows[index]["dueDay"] = Calendar.current.component(.day, from: commitmentDate)
                 rows[index]["budgetFrequency"] = budgetFrequency
+                if budgetFrequency == "monthly" { rows[index]["createdMonth"] = String(format: "%04d-%02d", Calendar.current.component(.year, from: budgetStartMonth), Calendar.current.component(.month, from: budgetStartMonth)) }
                 rows[index]["carryForward"] = carryForward
                 if rows[index]["createdMonth"] == nil { rows[index]["createdMonth"] = store.monthKey }
                 store.db["categories"] = rows
