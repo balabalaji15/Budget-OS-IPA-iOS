@@ -129,8 +129,10 @@ final class BudgetStore: ObservableObject {
         let frequency = category["budgetFrequency"] as? String ?? "monthly"
         let createdMonth = category["createdMonth"] as? String ?? monthKey
         let base = max(0, number(category["budget"]))
-        if frequency == "thisMonth" { return createdMonth == monthKey ? base : 0 }
-        guard category["carryForward"] as? Bool == true else { return base }
+        let overrides = category["monthlyBudgets"] as? [String: Double] ?? [:]
+        let monthBase = max(0, overrides[monthKey] ?? base)
+        if frequency == "thisMonth" { return createdMonth == monthKey ? monthBase : 0 }
+        guard category["carryForward"] as? Bool == true else { return monthBase }
         let parts = createdMonth.split(separator: "-").compactMap { Int($0) }
         let selected = monthKey.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 2, selected.count == 2 else { return base }
@@ -148,7 +150,7 @@ final class BudgetStore: ObservableObject {
             guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
             cursor = next
         }
-        return base + carry
+        return monthBase + carry
     }
     var monthlyIncome: Double { number(db["income"]) + monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) } }
     var expenses: Double { monthEntries.filter { ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) } }
@@ -990,7 +992,7 @@ struct OnboardingFlowScreen: View {
                     VStack(spacing: 17) {
                         Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 86, height: 86)
                             .clipShape(RoundedRectangle(cornerRadius: 23))
-                        Text("BUDGET OS").font(.system(size: 12, weight: .heavy, design: .rounded))
+                        Text("BORA").font(.system(size: 12, weight: .heavy, design: .rounded))
                             .tracking(1.6).foregroundStyle(AppPalette.lavender)
                         Text(stepTitle).font(.system(size: 25, weight: .bold, design: .rounded))
                             .foregroundStyle(AppPalette.text).multilineTextAlignment(.center)
@@ -1402,7 +1404,7 @@ struct SettingsScreen: View {
                         .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(profileName).font(.system(size: 16, weight: .bold)).foregroundStyle(AppPalette.text)
-                            Text("BudgetOS User").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                            Text("BORA User").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.lavender)
@@ -1677,10 +1679,6 @@ struct ProfileSettingsScreen: View {
                         Text("Name").font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.muted)
                         TextField("Your name", text: $name).font(.system(size: 14)).padding(12)
                             .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 12))
-                        Text("Monthly income (₹)").font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.muted).padding(.top, 5)
-                        TextField("Enter monthly income", text: $income).keyboardType(.decimalPad)
-                            .font(.system(size: 14)).padding(12)
-                            .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .padding(14)
                 }
@@ -1689,7 +1687,6 @@ struct ProfileSettingsScreen: View {
                     var profile = store.db["profile"] as? [String: Any] ?? [:]
                     profile["name"] = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     store.db["profile"] = profile
-                    if let value = Double(income), value >= 0 { store.db["income"] = value }
                     store.persist()
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     saved = true
@@ -3266,7 +3263,7 @@ struct DashboardScreen: View {
                 }.nativeCard()
 
                 HStack {
-                    Text("Monthly living expenses").font(.system(size: 17, weight: .bold))
+                    Text("Monthly Out").font(.system(size: 17, weight: .bold))
                     Spacer()
                     Button("Manage") { onOpen(.budget) }
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
@@ -3278,20 +3275,20 @@ struct DashboardScreen: View {
                     } else {
                         ForEach(Array(livingCategories.enumerated()), id: \.offset) { index, item in
                             let title = (item["name"] as? String) ?? "Expense"
-                            let planned = number(item["budget"])
+                            let planned = store.budgetAmount(for: item)
                             let actualSpent = spent(for: title)
                             let budgetRemaining = planned - actualSpent
                             HStack(spacing: 11) {
                                 iconTile((item["icon"] as? String) ?? "•")
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(title).font(.system(size: 13, weight: .medium))
-                                    Text("\(money(actualSpent)) spent of \(money(planned))")
+                                    (Text("\(money(actualSpent)) spent of ") + Text(money(planned)).foregroundColor(AppPalette.lavender.opacity(0.9)))
                                         .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                                         .lineLimit(1).minimumScaleFactor(0.8)
                                 }
                                 Spacer(minLength: 6)
                                 VStack(alignment: .trailing, spacing: 3) {
-                                    Text(money(max(0, budgetRemaining)))
+                                    Text(money(budgetRemaining))
                                         .font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(budgetRemaining < 0 ? AppPalette.pink : AppPalette.green)
                                     Text(budgetRemaining < 0 ? "Over budget" : "Remaining")
@@ -4064,7 +4061,7 @@ struct SpendingScreen: View {
                         Circle().trim(from: start + 0.001,
                                       to: max(start + 0.002, min(start + segment - 0.002, start + segment * fraction)))
                             .stroke(chartColors[index % chartColors.count],
-                                    style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                                    style: StrokeStyle(lineWidth: 8, lineCap: .round))
                             .frame(width: 137, height: 137)
                             .rotationEffect(.degrees(-90))
                     }
@@ -4788,18 +4785,12 @@ struct NativeFormSheet: View {
                     .disabled(budgetFrequency != "monthly")
                     .opacity(budgetFrequency == "monthly" ? 1 : 0.5)
                     rowDivider
-                    detailRow(icon: "arrow.left.arrow.right", title: "Type", subtitle: "Choose category type") {
-                        Picker("Type", selection: $type) {
-                            Text("Expense").tag("expense")
-                            Text("Savings").tag("saving")
-                        }.pickerStyle(.menu).tint(AppPalette.text)
-                    }
-                    rowDivider
                     detailRow(icon: "square.stack.3d.up", title: "Group", subtitle: "Assign to a group") {
                         Picker("Group", selection: $group) {
                             Text("Living").tag("living")
                             Text("Fixed").tag("fixed")
                             Text("Savings").tag("savings")
+                        Text("Income").tag("income")
                         }.pickerStyle(.menu).tint(AppPalette.text)
                     }
                     rowDivider
@@ -5095,7 +5086,7 @@ struct NativeFormSheet: View {
         case .category, .bill:
             store.addCategory(
                 name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                kind: type,
+                kind: group == "income" ? "income" : group == "savings" ? "saving" : "expense",
                 budget: value,
                 icon: categoryIcon(for: name),
                 group: group,
@@ -5108,8 +5099,10 @@ struct NativeFormSheet: View {
             var rows = store.categories
             if let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) {
                 rows[index]["name"] = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                rows[index]["kind"] = type
-                rows[index]["budget"] = value
+                rows[index]["kind"] = group == "income" ? "income" : group == "savings" ? "saving" : "expense"
+                var monthBudgets = rows[index]["monthlyBudgets"] as? [String: Double] ?? [:]
+                monthBudgets[store.monthKey] = value
+                rows[index]["monthlyBudgets"] = monthBudgets
                 rows[index]["icon"] = icon == "📁" ? categoryIcon(for: name) : icon
                 rows[index]["group"] = group
                 rows[index]["fixedEnabled"] = fixed
