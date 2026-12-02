@@ -35,7 +35,7 @@ jobs:
           sips -z 1024 1024 "$ICON" --out /tmp/BudgetOS-AppIcon-1024.png >/dev/null
           cp /tmp/BudgetOS-AppIcon-1024.png "$ICON"
       - name: Build for iPhone Simulator
-        run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/SimulatorDerivedData CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/SimulatorDerivedData ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
       - name: Launch BORA and capture iPhone simulator screenshot
         run: |
           set -euo pipefail
