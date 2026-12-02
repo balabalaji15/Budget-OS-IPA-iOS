@@ -581,13 +581,17 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     func restore(store: BudgetStore) async {
         guard !isBusy else { return }
         isBusy = true
-        statusMessage = "Looking for BORA/Main App Data.json…"
+        statusMessage = "Checking existing BORA data in Google Drive…"
         defer { isBusy = false }
         do {
             let tokens = try await validTokens()
             let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: tokens.accessToken)
+            _ = try await ensureFolder(backupsFolderName, parentID: rootID, token: tokens.accessToken)
             guard let file = try await findFile(named: mainDataName, parentID: rootID, token: tokens.accessToken),
-                  let fileID = file["id"] as? String else { throw DriveError.backupNotFound }
+                  let fileID = file["id"] as? String else {
+                statusMessage = "BORA Drive folders are ready. No existing cloud data was found; your local data was left untouched."
+                return
+            }
             let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
             var authorized = request
             authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
@@ -596,7 +600,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             store.db["auth"] = ["mode": "google-drive", "localOnly": false, "email": email,
                                 "driveFileId": fileID, "lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())]
             store.persist(syncable: false)
-            statusMessage = "Restore complete. BORA main data was restored from Google Drive."
+            statusMessage = "Existing BORA data was read from Google Drive. No Drive files were changed."
         } catch {
             statusMessage = "Restore failed: \(error.localizedDescription)"
         }
@@ -2979,6 +2983,21 @@ struct BudgetOSRootView: View {
         .task {
             try? await Task.sleep(for: .seconds(1.35))
             withAnimation(.easeOut(duration: 0.28)) { showLaunchSplash = false }
+            if drive.isSignedIn {
+                var onboarding = store.db["onboarding"] as? [String: Any] ?? [:]
+                onboarding["completed"] = true
+                store.db["onboarding"] = onboarding
+                store.persist(syncable: false)
+                await drive.restore(store: store)
+            }
+        }
+        .onChange(of: drive.isSignedIn) { _, signedIn in
+            guard signedIn else { return }
+            var onboarding = store.db["onboarding"] as? [String: Any] ?? [:]
+            onboarding["completed"] = true
+            store.db["onboarding"] = onboarding
+            store.persist(syncable: false)
+            Task { await drive.restore(store: store) }
         }
         .overlay {
             if isLocked {
