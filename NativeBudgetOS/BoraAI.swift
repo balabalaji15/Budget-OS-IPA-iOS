@@ -202,7 +202,17 @@ final class BoraModelManager: ObservableObject {
         guard let conversation else {
             throw NSError(domain: "BoraAI", code: 5, userInfo: [NSLocalizedDescriptionKey: "The local AI conversation could not be started."])
         }
-        let response = try await conversation.sendMessage(Message(question))
+        let currentPrompt = """
+        CURRENT LOCAL FINANCE DATA (refresh this for every turn):
+        \(financeContext)
+
+        CURRENT LOCAL MEMORY:
+        \(memories)
+
+        USER QUESTION:
+        \(question)
+        """
+        let response = try await conversation.sendMessage(Message(currentPrompt))
         return response.toString.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
@@ -937,7 +947,7 @@ struct DashboardCustomizationSheet: View {
             ScrollView {
                 VStack(spacing: 9) {
                     if tab == "Layout" {
-                        ForEach(Array(order.enumerated()), id: \.element) { index, key in
+                        ForEach(Array(order.enumerated()), id: \.offset) { index, key in
                             let item = sectionInfo(key)
                             HStack(spacing: 10) {
                                 Image(systemName: item.2).foregroundStyle(AppPalette.lavender).frame(width: 28)
