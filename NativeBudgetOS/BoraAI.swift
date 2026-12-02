@@ -788,7 +788,7 @@ struct BoraAIChatScreen: View {
     }
 
     private func memoryContext() -> String {
-        let rows = store.db["jarvisMemory"] as? [[String: Any]] ?? []
+        let rows = store.db["boraMemory"] as? [[String: Any]] ?? []
         return rows.suffix(20).compactMap { $0["text"] as? String }.joined(separator: "\n")
     }
 
