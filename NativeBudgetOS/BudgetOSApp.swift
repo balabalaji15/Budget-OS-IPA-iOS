@@ -133,6 +133,7 @@ final class BudgetStore: ObservableObject {
         let overrides = category["monthlyBudgets"] as? [String: Double] ?? [:]
         let monthBase = max(0, overrides[monthKey] ?? base)
         if frequency == "thisMonth" { return createdMonth == monthKey ? monthBase : 0 }
+        if monthKey < createdMonth { return 0 }
         guard category["carryForward"] as? Bool == true else { return monthBase }
         let parts = createdMonth.split(separator: "-").compactMap { Int($0) }
         let selected = monthKey.split(separator: "-").compactMap { Int($0) }
@@ -154,8 +155,11 @@ final class BudgetStore: ObservableObject {
         }
         return monthBase + carry
     }
+    var recordedIncome: Double {
+        monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) }
+    }
     var monthlyIncome: Double {
-        let actual = monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) }
+        let actual = recordedIncome
         let planned = recurring.filter { ($0["scheduleType"] as? String) == "income" && ($0["active"] as? Bool ?? true) }.reduce(0.0) { total, item in
             guard recurringIncomeOccurs(item, in: selectedMonth) else { return total }
             let occurrenceID = (item["id"] as? String ?? "") + "-" + monthKey
@@ -3294,7 +3298,7 @@ struct DashboardScreen: View {
     }
     private var livingSpent: Double { livingCategories.reduce(0) { $0 + spent(for: ($1["name"] as? String) ?? "") } }
     private var emiTotal: Double { fixedLoans.reduce(0) { $0 + $1.2 } }
-    private var remaining: Double { store.monthlyIncome - store.expenses }
+    private var remaining: Double { store.recordedIncome - store.expenses }
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
@@ -3495,7 +3499,8 @@ struct BudgetScreen: View {
             if filter == "all" { return kind == "expense" || kind == "saving" }
             return kind == filter
         }.filter { item in
-            (item["budgetFrequency"] as? String ?? "monthly") != "thisMonth" || (item["createdMonth"] as? String ?? store.monthKey) == store.monthKey
+            ((item["createdMonth"] as? String ?? store.monthKey) <= store.monthKey) &&
+            ((item["budgetFrequency"] as? String ?? "monthly") != "thisMonth" || (item["createdMonth"] as? String ?? store.monthKey) == store.monthKey)
         }
     }
 
