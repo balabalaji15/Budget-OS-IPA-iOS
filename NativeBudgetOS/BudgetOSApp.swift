@@ -145,14 +145,15 @@ final class BudgetStore: ObservableObject {
         monthFormatter.dateFormat = "yyyy-MM"
         while cursor < end {
             let ym = monthFormatter.string(from: cursor)
+            let monthBudget = max(0, overrides[ym] ?? base)
             let spent = entries.filter { (($0["date"] as? String) ?? "").hasPrefix(ym) && ($0["category"] as? String) == (category["name"] as? String ?? "") && ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) }
-            carry = max(0, base + carry - spent)
+            carry = max(0, monthBudget + carry - spent)
             guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
             cursor = next
         }
         return monthBase + carry
     }
-    var monthlyIncome: Double { number(db["income"]) + monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) } }
+    var monthlyIncome: Double { monthEntries.filter { ($0["type"] as? String) == "income" }.reduce(0) { $0 + number($1["amount"]) } }
     var expenses: Double { monthEntries.filter { ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) } }
     var savings: Double { monthEntries.filter { ($0["type"] as? String) == "saving" }.reduce(0) { $0 + number($1["amount"]) } }
     var assetsTotal: Double { assets.reduce(0) { $0 + number($1["amount"]) } }
@@ -3438,7 +3439,7 @@ struct BudgetScreen: View {
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(name).font(.system(size: 15, weight: .semibold))
-                                        Text("\((item["kind"] as? String) == "saving" ? "Savings" : "Expense") · \((item["budgetFrequency"] as? String ?? "monthly") == "thisMonth" ? "This month" : "Every month")\((item["carryForward"] as? Bool) == true ? " · Carry forward" : "")")
+                                        Text("\((item["kind"] as? String) == "saving" ? "Savings" : (item["kind"] as? String) == "income" ? "Income" : "Expense") · \((item["budgetFrequency"] as? String ?? "monthly") == "thisMonth" ? "This month" : "Every month")\((item["carryForward"] as? Bool) == true ? " · Carry forward" : "")")
                                             .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                                     }
                                     Spacer(minLength: 3)
@@ -5045,7 +5046,8 @@ struct NativeFormSheet: View {
         guard case .editCategory(let id) = kind,
               let item = store.categories.first(where: { ($0["id"] as? String) == id }) else { return }
         name = (item["name"] as? String) ?? ""
-        amount = String(number(item["budget"]))
+        let monthBudgets = item["monthlyBudgets"] as? [String: Double] ?? [:]
+        amount = String(monthBudgets[store.monthKey] ?? number(item["budget"]))
         icon = (item["icon"] as? String) ?? "📁"
         type = (item["kind"] as? String) ?? "expense"
         group = (item["group"] as? String) ?? "living"
