@@ -3419,7 +3419,7 @@ struct BudgetScreen: View {
                             .foregroundStyle(.white).frame(width: 45, height: 45).background(AppPalette.purple, in: Circle())
                     }
                 }
-                ShiftTabBar(titles: ["All", "Expenses", "Savings"], values: ["all", "expense", "saving"], selection: $filter)
+                ShiftTabBar(titles: ["All", "Expenses", "Savings", "Income"], values: ["all", "expense", "saving", "income"], selection: $filter)
 
                 if rows.isEmpty {
                     EmptyCard(text: "No categories yet. Add your first budget category.")
@@ -3478,7 +3478,8 @@ struct BudgetScreen: View {
                 Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
             }.font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                .padding(.horizontal, 11).padding(.vertical, 10).background(AppPalette.card, in: Capsule())
+                .padding(.horizontal, 11).padding(.vertical, 10).background(AppPalette.purple.opacity(0.16), in: Capsule())
+                .overlay(Capsule().stroke(AppPalette.lavender.opacity(0.7), lineWidth: 1))
         }
     }
 }
