@@ -1,4 +1,4 @@
-name: BudgetOS Native Swift iOS (Experiment)
+name: BORA Native Swift iOS (Experiment)
 on:
   push:
     branches:
@@ -22,7 +22,7 @@ jobs:
         run: xcodebuild -version
       - name: Validate Swift source syntax
         run: swiftc -frontend -parse NativeBudgetOS/BudgetOSApp.swift
-      - name: Prepare 1024px iOS app icon
+      - name: Prepare 1024px BORA iOS app icon
         run: |
           set -euo pipefail
           ICON="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
@@ -30,7 +30,7 @@ jobs:
           cp /tmp/BudgetOS-AppIcon-1024.png "$ICON"
       - name: Build for iPhone Simulator
         run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/SimulatorDerivedData CODE_SIGNING_ALLOWED=NO build
-      - name: Launch app and capture iPhone simulator screenshot
+      - name: Launch BORA and capture iPhone simulator screenshot
         run: |
           set -euo pipefail
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; preferred=next((x for x in devices if x.get("name") == "iPhone 13"), next((x for x in devices if x.get("name") == "iPhone 14"), devices[0] if devices else None)); print(preferred["udid"] if preferred else "")')"
@@ -47,9 +47,9 @@ jobs:
           mkdir -p build/preview
           xcrun simctl io "$DEVICE_ID" screenshot build/preview/BudgetOS-iPhone-Simulator.png
           test -s build/preview/BudgetOS-iPhone-Simulator.png
-      - name: Archive native Swift app
+      - name: Archive BORA native Swift app
         run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/BudgetOS.xcarchive CODE_SIGNING_ALLOWED=NO archive
-      - name: Package unsigned IPA
+      - name: Package unsigned BORA IPA
         run: |
           set -euo pipefail
           APP_PATH="build/BudgetOS.xcarchive/Products/Applications/BudgetOS.app"
@@ -63,7 +63,7 @@ jobs:
           unzip -l BudgetOS-Native-Swift-unsigned.ipa | grep -q 'Payload/BudgetOS.app/Info.plist'
       - uses: actions/upload-artifact@v4
         with:
-          name: BudgetOS-Native-Swift-${{ github.run_number }}
+          name: BORA-Native-Swift-${{ github.run_number }}
           path: |
             BudgetOS-Native-Swift-unsigned.ipa
             build/preview/BudgetOS-iPhone-Simulator.png
