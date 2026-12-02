@@ -973,7 +973,8 @@ struct DashboardCustomizationSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppPalette.purple, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
                         }
                     } else if tab == "Sections" {
-                        ForEach(sections, id: \.0) { item in
+                        ForEach(sections.map { $0.0 }, id: \.self) { key in
+                            let item = sectionInfo(key)
                             HStack {
                                 Image(systemName: item.2).foregroundStyle(AppPalette.lavender).frame(width: 30)
                                 Text(item.1).font(.system(size: 12, weight: .semibold))
@@ -982,13 +983,13 @@ struct DashboardCustomizationSheet: View {
                             }.padding(12).nativeCard()
                         }
                     } else {
-                        ForEach([("income", "Income", "arrow.down.left"), ("spent", "Spent", "arrow.up.right"),
-                                 ("gemini", "Budget with Gemini", "sparkles"), ("boraAI", "Bora AI (Local AI)", "cpu")], id: \.0) { item in
+                        ForEach(["income", "spent", "gemini", "boraAI"], id: \.self) { key in
+                            let item = widgetInfo(key)
                             HStack {
-                                Image(systemName: item.2).foregroundStyle(AppPalette.lavender).frame(width: 30)
-                                Text(item.1).font(.system(size: 12, weight: .semibold))
+                                Image(systemName: item.1).foregroundStyle(AppPalette.lavender).frame(width: 30)
+                                Text(item.0).font(.system(size: 12, weight: .semibold))
                                 Spacer()
-                                Toggle(item.1, isOn: widgetBinding(item.0)).labelsHidden().tint(AppPalette.purple)
+                                Toggle(item.0, isOn: widgetBinding(key)).labelsHidden().tint(AppPalette.purple)
                             }.padding(12).nativeCard()
                         }
                     }
@@ -1038,6 +1039,15 @@ struct DashboardCustomizationSheet: View {
 
     private func sectionInfo(_ key: String) -> (String, String, String) {
         sections.first(where: { $0.0 == key }) ?? ("insights", "Insights", "lightbulb")
+    }
+
+    private func widgetInfo(_ key: String) -> (String, String) {
+        switch key {
+        case "income": ("Income", "arrow.down.left")
+        case "spent": ("Spent", "arrow.up.right")
+        case "gemini": ("Budget with Gemini", "sparkles")
+        default: ("Bora AI (Local AI)", "cpu")
+        }
     }
 
     private func visibilityBinding(_ key: String) -> Binding<Bool> {
