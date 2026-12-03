@@ -1132,7 +1132,7 @@ struct OnboardingFlowScreen: View {
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 17) {
-                        Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 86, height: 86)
+                        Image("logo").resizable().scaledToFit().frame(width: 86, height: 86)
                             .clipShape(RoundedRectangle(cornerRadius: 23))
                         Text("BORA").font(.system(size: 12, weight: .heavy, design: .rounded))
                             .tracking(1.6).foregroundStyle(AppPalette.lavender)
@@ -2447,7 +2447,7 @@ struct AboutBudgetOSScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
                 VStack(spacing: 7) {
-                    Image("BudgetOSLogo")
+                    Image("logo")
                         .resizable().scaledToFit()
                         .frame(width: 116, height: 116)
                         .clipShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
@@ -3180,7 +3180,7 @@ struct BudgetOSRootView: View {
                 ZStack {
                     AppPalette.background.ignoresSafeArea()
                     VStack(spacing: 14) {
-                        Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 84, height: 84)
+                        Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
                             .clipShape(RoundedRectangle(cornerRadius: 22))
                         Text("BudgetOS is locked").font(.system(size: 22, weight: .bold))
                         Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
@@ -6087,7 +6087,7 @@ struct MoreFeaturesScreen: View {
 struct BrandMark: View {
     var body: some View {
         HStack(spacing: 8) {
-            Image("BudgetOSLogo").resizable().scaledToFit().frame(width: 34, height: 34)
+            Image("logo").resizable().scaledToFit().frame(width: 34, height: 34)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text("BUDGET OS").font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.7)
