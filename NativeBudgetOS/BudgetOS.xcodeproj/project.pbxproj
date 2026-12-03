@@ -3,7 +3,7 @@
  A10000000000000000000001={isa=PBXProject;attributes={BuildIndependentTargetsInParallel=1;LastUpgradeCheck=1600;};buildConfigurationList=A10000000000000000000010;compatibilityVersion="Xcode 14.0";developmentRegion=en;hasScannedForEncodings=0;knownRegions=(en,Base);mainGroup=A10000000000000000000002;productRefGroup=A10000000000000000000003;projectDirPath="";projectRoot="";packageReferences=(B20000000000000000000001,);targets=(A10000000000000000000004,);};
  A10000000000000000000002={isa=PBXGroup;children=(A10000000000000000000005,A10000000000000000000006,A10000000000000000000007,B20000000000000000000004,);sourceTree="<group>";};
  A10000000000000000000003={isa=PBXGroup;children=(A10000000000000000000009,);name=Products;sourceTree="<group>";};
- A10000000000000000000004={isa=PBXNativeTarget;buildConfigurationList=A10000000000000000000011;buildPhases=(A10000000000000000000012,A10000000000000000000013,A10000000000000000000014,);buildRules=();dependencies=();packageProductDependencies=(B20000000000000000000003,);name=BudgetOS;productName=BudgetOS;productReference=A10000000000000000000009;productType="com.apple.product-type.application";};
+ A10000000000000000000004={isa=PBXNativeTarget;buildConfigurationList=A10000000000000000000011;buildPhases=(A10000000000000000000012,A10000000000000000000013,A10000000000000000000014,B20000000000000000000007,);buildRules=();dependencies=();packageProductDependencies=(B20000000000000000000003,);name=BudgetOS;productName=BudgetOS;productReference=A10000000000000000000009;productType="com.apple.product-type.application";};
  A10000000000000000000005={isa=PBXFileReference;lastKnownFileType=sourcecode.swift;path=BudgetOSApp.swift;sourceTree="<group>";};
  A10000000000000000000006={isa=PBXFileReference;lastKnownFileType=text.plist.xml;path=Info.plist;sourceTree="<group>";};
  A10000000000000000000007={isa=PBXFileReference;lastKnownFileType=folder.assetcatalog;path=Assets.xcassets;sourceTree="<group>";};
@@ -17,6 +17,8 @@
  A10000000000000000000011={isa=XCConfigurationList;buildConfigurations=(A10000000000000000000022,A10000000000000000000023,);defaultConfigurationIsVisible=0;defaultConfigurationName=Release;};
  B20000000000000000000002={isa=PBXBuildFile;productRef=B20000000000000000000003;};
  B20000000000000000000005={isa=PBXBuildFile;fileRef=B20000000000000000000004;};
+ B20000000000000000000006={isa=PBXBuildFile;productRef=B20000000000000000000003;settings={ATTRIBUTES=(CodeSignOnCopy,RemoveHeadersOnCopy,);};};
+ B20000000000000000000007={isa=PBXCopyFilesBuildPhase;buildActionMask=2147483647;dstPath="";dstSubfolderSpec=10;files=(B20000000000000000000006,);name="Embed Frameworks";runOnlyForDeploymentPostprocessing=0;};
  B20000000000000000000004={isa=PBXFileReference;lastKnownFileType=sourcecode.swift;path=BoraAI.swift;sourceTree="<group>";};
  B20000000000000000000001={isa=XCRemoteSwiftPackageReference;repositoryURL="https://github.com/google-ai-edge/LiteRT-LM";requirement={kind=upToNextMajorVersion;minimumVersion=0.20.0;};};
  B20000000000000000000003={isa=XCSwiftPackageProductDependency;package=B20000000000000000000001;productName=LiteRTLM;};
