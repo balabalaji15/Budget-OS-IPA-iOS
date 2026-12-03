@@ -99,3 +99,18 @@ jobs:
             build/diagnostics/**
           if-no-files-found: error
           retention-days: 30
+      - name: Verify app launch and embedded LiteRT runtime
+        if: always()
+        run: |
+          set -euo pipefail
+          echo "Checking simulator launch result..."
+          if ! grep -q "Simulator launch command succeeded" build/diagnostics/launch-status.txt; then
+            cat build/diagnostics/launch-status.txt || true
+            cat build/diagnostics/launch.txt || true
+            echo "BORA failed its simulator launch check. See the uploaded diagnostics artifact."
+            exit 1
+          fi
+          test -s build/preview/BudgetOS-iPhone-Simulator.png
+          echo "Checking the IPA contains the LiteRT-LM runtime framework..."
+          unzip -l BudgetOS-Native-Swift-unsigned.ipa | grep -q 'Payload/BudgetOS.app/Frameworks/CLiteRTLM.framework/CLiteRTLM'
+          echo "Simulator launch and LiteRT runtime embedding checks passed."
