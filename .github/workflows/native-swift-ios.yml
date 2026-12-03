@@ -39,6 +39,9 @@ jobs:
       - name: Launch BORA and collect simulator diagnostics
         continue-on-error: true
         run: |
+          # GitHub's shell enables errexit by default. Disable it here so a failed
+          # simulator launch cannot prevent crash-log collection or IPA archiving.
+          set +e
           set -u
           mkdir -p build/preview build/diagnostics
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; preferred=next((x for x in devices if x.get("name") == "iPhone 13"), next((x for x in devices if x.get("name") == "iPhone 14"), devices[0] if devices else None)); print(preferred["udid"] if preferred else "")')"
@@ -60,8 +63,12 @@ jobs:
           xcrun simctl launch "$DEVICE_ID" com.balabalaji.budgetos.native > build/diagnostics/launch.txt 2>&1
           LAUNCH_STATUS=$?
           sleep 5
-          xcrun simctl spawn "$DEVICE_ID" log show --last 3m --style compact --predicate 'process == "BudgetOS" OR eventMessage CONTAINS[c] "com.balabalaji.budgetos.native"' > build/diagnostics/simulator-log.txt 2>&1 || true
-          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 \( -iname '*BudgetOS*' -o -iname '*budgetos*' \) -type f -mmin -10 -print -exec cp {} build/diagnostics/ \; 2>/dev/null || true
+          xcrun simctl spawn "$DEVICE_ID" log show --last 10m --style compact --predicate 'process == "BudgetOS" OR process == "ReportCrash" OR eventMessage CONTAINS[c] "com.balabalaji.budgetos.native" OR eventMessage CONTAINS[c] "BudgetOS"' > build/diagnostics/simulator-log.txt 2>&1 || true
+          SIM_CRASH_DIR="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Library/Logs/CrashReporter"
+          if [ -d "$SIM_CRASH_DIR" ]; then
+            find "$SIM_CRASH_DIR" -type f -mmin -20 -print -exec cp {} build/diagnostics/ \; 2>/dev/null || true
+          fi
+          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 \( -iname '*BudgetOS*' -o -iname '*budgetos*' \) -type f -mmin -20 -print -exec cp {} build/diagnostics/ \; 2>/dev/null || true
           if [ "$LAUNCH_STATUS" -eq 0 ]; then
             echo "Simulator launch command succeeded; verify app stayed alive in diagnostics." > build/diagnostics/launch-status.txt
             xcrun simctl io "$DEVICE_ID" screenshot build/preview/BudgetOS-iPhone-Simulator.png || true
