@@ -110,7 +110,25 @@ jobs:
             echo "BORA failed its simulator launch check. See the uploaded diagnostics artifact."
             exit 1
           fi
+          SIMULATOR_APP="build/SimulatorDerivedData/Build/Products/Release-iphonesimulator/BudgetOS.app"
+          SIMULATOR_BINARY="$SIMULATOR_APP/BudgetOS"
+          echo "Checking simulator app embeds the LiteRT-LM runtime..."
+          test -s "$SIMULATOR_APP/Frameworks/CLiteRTLM.framework/CLiteRTLM"
+          echo "Checking simulator executable has the Frameworks run path..."
+          if ! /usr/bin/otool -l "$SIMULATOR_BINARY" | grep -A2 'cmd LC_RPATH' | grep -Fq '@executable_path/Frameworks'; then
+            echo "Missing @executable_path/Frameworks LC_RPATH in simulator executable."
+            /usr/bin/otool -l "$SIMULATOR_BINARY" | grep -A3 'cmd LC_RPATH' || true
+            exit 1
+          fi
           test -s build/preview/BudgetOS-iPhone-Simulator.png
-          echo "Checking the IPA contains the LiteRT-LM runtime framework..."
-          unzip -l BudgetOS-Native-Swift-unsigned.ipa | grep -q 'Payload/BudgetOS.app/Frameworks/CLiteRTLM.framework/CLiteRTLM'
-          echo "Simulator launch and LiteRT runtime embedding checks passed."
+          echo "Checking the packaged IPA runtime and executable run path..."
+          IPA_CHECK_DIR="$(mktemp -d)"
+          unzip -q BudgetOS-Native-Swift-unsigned.ipa -d "$IPA_CHECK_DIR"
+          IPA_APP="$IPA_CHECK_DIR/Payload/BudgetOS.app"
+          test -s "$IPA_APP/Frameworks/CLiteRTLM.framework/CLiteRTLM"
+          if ! /usr/bin/otool -l "$IPA_APP/BudgetOS" | grep -A2 'cmd LC_RPATH' | grep -Fq '@executable_path/Frameworks'; then
+            echo "Missing @executable_path/Frameworks LC_RPATH in archived IPA executable."
+            /usr/bin/otool -l "$IPA_APP/BudgetOS" | grep -A3 'cmd LC_RPATH' || true
+            exit 1
+          fi
+          echo "Simulator launch, LiteRT runtime embedding, and IPA run-path checks passed."
