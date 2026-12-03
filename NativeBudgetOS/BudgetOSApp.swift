@@ -3380,6 +3380,7 @@ enum NativeSheet: Identifiable, Equatable {
 
 struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
+    @Environment(\.openURL) private var openURL
     @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
     @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
     let onOpen: (NativeDestination) -> Void
@@ -3454,7 +3455,7 @@ struct DashboardScreen: View {
         case "assistants":
             HStack(spacing: 10) {
                 if widgets["gemini"] ?? true {
-                    Button { onOpen(.coach) } label: {
+                    Button { openURL(URL(string: "https://gemini.google.com/app")!) } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "sparkles").font(.system(size: 21, weight: .medium))
                                 .foregroundStyle(AppPalette.lavender).frame(width: 35, height: 35)

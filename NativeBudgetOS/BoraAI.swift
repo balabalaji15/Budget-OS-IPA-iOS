@@ -365,6 +365,7 @@ final class BoraSpeechCapture: ObservableObject {
     private var recognitionTask: SFSpeechRecognitionTask?
     private var speechRecognizer: SFSpeechRecognizer?
     private var onFinalTranscript: ((String) -> Void)?
+    private var tapInstalled = false
 
     func start(language: String, onFinal: @escaping (String) -> Void) {
         guard !isListening else { return }
@@ -407,10 +408,11 @@ final class BoraSpeechCapture: ObservableObject {
             recognitionRequest = request
 
             let input = audioEngine.inputNode
-            input.removeTap(onBus: 0)
+            if tapInstalled { input.removeTap(onBus: 0); tapInstalled = false }
             input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
                 request.append(buffer)
             }
+            tapInstalled = true
             audioEngine.prepare()
             try audioEngine.start()
             isListening = true
@@ -438,20 +440,17 @@ final class BoraSpeechCapture: ObservableObject {
         }
     }
 
-    func stop() {
-        guard isListening else { return }
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
-        recognitionRequest?.endAudio()
-        isListening = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
+    func stop() { finishCapture() }
 
     private func finishCapture() {
         if audioEngine.isRunning { audioEngine.stop() }
-        audioEngine.inputNode.removeTap(onBus: 0)
+        if tapInstalled {
+            audioEngine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
         recognitionRequest?.endAudio()
         recognitionRequest = nil
+        recognitionTask?.cancel()
         recognitionTask = nil
         isListening = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -729,7 +728,7 @@ struct BoraAIChatScreen: View {
                         memories: memoryContext()
                     )
                 } catch {
-                    answer = "I couldn't start the local Gemma model: \(error.localizedDescription). Your financial data remains on this device."
+                    answer = localFinanceAnswer(for: question) + "\n\nGemma is currently unavailable: \(error.localizedDescription). I used the basic on-device assistant instead."
                 }
             } else {
                 answer = localFinanceAnswer(for: question)
@@ -830,8 +829,15 @@ struct BoraAIChatScreen: View {
         let locale = language == "Tamil" ? "ta-IN" : "en-IN"
         let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
         let availableVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == locale }
-        utterance.voice = availableVoices.first(where: { $0.gender == preferredGender })
+        let matchingGender = availableVoices.filter { $0.gender == preferredGender }
+        // Prefer Apple's enhanced Indian voices when installed; fall back gracefully to the best
+        // matching Indian voice and finally the system locale voice.
+        utterance.voice = matchingGender.first(where: { $0.quality == .enhanced })
+            ?? matchingGender.first(where: { $0.quality == .premium })
+            ?? matchingGender.first
+            ?? availableVoices.first(where: { $0.quality == .enhanced })
             ?? AVSpeechSynthesisVoice(language: locale)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
         synthesizer.speak(utterance)
     }
 }
