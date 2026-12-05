@@ -6707,108 +6707,99 @@ private struct HoldingEditorSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Cancel") { dismiss() }.font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AppPalette.text)
+                        .frame(width: 34, height: 34, alignment: .leading)
+                }
                 Spacer()
                 Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(AppPalette.text)
                 Spacer()
                 Button("Save") { save() }
-                    .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 17).padding(.vertical, 9).background(AppPalette.purple, in: Capsule())
+                    .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 17).padding(.vertical, 9)
+                    .background(AppPalette.purple, in: Capsule())
                     .disabled(!valid).opacity(valid ? 1 : 0.45)
-            }.padding(.horizontal, 16).padding(.top, 17).padding(.bottom, 13)
+            }
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 9)
+
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    row("Name", "doc.text") {
-                        TextField(target.kind == .bankAccount ? "Account name" : "Name", text: $name)
-                            .textInputAutocapitalization(.words).textFieldStyle(.plain)
-                    }
-                    Divider().overlay(AppPalette.stroke)
-                    if target.kind == .loan {
-                        row("Original Principal (₹)", "indianrupeesign.circle") {
-                            TextField("Loan amount", text: $principal).keyboardType(.decimalPad).textFieldStyle(.plain)
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("Outstanding Balance (₹)", "wallet.pass") {
-                            TextField("Remaining balance", text: $balance).keyboardType(.decimalPad).textFieldStyle(.plain)
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("Monthly EMI (₹)", "calendar") {
-                            TextField("EMI amount", text: $emi).keyboardType(.decimalPad).textFieldStyle(.plain)
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("EMIs Paid", "checkmark.circle") {
-                            Stepper("\(paidCount) / \(tenureMonths)", value: $paidCount, in: 0...max(1, tenureMonths)).labelsHidden()
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("Loan Tenure", "hourglass") {
-                            Picker("Loan Tenure", selection: $tenureMonths) {
-                                ForEach([3, 6, 9, 12, 18, 24, 36, 48, 60, 72, 84, 120], id: \.self) { months in
-                                    Text("\(months) months").tag(months)
-                                }
-                            }.pickerStyle(.menu).tint(AppPalette.text)
-                                .onChange(of: tenureMonths) { _, value in paidCount = min(paidCount, value) }
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("Interest Rate p.a. (%)", "percent") {
-                            TextField("Rate", text: $interestRate).keyboardType(.decimalPad).textFieldStyle(.plain)
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("Start Date", "calendar") {
-                            DatePicker("", selection: $loanStartDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact)
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("End Date", "flag") {
-                            DatePicker("", selection: $loanEndDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact)
-                        }
-                    } else if target.kind == .bankAccount {
-                        row("Account Type", "rectangle.stack") {
-                            Picker("Account Type", selection: $accountType) {
-                                Text("Savings Account").tag("Savings Account")
-                                Text("Current Account").tag("Current Account")
-                                Text("Other").tag("Other")
-                            }.pickerStyle(.menu).tint(AppPalette.text)
-                        }
-                        Divider().overlay(AppPalette.stroke)
-                        row("Bank", "building.columns") { TextField("Bank name", text: $bankName).textFieldStyle(.plain) }
-                        Divider().overlay(AppPalette.stroke)
-                        row("Account Number (Last 4 digits)", "number") {
-                            TextField("Last 4 digits", text: $last4).keyboardType(.numberPad).textFieldStyle(.plain)
-                                .onChange(of: last4) { _, value in last4 = String(value.filter(\.isNumber).suffix(4)) }
-                        }
-                    } else if case .asset = target.kind {
-                        Divider().overlay(AppPalette.stroke)
-                        row("Category", "square.stack.3d.up") {
-                            Picker("Category", selection: $assetKind) {
-                                Text("Investment").tag("investment")
-                                Text("Gold").tag("gold")
-                                Text("Other Asset").tag("other")
-                                Text("Property").tag("property")
-                                Text("Vehicle").tag("vehicle")
-                            }.pickerStyle(.menu).tint(AppPalette.text)
-                        }
-                    }
-                    Divider().overlay(AppPalette.stroke)
-                    row("Current Value (₹)", "indianrupeesign.circle") {
-                        TextField("Enter current value", text: $amount).keyboardType(.decimalPad).textFieldStyle(.plain)
-                    }
-                    if target.kind == .bankAccount {
-                        Divider().overlay(AppPalette.stroke)
-                        Toggle(isOn: $includeInNetWorth) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Include in Net Worth").font(.system(size: 12, weight: .semibold))
-                                Text("Add this balance to total assets").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                if target.kind == .bankAccount {
+                    bankAccountForm
+                } else {
+                    VStack(spacing: 0) {
+                        VStack(spacing: 0) {
+                            row("Name", "doc.text") {
+                                TextField("Name", text: $name)
+                                    .textInputAutocapitalization(.words).textFieldStyle(.plain)
                             }
-                        }.tint(AppPalette.purple).padding(.vertical, 13)
+                            Divider().overlay(AppPalette.stroke)
+                            if target.kind == .loan {
+                                row("Original Principal (₹)", "indianrupeesign.circle") {
+                                    TextField("Loan amount", text: $principal).keyboardType(.decimalPad).textFieldStyle(.plain)
+                                }
+                                Divider().overlay(AppPalette.stroke)
+                                row("Outstanding Balance (₹)", "wallet.pass") {
+                                    TextField("Remaining balance", text: $balance).keyboardType(.decimalPad).textFieldStyle(.plain)
+                                }
+                                Divider().overlay(AppPalette.stroke)
+                                row("Monthly EMI (₹)", "calendar") {
+                                    TextField("EMI amount", text: $emi).keyboardType(.decimalPad).textFieldStyle(.plain)
+                                }
+                                Divider().overlay(AppPalette.stroke)
+                                row("EMIs Paid", "checkmark.circle") {
+                                    Stepper("\(paidCount) / \(tenureMonths)", value: $paidCount, in: 0...max(1, tenureMonths)).labelsHidden()
+                                }
+                                Divider().overlay(AppPalette.stroke)
+                                row("Loan Tenure", "hourglass") {
+                                    Picker("Loan Tenure", selection: $tenureMonths) {
+                                        ForEach([3, 6, 9, 12, 18, 24, 36, 48, 60, 72, 84, 120], id: \.self) { months in
+                                            Text("\(months) months").tag(months)
+                                        }
+                                    }.pickerStyle(.menu).tint(AppPalette.text)
+                                        .onChange(of: tenureMonths) { _, value in paidCount = min(paidCount, value) }
+                                }
+                                Divider().overlay(AppPalette.stroke)
+                                row("Interest Rate p.a. (%)", "percent") {
+                                    TextField("Rate", text: $interestRate).keyboardType(.decimalPad).textFieldStyle(.plain)
+                                }
+                                Divider().overlay(AppPalette.stroke)
+                                row("Start Date", "calendar") {
+                                    DatePicker("", selection: $loanStartDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact)
+                                }
+                                Divider().overlay(AppPalette.stroke)
+                                row("End Date", "flag") {
+                                    DatePicker("", selection: $loanEndDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact)
+                                }
+                            } else if case .asset = target.kind {
+                                Divider().overlay(AppPalette.stroke)
+                                row("Category", "square.stack.3d.up") {
+                                    Picker("Category", selection: $assetKind) {
+                                        Text("Investment").tag("investment")
+                                        Text("Gold").tag("gold")
+                                        Text("Other Asset").tag("other")
+                                        Text("Property").tag("property")
+                                        Text("Vehicle").tag("vehicle")
+                                    }.pickerStyle(.menu).tint(AppPalette.text)
+                                }
+                            }
+                            Divider().overlay(AppPalette.stroke)
+                            row("Current Value (₹)", "indianrupeesign.circle") {
+                                TextField("Enter current value", text: $amount).keyboardType(.decimalPad).textFieldStyle(.plain)
+                            }
+                        }
+                        .padding(14).background(AppPalette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppPalette.stroke, lineWidth: 1))
+                        .padding(14)
+                        if isEditing {
+                            Button(role: .destructive) { showDeleteConfirmation = true } label: {
+                                Label("Delete \(target.kind.title)", systemImage: "trash")
+                                    .font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity).padding(13)
+                                    .background(AppPalette.pink.opacity(0.12), in: Capsule())
+                            }.padding(.horizontal, 14).padding(.bottom, 20)
+                        }
                     }
-                }
-                .padding(14).background(AppPalette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppPalette.stroke, lineWidth: 1)).padding(14)
-                if isEditing {
-                    Button(role: .destructive) { showDeleteConfirmation = true } label: {
-                        Label("Delete \(target.kind.title)", systemImage: "trash")
-                            .font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity).padding(13)
-                            .background(AppPalette.pink.opacity(0.12), in: Capsule())
-                    }.padding(.horizontal, 14).padding(.bottom, 20)
                 }
             }
         }
@@ -6819,6 +6810,91 @@ private struct HoldingEditorSheet: View {
             Button("Cancel", role: .cancel) {}
         }
     }
+
+    private var bankAccountForm: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(Color(hex: 0x42C7F5).opacity(0.16))
+                    .frame(width: 58, height: 58)
+                Image(systemName: "building.columns.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x42C7F5))
+                    .frame(width: 58, height: 58)
+                Image(systemName: "pencil")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(AppPalette.purple, in: Circle())
+                    .overlay(Circle().stroke(AppPalette.background, lineWidth: 2))
+                    .offset(x: 3, y: 3)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 8).padding(.bottom, 5)
+
+            bankField("Account Name", required: true) {
+                TextField("Account name", text: $name)
+                    .textInputAutocapitalization(.words).textFieldStyle(.plain)
+            }
+
+            bankField("Account Type", required: true) {
+                Menu {
+                    Picker("Account Type", selection: $accountType) {
+                        Text("Savings Account").tag("Savings Account")
+                        Text("Current Account").tag("Current Account")
+                        Text("Other").tag("Other")
+                    }
+                } label: {
+                    HStack {
+                        Text(accountType).foregroundStyle(AppPalette.text)
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                    }
+                }
+            }
+
+            bankField("Bank", required: true) {
+                TextField("Bank name", text: $bankName)
+                    .textInputAutocapitalization(.words).textFieldStyle(.plain)
+            }
+
+            bankField("Account Number (Last 4 digits)") {
+                TextField("Last 4 digits", text: $last4)
+                    .keyboardType(.numberPad).textFieldStyle(.plain)
+                    .onChange(of: last4) { _, value in last4 = String(value.filter(\.isNumber).suffix(4)) }
+            }
+
+            bankField("Current Balance", required: true) {
+                TextField("₹0", text: $amount)
+                    .keyboardType(.decimalPad).textFieldStyle(.plain)
+            }
+
+            Toggle(isOn: $includeInNetWorth) {
+                Text("Include in Net Worth").font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
+            }
+            .tint(AppPalette.purple)
+            .padding(.vertical, 7)
+        }
+        .padding(.horizontal, 17).padding(.top, 5).padding(.bottom, 24)
+    }
+
+    private func bankField<Content: View>(_ title: String, required: Bool = false,
+                                          @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 2) {
+                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.text)
+                if required { Text("*").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.pink) }
+            }
+            content()
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppPalette.text)
+                .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+                .padding(.horizontal, 13)
+                .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+        }
+    }
+
     private func row<Content: View>(_ title: String, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 11) {
             Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(AppPalette.lavender).frame(width: 27)
