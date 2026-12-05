@@ -1938,6 +1938,7 @@ struct SettingsSectionCard<Content: View>: View {
 
 struct QuickAddMenuScreen: View {
     @Environment(\.dismiss) private var dismiss
+    let quickAddNamespace: Namespace.ID
     let onSelect: (NativeSheet) -> Void
 
     var body: some View {
@@ -1983,6 +1984,9 @@ struct QuickAddMenuScreen: View {
         .background {
             ZStack {
                 AppPalette.background
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .matchedGeometryEffect(id: "bora.quick.add.liquid.surface", in: quickAddNamespace)
                 RadialGradient(colors: [AppPalette.purple.opacity(0.26), .clear], center: .topLeading, startRadius: 10, endRadius: 430)
                 RadialGradient(colors: [Color(hex: 0x123D86).opacity(0.18), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
                 RadialGradient(colors: [Color(hex: 0xA62DCC).opacity(0.16), .clear], center: .bottomLeading, startRadius: 0, endRadius: 390)
@@ -3275,6 +3279,7 @@ struct BudgetOSRootView: View {
     @State private var showingExporter = false
     @State private var changeSyncTask: Task<Void, Never>?
     @Namespace private var dockNamespace
+    @Namespace private var quickAddNamespace
 
     @EnvironmentObject private var drive: GoogleDriveService
 
@@ -3402,7 +3407,7 @@ struct BudgetOSRootView: View {
                 sheet = pending
             }
         }) {
-            QuickAddMenuScreen { selected in
+            QuickAddMenuScreen(quickAddNamespace: quickAddNamespace) { selected in
                 pendingQuickSheet = selected
                 showQuickAdd = false
             }
@@ -3581,17 +3586,18 @@ struct BudgetOSRootView: View {
 
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    showQuickAdd = true
+                    withAnimation(.spring(response: 0.48, dampingFraction: 0.78)) { showQuickAdd = true }
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 25, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 49, height: 49)
-                        .background(
-                            LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA72CFF), Color(hex: 0xE34BBE)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: Circle()
-                        )
+                        .background {
+                            Circle()
+                                .fill(LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA72CFF), Color(hex: 0xE34BBE)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .matchedGeometryEffect(id: "bora.quick.add.liquid.surface", in: quickAddNamespace)
+                        }
                         .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
                         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.2)).interactive(), in: Circle())
                 }
