@@ -3745,10 +3745,6 @@ struct DashboardScreen: View {
         guard allocatedBudget > 0 else { return 100 }
         return max(0, min(100, 100 - (store.expenses / allocatedBudget * 100)))
     }
-    private var highestSpendingCategory: String? {
-        rows.sorted { spent(for: $0) > spent(for: $1) }.first?["name"] as? String
-    }
-
     private var previousMonthSpent: Double {
         guard let prior = Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth) else { return 0 }
         let parts = Calendar.current.dateComponents([.year, .month], from: prior)
@@ -4554,6 +4550,10 @@ struct BudgetScreen: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(13).nativeCard()
             }
         }
+    }
+
+    private var highestSpendingCategory: String? {
+        rows.sorted { spent(for: $0) > spent(for: $1) }.first?["name"] as? String
     }
 
     private var previousMonthSpent: Double {
