@@ -573,7 +573,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         isBusy = true
         defer { isBusy = false }
         do {
-            let tokens = try await currentTokens(saved)
+            let tokens = try await currentTokens(saved, for: accountEmail)
             let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
             let verifiedEmail = (user["email"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard verifiedEmail.caseInsensitiveCompare(accountEmail) == .orderedSame else {
@@ -1028,10 +1028,11 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
 
     private func validTokens() async throws -> GoogleDriveTokens {
         guard let saved = readTokens() else { throw DriveError.notSignedIn }
-        return try await currentTokens(saved)
+        let accountEmail = UserDefaults.standard.string(forKey: activeAccountKey)
+        return try await currentTokens(saved, for: accountEmail)
     }
 
-    private func currentTokens(_ saved: GoogleDriveTokens) async throws -> GoogleDriveTokens {
+    private func currentTokens(_ saved: GoogleDriveTokens, for accountEmail: String? = nil) async throws -> GoogleDriveTokens {
         if saved.expiresAt > Date().timeIntervalSince1970 + 60 { return saved }
         guard let refresh = saved.refreshToken else { throw DriveError.reauthentication }
         var fields = URLComponents()
@@ -1047,7 +1048,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         let json = try await performJSON(request)
         var next = try makeTokens(from: json, previous: saved)
         if next.refreshToken == nil { next.refreshToken = refresh }
-        saveTokens(next)
+        if let accountEmail { saveTokens(next, for: accountEmail) }
         return next
     }
 
