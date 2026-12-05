@@ -68,6 +68,7 @@ This checklist is based on the ten screenshot references supplied for the BORA i
 ### 8. Spending — Trends
 - [x] Spending Trend and Category Trend selector.
 - [x] Monthly expense chart with budget reference.
+- [x] Month-by-month Category Trend chart for the five highest-spending categories in the selected window.
 - [x] Six- and twelve-month display options.
 - [x] Average/day, highest and lowest values.
 - [x] Spending distribution chart.
