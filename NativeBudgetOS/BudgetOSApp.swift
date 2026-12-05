@@ -1980,8 +1980,17 @@ struct QuickAddMenuScreen: View {
         .background {
             ZStack {
                 AppPalette.background
-                RadialGradient(colors: [AppPalette.purple.opacity(0.23), .clear], center: .topLeading, startRadius: 10, endRadius: 430)
+                RadialGradient(colors: [AppPalette.purple.opacity(0.26), .clear], center: .topLeading, startRadius: 10, endRadius: 430)
+                RadialGradient(colors: [Color(hex: 0x123D86).opacity(0.18), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
+                RadialGradient(colors: [Color(hex: 0xA62DCC).opacity(0.16), .clear], center: .bottomLeading, startRadius: 0, endRadius: 390)
             }.ignoresSafeArea()
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .stroke(AngularGradient(colors: [AppPalette.purple.opacity(0.8), Color(hex: 0x2869D8).opacity(0.65),
+                                                  Color(hex: 0xD34BC4).opacity(0.8), AppPalette.purple.opacity(0.8)],
+                                         center: .center), lineWidth: 1)
+                .allowsHitTesting(false)
         }
     }
 
@@ -6702,7 +6711,11 @@ private struct HoldingEditorSheet: View {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         (target.kind == .loan
             ? ((Double(principal) ?? 0) > 0 && (Double(balance) ?? -1) >= 0 && (Double(emi) ?? 0) >= 0 && tenureMonths > 0)
-            : ((Double(amount) ?? -1) >= 0 && (target.kind != .bankAccount || last4.count <= 4)))
+            : (target.kind == .bankAccount
+                ? ((Double(amount) ?? -1) >= 0 &&
+                   !bankName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                   last4.count <= 4)
+                : (Double(amount) ?? -1) >= 0))
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -6803,7 +6816,16 @@ private struct HoldingEditorSheet: View {
                 }
             }
         }
-        .background(AppPalette.background.ignoresSafeArea())
+        .background {
+            ZStack {
+                AppPalette.background
+                RadialGradient(colors: [AppPalette.purple.opacity(0.13), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 390)
+                RadialGradient(colors: [Color(hex: 0x123D86).opacity(0.12), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 320)
+            }
+            .ignoresSafeArea()
+        }
         .onAppear { load() }
         .confirmationDialog("Delete this holding?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { delete() }
