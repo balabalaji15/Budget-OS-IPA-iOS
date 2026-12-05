@@ -3319,7 +3319,7 @@ struct BudgetOSRootView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(profileDisplayName)
                                             .font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                                        Text(drive.isSignedIn ? drive.email : "PLAN · TRACK · GROW")
+                                        Text("PLAN · TRACK · GROW")
                                             .font(.system(size: 9, weight: .medium))
                                             .lineLimit(1)
                                             .truncationMode(.middle)
@@ -3342,10 +3342,10 @@ struct BudgetOSRootView: View {
                             Button { open(.notifications) } label: {
                                 Image(systemName: "bell")
                                     .overlay(alignment: .topTrailing) {
-                                        Circle().fill(AppPalette.pink).frame(width: 6, height: 6).offset(x: 1, y: -1)
+                                        Circle().fill(AppPalette.purple).frame(width: 6, height: 6).offset(x: 1, y: -1)
                                     }
                             }
-                            Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
+                            Button { open(.settings) } label: { Image(systemName: "gearshape") }
                             Button { showDashboardEditor = true } label: {
                                 Image(systemName: "pencil")
                                     .font(.system(size: 15, weight: .semibold))
@@ -4138,22 +4138,26 @@ private struct DashboardBreakdownSheet: View {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(isCommitments ? "Total Commitments" : "Total Monthly Out").font(.system(size: 12, weight: .medium))
-                                Text(money(totalBudget)).font(.system(size: 27, weight: .bold, design: .rounded))
+                                Text(money(isCommitments ? totalBudget : totalSpent)).font(.system(size: 27, weight: .bold, design: .rounded))
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 3) {
                                 Label(isCommitments ? "In Budget" : "Remaining", systemImage: "checkmark.circle.fill")
                                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.green)
-                                Text(isCommitments ? "of \(money(store.monthlyIncome))" : money(max(0, store.monthlyIncome - totalBudget)))
+                                Text(isCommitments
+                                     ? "of \(money(store.monthlyIncome))"
+                                     : money(max(0, store.monthlyIncome - totalSpent)))
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(AppPalette.green)
                             }
                         }
-                        ProgressView(value: store.monthlyIncome > 0 ? min(1, totalBudget / store.monthlyIncome) : 0)
+                        ProgressView(value: store.monthlyIncome > 0
+                                     ? min(1, (isCommitments ? totalBudget : totalSpent) / store.monthlyIncome)
+                                     : 0)
                             .tint(isCommitments ? AppPalette.purple : Color(hex: 0x43BFF0))
                         HStack {
                             Spacer()
-                            Text("\(String(format: "%.1f", store.monthlyIncome > 0 ? min(100, totalBudget / store.monthlyIncome * 100) : 0))%")
+                            Text("\(String(format: "%.1f", store.monthlyIncome > 0 ? min(100, (isCommitments ? totalBudget : totalSpent) / store.monthlyIncome * 100) : 0))%")
                         }.font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
                     }
                     .padding(15)
@@ -4178,9 +4182,10 @@ private struct DashboardBreakdownSheet: View {
                         Spacer(minLength: 4)
                         Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 38)
                         VStack(alignment: .trailing, spacing: 3) {
-                            Text("Remaining").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                            Text(money(max(0, store.monthlyIncome - totalBudget)))
-                                .font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.green)
+                            Text(isCommitments ? "Remaining" : "Spent").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            Text(money(isCommitments ? max(0, store.monthlyIncome - totalBudget) : totalSpent))
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(isCommitments ? AppPalette.green : AppPalette.text)
                         }
                     }
                     .padding(13)
