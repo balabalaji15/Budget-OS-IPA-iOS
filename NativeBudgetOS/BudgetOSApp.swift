@@ -507,7 +507,7 @@ final class BudgetStore: ObservableObject {
     func restore(_ data: Data, syncable: Bool = true) throws {
         let decoded = try JSONSerialization.jsonObject(with: data)
         guard var object = decoded as? [String: Any] else {
-            throw NSError(domain: "BudgetOS", code: 1, userInfo: [NSLocalizedDescriptionKey: "The selected file is not a valid BudgetOS JSON backup."])
+            throw NSError(domain: "BudgetOS", code: 1, userInfo: [NSLocalizedDescriptionKey: "The selected file is not a valid BORA JSON backup."])
         }
 
         // Accept both the plain local export and the versioned Google Drive backup envelope.
@@ -519,7 +519,7 @@ final class BudgetStore: ObservableObject {
 
         guard object["categories"] is [[String: Any]],
               object["entries"] is [[String: Any]] else {
-            throw NSError(domain: "BudgetOS", code: 2, userInfo: [NSLocalizedDescriptionKey: "This JSON file does not contain a supported BudgetOS backup. Choose a BudgetOS backup exported from the app."])
+            throw NSError(domain: "BudgetOS", code: 2, userInfo: [NSLocalizedDescriptionKey: "This JSON file does not contain a supported BORA backup. Choose a BORA backup exported from the app."])
         }
 
         db = object
@@ -543,7 +543,7 @@ final class BudgetStore: ObservableObject {
             return "For \(monthKey), recorded income is \(money(monthlyIncome)), expenses are \(money(expenses)), and savings entries are \(money(savings))."
         }
         if low.contains("budget") { return "There are \(categories.count) budget categories. Your recorded expenses this month are \(money(expenses))." }
-        return "I can summarize your locally stored BudgetOS data. Try asking about spending, your budget, loans, savings goals, or say “remember …” to save a note."
+        return "I can summarize your locally stored BORA data. Try asking about spending, your budget, loans, savings goals, or say “remember …” to save a note."
     }
 }
 
@@ -1044,7 +1044,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         }
         store.db["auth"] = ["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())]
         store.persist(syncable: false)
-        statusMessage = "Google account disconnected from this iPhone. Local BudgetOS data and Drive files were not deleted."
+        statusMessage = "Google account disconnected from this iPhone. Local BORA data and Drive files were not deleted."
     }
 
     private func restoreSavedSession() async {
@@ -1294,15 +1294,15 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             switch self {
             case .invalidURL: "Could not create the Google authorization URL."
             case .missingCode: "Google did not return an authorization code."
-            case .missingCallback: "Google sign-in did not return to BudgetOS."
+            case .missingCallback: "Google sign-in did not return to BORA."
             case .stateMismatch: "Google sign-in state check failed. Please try again."
             case .sessionUnavailable: "The secure browser session could not be started."
             case .provider(let value): value
             case .missingToken: "Google did not return an access token."
             case .notSignedIn: "Sign in with Google first."
             case .reauthentication: "Your Google session expired. Please sign in again."
-            case .backupNotFound: "No BudgetOS backup was found in this Google Drive account."
-            case .unsupportedBackup: "The selected Drive file is not a supported BudgetOS backup."
+            case .backupNotFound: "No BORA backup was found in this Google Drive account."
+            case .unsupportedBackup: "The selected Drive file is not a supported BORA backup."
             case .invalidResponse: "Google returned an invalid response."
             case .http(let value): value
             }
@@ -1382,7 +1382,7 @@ struct OnboardingFlowScreen: View {
                 newCategoryName = ""
             }
         } message: {
-            Text("Add a category to your BudgetOS setup.")
+            Text("Add a category to your BORA setup.")
         }
     }
 
@@ -1431,11 +1431,11 @@ struct OnboardingFlowScreen: View {
     }
     private var stepSubtitle: String {
         switch step {
-        case 0: "Sign in with Google to connect your BudgetOS account and Google Drive."
-        case 1: "Create your local BudgetOS profile."
+        case 0: "Sign in with Google to connect your BORA account and Google Drive."
+        case 1: "Create your local BORA profile."
         case 2: "Set your regular monthly take-home income."
         case 3: "Choose your categories and monthly budgets."
-        default: "Choose what BudgetOS should prioritize."
+        default: "Choose what BORA should prioritize."
         }
     }
 
@@ -1716,7 +1716,7 @@ struct SettingsScreen: View {
     private var profileName: String {
         let profile = store.db["profile"] as? [String: Any] ?? [:]
         let value = (profile["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? "BudgetOS User" : value
+        return value.isEmpty ? "BORA User" : value
     }
 
     var body: some View {
@@ -2083,7 +2083,7 @@ struct NotificationSettingsScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 15) {
                 SettingsSectionCard("Notifications") {
-                    SettingsToggleRow(title: "Enable Notifications", subtitle: "Manage BudgetOS alerts", symbol: "bell", isOn: $enabled)
+                    SettingsToggleRow(title: "Enable Notifications", subtitle: "Manage BORA alerts", symbol: "bell", isOn: $enabled)
                         .onChange(of: enabled) { _, value in store.setSetting("notificationsEnabled", value: value) }
                 }
 
@@ -2229,7 +2229,7 @@ struct BackupSettingsScreen: View {
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppPalette.stroke, lineWidth: 1))
 
                 SettingsSectionCard("Backup options") {
-                    SettingsActionRow(title: "Restore from Backup", subtitle: "Choose a BudgetOS backup file", symbol: "arrow.down.to.line") {
+                    SettingsActionRow(title: "Restore from Backup", subtitle: "Choose a BORA backup file", symbol: "arrow.down.to.line") {
                         importBackup = true
                     }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
@@ -2297,7 +2297,7 @@ struct BackupSettingsScreen: View {
             Text("This replaces the data on this iPhone and updates the shared BORA Main App Data.json file.")
         }
         .fileExporter(isPresented: $exportBackup, document: BudgetBackupDocument(data: store.backupData() ?? Data()),
-                      contentType: .json, defaultFilename: "BudgetOS-Backup") { result in
+                      contentType: .json, defaultFilename: "BORA-Backup") { result in
             switch result {
             case .success:
                 var settings = store.db["settings"] as? [String: Any] ?? [:]
@@ -2534,9 +2534,9 @@ struct ManageDataSettingsScreen: View {
         }
         .background(AppPalette.background)
         .fileExporter(isPresented: $exportData, document: BudgetBackupDocument(data: store.backupData() ?? Data()),
-                      contentType: .json, defaultFilename: "BudgetOS-Data") { result in
+                      contentType: .json, defaultFilename: "BORA-Data") { result in
             switch result {
-            case .success: message = "BudgetOS data exported."
+            case .success: message = "BORA data exported."
             case .failure(let error): message = error.localizedDescription
             }
             showingMessage = true
@@ -2551,17 +2551,17 @@ struct ManageDataSettingsScreen: View {
                 showingMessage = true
             }
         }
-        .alert("Import BudgetOS data?", isPresented: $confirmRestore) {
+        .alert("Import BORA data?", isPresented: $confirmRestore) {
             Button("Cancel", role: .cancel) { importedData = nil }
             Button("Import", role: .destructive) {
                 do {
-                    if let importedData { try store.restore(importedData); message = "BudgetOS data imported." }
+                    if let importedData { try store.restore(importedData); message = "BORA data imported." }
                 } catch { message = error.localizedDescription }
                 importedData = nil
                 showingMessage = true
             }
         } message: { Text("Import replaces the data currently stored on this iPhone.") }
-        .confirmationDialog("Clear all BudgetOS data from this iPhone?", isPresented: $confirmClear, titleVisibility: .visible) {
+        .confirmationDialog("Clear all BORA data from this iPhone?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear all data", role: .destructive) {
                 store.db = [
                     "income": 0.0, "categories": [[String: Any]](), "entries": [[String: Any]](),
@@ -2604,7 +2604,7 @@ struct AppLockSettingsScreen: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 22)
                     .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 20))
                 SettingsSectionCard("Security") {
-                    SettingsToggleRow(title: "App Lock", subtitle: "Require device authentication to open BudgetOS",
+                    SettingsToggleRow(title: "App Lock", subtitle: "Require device authentication to open BORA",
                                       symbol: "faceid", isOn: $enabled)
                         .onChange(of: enabled) { _, value in
                             if value {
@@ -2616,7 +2616,7 @@ struct AppLockSettingsScreen: View {
                                     return
                                 }
                                 context.evaluatePolicy(.deviceOwnerAuthentication,
-                                                       localizedReason: "Enable authentication to unlock BudgetOS") { success, authError in
+                                                       localizedReason: "Enable authentication to unlock BORA") { success, authError in
                                     DispatchQueue.main.async {
                                         enabled = success
                                         store.setSetting("appLockEnabled", value: success)
@@ -2704,7 +2704,7 @@ struct AboutBudgetOSScreen: View {
                         }
                         .frame(width: 65, height: 65)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("What is BudgetOS?")
+                            Text("What is BORA?")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(AppPalette.text)
                             Text("A simple and powerful personal finance app to plan your budget, track your spending, and grow your savings.")
@@ -2736,7 +2736,7 @@ struct AboutBudgetOSScreen: View {
                     AboutNavigationRow(title: "Changelog", subtitle: "View version history and updates.", symbol: "doc.text") {
                         BudgetOSChangelogScreen()
                     }
-                    AboutNavigationRow(title: "Credits", subtitle: "People and tools that make BudgetOS possible.", symbol: "person.2") {
+                    AboutNavigationRow(title: "Credits", subtitle: "People and tools that make BORA possible.", symbol: "person.2") {
                         BudgetOSCreditsScreen()
                     }
                 }
@@ -2922,7 +2922,7 @@ private struct BudgetOSChangelogScreen: View {
             "General stability improvements"
         ]),
         ("v1.0.0", "Oct 01, 2026", [
-            "Initial release of BudgetOS 🎉"
+            "Initial release of BORA 🎉"
         ])
     ]
 
@@ -3144,7 +3144,7 @@ private struct CreditsMedalArtwork: View {
                 .offset(y: -6)
             }
         }
-        .accessibilityLabel("BudgetOS award emblem with laurel wreath")
+        .accessibilityLabel("BORA award emblem with laurel wreath")
     }
 
     private var laurelBranch: some View {
@@ -3222,7 +3222,7 @@ private struct BudgetOSSplashScreen: View {
                 .ignoresSafeArea()
         }
         .ignoresSafeArea()
-        .accessibilityLabel("BudgetOS splash screen")
+        .accessibilityLabel("BORA splash screen")
     }
 }
 
@@ -3405,14 +3405,14 @@ struct BudgetOSRootView: View {
                 let url = try result.get()
                 let data = try readImportedBackup(from: url)
                 try store.restore(data)
-                store.alertMessage = "BudgetOS backup imported successfully."
+                store.alertMessage = "BORA backup imported successfully."
             } catch {
                 store.alertMessage = "Import failed: \(error.localizedDescription)"
             }
             store.showingAlert = true
         }
         .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BudgetOS-Backup") { _ in }
-        .alert("BudgetOS", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
+        .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
         .overlay {
             if showLaunchSplash {
                 BudgetOSSplashScreen()
@@ -3534,7 +3534,7 @@ struct BudgetOSRootView: View {
             store.showingAlert = true
             return
         }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock BudgetOS") { success, _ in
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock BORA") { success, _ in
             DispatchQueue.main.async { isLocked = !success }
         }
     }
@@ -6951,7 +6951,7 @@ struct DestinationDetailScreen: View {
         .alert("App Icon", isPresented: $showAppIconInfo) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("This build includes the BudgetOS default app icon. Additional alternate icons are not included yet.")
+            Text("This build includes the BORA default app icon. Additional alternate icons are not included yet.")
         }
         .sheet(isPresented: $showAccentColorOptions) {
             NavigationStack {
@@ -7205,7 +7205,7 @@ struct DestinationDetailScreen: View {
     }
     private var backupSettings: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your BudgetOS data is stored locally on this device.")
+            Text("Your BORA data is stored locally on this device.")
             Text("Use the More menu to export or restore a JSON backup.")
         }
     }
@@ -7234,8 +7234,8 @@ struct MoreFeaturesScreen: View {
                     ForEach([NativeDestination.settings, .appearance], id: \.self) { destination in Button { onOpen(destination) } label: { Label(destination.rawValue, systemImage: destination.symbol) } }
                 }
                 Section("Data") {
-                    Button(action: onExport) { Label("Export BudgetOS backup", systemImage: "square.and.arrow.up") }
-                    Button(action: onImport) { Label("Restore BudgetOS backup", systemImage: "square.and.arrow.down") }
+                    Button(action: onExport) { Label("Export BORA backup", systemImage: "square.and.arrow.up") }
+                    Button(action: onImport) { Label("Restore BORA backup", systemImage: "square.and.arrow.down") }
                     Button("Export transactions CSV") { exportCSV() }
                 }
             }
@@ -7250,7 +7250,7 @@ struct MoreFeaturesScreen: View {
             [($0["date"] as? String) ?? "", ($0["type"] as? String) ?? "", ($0["category"] as? String) ?? "", String(number($0["amount"])), ($0["note"] as? String) ?? "", ($0["paymentMethod"] as? String) ?? ""]
         }
         let csv = rows.map { $0.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(separator: ",") }.joined(separator: "\n")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BudgetOS-Transactions.csv")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BORA-Transactions.csv")
         try? csv.data(using: .utf8)?.write(to: url)
         let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         UIApplication.shared.topViewController?.present(activity, animated: true)
