@@ -5312,17 +5312,27 @@ struct NetWorthScreen: View {
     }
 
     private var titleHeader: some View {
-        HStack {
+        HStack(alignment: .center) {
             ScreenTitle(title: "Net Worth", subtitle: "Assets · Liabilities · Growth")
-            Spacer()
-            Button {
-                hideNetWorthValues.toggle()
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } label: {
-                Image(systemName: hideNetWorthValues ? "eye.slash" : "eye")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(AppPalette.lavender)
-                    .frame(width: 38, height: 38).background(AppPalette.card, in: Circle())
-            }.buttonStyle(.plain)
+            Spacer(minLength: 5)
+            monthMenu
+        }
+    }
+
+    private var monthMenu: some View {
+        Menu {
+            ForEach(-6...6, id: \.self) { offset in
+                let date = Calendar.current.date(byAdding: .month, value: offset, to: Date()) ?? Date()
+                Button { withAnimation(.smooth(duration: 0.32)) { store.selectedMonth = date } } label: {
+                    Text(date.formatted(.dateTime.month(.abbreviated).year()))
+                }
+            }
+        } label: {
+            Label(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()), systemImage: "calendar")
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.text)
+                .padding(.horizontal, 10).padding(.vertical, 9)
+                .background(AppPalette.card, in: Capsule())
+                .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
         }
     }
 
@@ -6620,9 +6630,10 @@ private struct AccountsHoldingsScreen: View {
         .background(AppPalette.background)
         .sheet(isPresented: $showAddMenu) {
             AddNewHoldingSheet { selected in
-                switch selected {
-                case .loan: editorTarget = HoldingEditTarget(kind: .loan, recordID: nil)
-                default: editorTarget = HoldingEditTarget(kind: selected, recordID: nil)
+                showAddMenu = false
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 320_000_000)
+                    editorTarget = HoldingEditTarget(kind: selected, recordID: nil)
                 }
             }
             .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
@@ -6630,7 +6641,7 @@ private struct AccountsHoldingsScreen: View {
         }
         .sheet(item: $editorTarget) { target in
             HoldingEditorSheet(target: target).environmentObject(store)
-                .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
                 .presentationCornerRadius(28).presentationBackground(AppPalette.background)
         }
         .navigationTitle("Accounts & Holdings").navigationBarTitleDisplayMode(.inline)
