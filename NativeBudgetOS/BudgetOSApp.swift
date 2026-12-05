@@ -884,6 +884,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             let tokens = try await currentTokens(saved)
             let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
             email = user["email"] as? String ?? "Google account"
+            photoURL = (user["picture"] as? String).flatMap(URL.init(string:))
             isSignedIn = true
             statusMessage = "Connected as \(email)."
         } catch {
