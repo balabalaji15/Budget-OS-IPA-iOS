@@ -4135,16 +4135,17 @@ private struct DashboardBreakdownSheet: View {
                             VStack(alignment: .trailing, spacing: 3) {
                                 Label(isCommitments ? "In Budget" : "Remaining", systemImage: "checkmark.circle.fill")
                                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.green)
-                                Text(money(max(0, store.monthlyIncome - totalBudget))).font(.system(size: 16, weight: .bold)).foregroundStyle(AppPalette.green)
+                                Text(isCommitments ? "of \(money(store.monthlyIncome))" : money(max(0, store.monthlyIncome - totalBudget)))
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(AppPalette.green)
                             }
                         }
                         ProgressView(value: store.monthlyIncome > 0 ? min(1, totalBudget / store.monthlyIncome) : 0)
                             .tint(isCommitments ? AppPalette.purple : Color(hex: 0x43BFF0))
                         HStack {
-                            Text("\(String(format: "%.1f", store.monthlyIncome > 0 ? min(100, totalBudget / store.monthlyIncome * 100) : 0))%")
                             Spacer()
-                            Text("of \(money(store.monthlyIncome)) budget")
-                        }.font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            Text("\(String(format: "%.1f", store.monthlyIncome > 0 ? min(100, totalBudget / store.monthlyIncome * 100) : 0))%")
+                        }.font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
                     }
                     .padding(15)
                     .background {
@@ -4190,7 +4191,10 @@ private struct DashboardBreakdownSheet: View {
                                                 in: RoundedRectangle(cornerRadius: 11))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(name).font(.system(size: 13, weight: .semibold))
-                                    Text("Budget: \(money(budget))").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                    Text(isCommitments && number(item["dueDay"]) > 0
+                                         ? "Due on \(Int(number(item["dueDay"]))) \(store.selectedMonth.formatted(.dateTime.month(.abbreviated)))"
+                                         : "Budget: \(money(budget))")
+                                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                                     HStack(spacing: 5) {
                                         GeometryReader { proxy in
                                             ZStack(alignment: .leading) {
@@ -5422,7 +5426,7 @@ struct SpendingScreen: View {
                             .foregroundStyle(Color(hex: 0x22D3D7))
                             .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [5, 4]))
                             .annotation(position: .top, alignment: .trailing) {
-                                Text("Budget (money(monthlyBudget))").font(.system(size: 8, weight: .semibold))
+                                Text("Budget \(money(monthlyBudget))").font(.system(size: 8, weight: .semibold))
                                     .foregroundStyle(Color(hex: 0x22D3D7)).padding(4).background(AppPalette.card, in: Capsule())
                             }
                         ForEach(trendMonths) { point in
