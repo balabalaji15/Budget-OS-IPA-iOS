@@ -4406,7 +4406,21 @@ struct BudgetScreen: View {
             }
         }
         .padding(16)
-        .background(LinearGradient(colors: [Color(hex: 0x123D7C), Color(hex: 0x182F75), Color(hex: 0x7721A7)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 25, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x123D7C), Color(hex: 0x182F75), Color(hex: 0x7721A7)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0x13D8F5).opacity(0.34), .clear],
+                                             center: .leading, startRadius: 0, endRadius: 210))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0xE842D4).opacity(0.35), .clear],
+                                             center: .trailing, startRadius: 0, endRadius: 220))
+                }
+        }
         .overlay(RoundedRectangle(cornerRadius: 25).stroke(.white.opacity(0.22), lineWidth: 1))
         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
     }
@@ -5179,8 +5193,21 @@ struct SpendingScreen: View {
             }.frame(width: 115)
         }
         .padding(15)
-        .background(LinearGradient(colors: [Color(hex: 0x113D7A), Color(hex: 0x162B70), Color(hex: 0x7D20A6)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 25, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x113D7A), Color(hex: 0x162B70), Color(hex: 0x7D20A6)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0x12D7F4).opacity(0.34), .clear],
+                                             center: .leading, startRadius: 0, endRadius: 205))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0xE548D0).opacity(0.37), .clear],
+                                             center: .trailing, startRadius: 0, endRadius: 220))
+                }
+        }
         .overlay(RoundedRectangle(cornerRadius: 25).stroke(.white.opacity(0.22), lineWidth: 1))
         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
     }
@@ -5562,6 +5589,7 @@ private struct NetWorthBucket: Identifiable {
 struct NetWorthScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @AppStorage("budgetos.hideNetWorthValues") private var hideNetWorthValues = false
+    @State private var netWorthTrendWindow = "Last 6 Months"
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
     let onManageHoldings: () -> Void
@@ -5715,14 +5743,27 @@ struct NetWorthScreen: View {
             HStack {
                 Label("Net Worth Trend", systemImage: "chart.xyaxis.line").font(.system(size: 13, weight: .bold))
                 Spacer()
-                Text("Monthly").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                Menu {
+                    Button("Last 6 Months") { withAnimation(.smooth(duration: 0.3)) { netWorthTrendWindow = "Last 6 Months" } }
+                    Button("Last 12 Months") { withAnimation(.smooth(duration: 0.3)) { netWorthTrendWindow = "Last 12 Months" } }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(netWorthTrendWindow)
+                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                    }
+                    .font(.system(size: 8, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .background(AppPalette.card, in: Capsule())
+                    .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                }
             }
             if trendRows.count < 2 {
                 Text("Your net-worth history will build as you update balances over time.")
                     .font(.system(size: 10)).foregroundStyle(AppPalette.muted).padding(.vertical, 24)
             } else {
-                Chart(Array(trendRows.suffix(6).enumerated()), id: \.offset) { _, row in
-                    let month = (row["month"] as? String) ?? ""
+                let visibleTrendRows = Array(trendRows.suffix(netWorthTrendWindow == "Last 12 Months" ? 12 : 6))
+                Chart(Array(visibleTrendRows.enumerated()), id: \.offset) { _, row in
+                    let month = shortMonthLabel((row["month"] as? String) ?? "")
                     let value = number(row["netWorth"])
                     AreaMark(x: .value("Month", month), y: .value("Net Worth", value))
                         .foregroundStyle(LinearGradient(colors: [AppPalette.purple.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom))
@@ -5737,6 +5778,14 @@ struct NetWorthScreen: View {
         }.padding(13).nativeCard()
     }
 
+    private func shortMonthLabel(_ key: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM"
+        guard let date = formatter.date(from: key) else { return key }
+        return date.formatted(.dateTime.month(.abbreviated))
+    }
+
     private func breakdownCard(title: String, buckets: [NetWorthBucket], total: Double) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.system(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
@@ -5746,7 +5795,18 @@ struct NetWorthScreen: View {
                 Chart(buckets) { item in
                     SectorMark(angle: .value("Amount", item.amount), innerRadius: .ratio(0.62), angularInset: 1)
                         .foregroundStyle(item.tint)
-                }.frame(height: 105)
+                }
+                .overlay {
+                    VStack(spacing: 2) {
+                        Text(hideNetWorthValues ? "••••" : money(total))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(title.hasPrefix("Assets") ? "Assets" : "Liabilities")
+                            .font(.system(size: 8, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    }
+                    .frame(width: 74)
+                }
+                .frame(height: 105)
                 ForEach(buckets) { item in
                     HStack(spacing: 4) {
                         Circle().fill(item.tint).frame(width: 6, height: 6)
