@@ -1111,8 +1111,20 @@ struct BoraAccountSheet: View {
             ScrollView {
                 VStack(spacing: 12) {
                     VStack(spacing: 7) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: 62)).foregroundStyle(AppPalette.lavender)
+                        Group {
+                            if let photoURL = drive.photoURL {
+                                AsyncImage(url: photoURL) { image in
+                                    image.resizable().scaledToFill()
+                                } placeholder: {
+                                    Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
+                                        .foregroundStyle(AppPalette.lavender)
+                                }
+                                .frame(width: 68, height: 68).clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.crop.circle.fill")
+                                    .font(.system(size: 62)).foregroundStyle(AppPalette.lavender)
+                            }
+                        }
                         Text(displayName).font(.system(size: 19, weight: .bold))
                         Text(drive.isSignedIn ? drive.email : "Local account")
                             .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
