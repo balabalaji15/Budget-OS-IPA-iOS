@@ -3204,10 +3204,10 @@ enum BudgetTab: String, CaseIterable {
     case home = "Home", budget = "Budget", spending = "Spending", netWorth = "Net Worth"
     var symbol: String {
         switch self {
-        case .home: "house.fill"
-        case .budget: "square.grid.2x2.fill"
+        case .home: "house"
+        case .budget: "square.grid.2x2"
         case .spending: "chart.pie.fill"
-        case .netWorth: "diamond.fill"
+        case .netWorth: "square.stack.3d.up.fill"
         }
     }
 }
@@ -3572,9 +3572,9 @@ struct BudgetOSRootView: View {
                     showQuickAdd = true
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 27, weight: .semibold))
+                        .font(.system(size: 25, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 59, height: 59)
+                        .frame(width: 49, height: 49)
                         .background(
                             LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA72CFF), Color(hex: 0xE34BBE)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing),
