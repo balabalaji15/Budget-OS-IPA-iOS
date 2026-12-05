@@ -5103,7 +5103,7 @@ private struct CloudRefreshAnimation: View {
                     }
                     .shadow(color: AppPalette.purple.opacity(0.32), radius: 20, y: 8)
 
-                if refreshHeaderHeight > 12 || isRefreshing {
+                if pullProgress > 0.06 || isRefreshing {
                     Capsule()
                         .fill(.ultraThinMaterial)
                         .overlay(Circle().fill(AppPalette.purple.opacity(0.24)))
@@ -5357,6 +5357,14 @@ struct SpendingScreen: View {
                 )
             }
         }
+    }
+
+    private var categoryTrendNames: [String] {
+        var names: [String] = []
+        for point in categoryTrendPoints where !names.contains(point.category) {
+            names.append(point.category)
+        }
+        return names
     }
 
     private var monthlyValues: [Double] { trendMonths.map(\.amount) }
@@ -5903,10 +5911,27 @@ struct SpendingScreen: View {
                                 .foregroundStyle(by: .value("Category", point.category))
                                 .symbolSize(28)
                         }
-                        .chartLegend(position: .bottom, spacing: 8)
+                        .chartLegend(.hidden)
+                        .chartForegroundStyleScale(
+                            domain: categoryTrendNames,
+                            range: categoryTrendNames.indices.map { chartColors[$0 % chartColors.count] }
+                        )
                         .chartYAxis { AxisMarks(position: .leading) }
                         .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(AppPalette.muted) } }
-                        .frame(height: 150)
+                        .frame(height: 142)
+                        LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
+                                             GridItem(.flexible(), alignment: .leading)],
+                                  alignment: .leading, spacing: 8) {
+                            ForEach(Array(categoryTrendNames.enumerated()), id: \.element) { index, name in
+                                HStack(spacing: 6) {
+                                    Circle().fill(chartColors[index % chartColors.count]).frame(width: 7, height: 7)
+                                    Text(name).font(.system(size: 9, weight: .medium))
+                                        .foregroundStyle(AppPalette.muted)
+                                        .lineLimit(1).minimumScaleFactor(0.72)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                         Text("Showing up to five highest-spending categories in the selected period.")
                             .font(.system(size: 9)).foregroundStyle(AppPalette.muted)
                     }
@@ -5962,6 +5987,12 @@ private struct NetWorthBucket: Identifiable {
     var id: String { title }
 }
 
+private struct NetWorthTrendPoint: Identifiable {
+    let month: String
+    let value: Double
+    var id: String { month }
+}
+
 struct NetWorthScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @AppStorage("budgetos.hideNetWorthValues") private var hideNetWorthValues = false
@@ -5973,11 +6004,38 @@ struct NetWorthScreen: View {
 
     private var netWorth: Double { store.assetsTotal - store.liabilitiesTotal }
     private var trendRows: [[String: Any]] { store.netWorthSnapshots.sorted { ($0["month"] as? String ?? "") < ($1["month"] as? String ?? "") } }
-    private var growthLabel: String {
-        guard trendRows.count >= 2 else { return "New tracking" }
+    private var netWorthTrendMonths: [(key: String, label: String)] {
+        let count = netWorthTrendWindow == "Last 12 Months" ? 12 : 6
+        return (0..<count).reversed().compactMap { offset in
+            guard let date = Calendar.current.date(byAdding: .month, value: -offset, to: store.selectedMonth) else { return nil }
+            let parts = Calendar.current.dateComponents([.year, .month], from: date)
+            let key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+            return (key, date.formatted(.dateTime.month(.abbreviated)))
+        }
+    }
+    private var netWorthTrendPoints: [NetWorthTrendPoint] {
+        netWorthTrendMonths.compactMap { month in
+            guard let snapshot = trendRows.first(where: { ($0["month"] as? String) == month.key }) else { return nil }
+            return NetWorthTrendPoint(month: month.label, value: number(snapshot["netWorth"]))
+        }
+    }
+    private var growthValue: Double? {
+        guard trendRows.count >= 2 else { return nil }
         let prior = number(trendRows[trendRows.count - 2]["netWorth"])
-        guard prior != 0 else { return "New tracking" }
-        return String(format: "%+.1f%%", (netWorth - prior) / abs(prior) * 100)
+        guard prior != 0 else { return nil }
+        return (netWorth - prior) / abs(prior) * 100
+    }
+    private var growthLabel: String {
+        guard let growthValue else { return "New tracking" }
+        return String(format: "%+.1f%%", growthValue)
+    }
+    private var growthSymbol: String {
+        guard let growthValue else { return "arrow.up.right" }
+        return growthValue < 0 ? "arrow.down" : "arrow.up.right"
+    }
+    private var growthTint: Color {
+        guard let growthValue else { return Color(hex: 0xE6BC38) }
+        return growthValue < 0 ? AppPalette.pink : AppPalette.green
     }
     private func isInvestmentKind(_ raw: String) -> Bool {
         let kind = raw.lowercased()
@@ -6057,10 +6115,13 @@ struct NetWorthScreen: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Net Worth").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                 AnimatedMoneyText(amount: netWorth, hidden: hideNetWorthValues, fontSize: 25, color: .white)
-                Text(growthLabel + " vs " + (Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth)?.formatted(.dateTime.month(.abbreviated)) ?? "previous month"))
-                    .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.white.opacity(0.16), in: Capsule())
+                HStack(spacing: 4) {
+                    Image(systemName: growthSymbol).font(.system(size: 8, weight: .bold))
+                    Text(growthLabel + " vs " + (Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth)?.formatted(.dateTime.month(.abbreviated)) ?? "previous month"))
+                }
+                .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(.white.opacity(0.16), in: Capsule())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: 56)
@@ -6100,7 +6161,7 @@ struct NetWorthScreen: View {
             netWorthMetric("Assets", money(store.assetsTotal), "square.stack.3d.up.fill", AppPalette.green)
             netWorthMetric("Liabilities", money(store.liabilitiesTotal), "creditcard.fill", AppPalette.pink)
             netWorthMetric("Equity", money(netWorth), "chart.bar.fill", AppPalette.lavender)
-            netWorthMetric("Growth", growthLabel, "arrow.up.right", Color(hex: 0xE6BC38))
+            netWorthMetric("Growth", growthLabel, growthSymbol, growthTint)
         }
     }
 
@@ -6133,23 +6194,30 @@ struct NetWorthScreen: View {
                     .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
                 }
             }
-            if trendRows.count < 2 {
-                Text("Your net-worth history will build as you update balances over time.")
-                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted).padding(.vertical, 24)
+            if netWorthTrendPoints.count < 2 {
+                Text("Net-worth history will fill in as monthly snapshots are recorded. Older months without a saved balance remain blank.")
+                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted).padding(.vertical, 20)
             } else {
-                let visibleTrendRows = Array(trendRows.suffix(netWorthTrendWindow == "Last 12 Months" ? 12 : 6))
-                Chart(Array(visibleTrendRows.enumerated()), id: \.offset) { _, row in
-                    let month = shortMonthLabel((row["month"] as? String) ?? "")
-                    let value = number(row["netWorth"])
-                    AreaMark(x: .value("Month", month), y: .value("Net Worth", value))
-                        .foregroundStyle(LinearGradient(colors: [AppPalette.purple.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom))
+                Chart(netWorthTrendPoints) { point in
+                    AreaMark(x: .value("Month", point.month), y: .value("Net Worth", point.value))
+                        .foregroundStyle(LinearGradient(colors: [Color(hex: 0xF0A13A).opacity(0.25), .clear],
+                                                         startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.catmullRom)
-                    LineMark(x: .value("Month", month), y: .value("Net Worth", value))
-                        .foregroundStyle(AppPalette.purple).lineStyle(StrokeStyle(lineWidth: 2.2))
+                    LineMark(x: .value("Month", point.month), y: .value("Net Worth", point.value))
+                        .foregroundStyle(Color(hex: 0xF0A13A)).lineStyle(StrokeStyle(lineWidth: 2.2))
                         .interpolationMethod(.catmullRom)
-                    PointMark(x: .value("Month", month), y: .value("Net Worth", value))
-                        .foregroundStyle(AppPalette.lavender).symbolSize(35)
-                }.frame(height: 108)
+                    PointMark(x: .value("Month", point.month), y: .value("Net Worth", point.value))
+                        .foregroundStyle(Color(hex: 0xFFD18A)).symbolSize(35)
+                }
+                .chartXScale(domain: netWorthTrendMonths.map(\.label))
+                .chartXAxis {
+                    AxisMarks(values: netWorthTrendMonths.map(\.label)) {
+                        AxisValueLabel().foregroundStyle(AppPalette.muted)
+                    }
+                }
+                .chartYAxis { AxisMarks(position: .trailing) }
+                .frame(height: 128)
+                .id(netWorthTrendWindow)
             }
         }.padding(13).nativeCard()
     }
