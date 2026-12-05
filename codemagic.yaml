@@ -1,15 +1,12 @@
 workflows:
   bora-native-ios-ipa:
-    name: BORA Native iOS - Signed IPA (Manual)
+    name: BORA Native iOS - Unsigned IPA (Manual)
     max_build_duration: 120
     instance_type: mac_mini_m2
 
-    # No triggering section: start this workflow manually in Codemagic.
+    # Manual-only workflow. No automatic push or pull-request triggers.
     environment:
       xcode: latest
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.balabalaji.budgetos.native
       vars:
         XCODE_PROJECT: "NativeBudgetOS/BudgetOS.xcodeproj"
         XCODE_SCHEME: "BudgetOS"
@@ -29,28 +26,46 @@ workflows:
             -project "$XCODE_PROJECT" \
             -scheme "$XCODE_SCHEME"
 
-      - name: Apply Codemagic signing profiles
+      - name: Build iPhone Simulator app
         script: |
           set -euo pipefail
-          xcode-project use-profiles
+          xcodebuild \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/SimulatorDerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
 
-      - name: Build and export signed IPA
+      - name: Archive unsigned iOS app
         script: |
           set -euo pipefail
-          xcode-project build-ipa \
-            --project "$XCODE_PROJECT" \
-            --scheme "$XCODE_SCHEME" \
-            --config Release
+          xcodebuild \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/BORA.xcarchive \
+            CODE_SIGNING_ALLOWED=NO archive
 
-      - name: Validate generated IPA
+      - name: Package and validate unsigned IPA
         script: |
           set -euo pipefail
-          IPA_PATH="$(find build/ios/ipa -maxdepth 1 -type f -name '*.ipa' -print -quit)"
-          test -n "$IPA_PATH"
-          test -s "$IPA_PATH"
-          unzip -t "$IPA_PATH"
-          echo "Signed IPA generated: $IPA_PATH"
+          APP_PATH="build/BORA.xcarchive/Products/Applications/BudgetOS.app"
+          test -d "$APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/BudgetOS.app
+          cd build/ipa
+          /usr/bin/zip -qry ../../BORA-Native-Swift-unsigned.ipa Payload
+          cd ../..
+          test -s BORA-Native-Swift-unsigned.ipa
+          unzip -t BORA-Native-Swift-unsigned.ipa
+          unzip -l BORA-Native-Swift-unsigned.ipa | grep -q 'Payload/BudgetOS.app/Info.plist'
+          echo "Unsigned IPA generated: BORA-Native-Swift-unsigned.ipa"
 
     artifacts:
-      - build/ios/ipa/*.ipa
+      - BORA-Native-Swift-unsigned.ipa
+      - build/SimulatorDerivedData/Build/Products/Release-iphonesimulator/BudgetOS.app/**
       - /tmp/xcodebuild_logs/*.log
