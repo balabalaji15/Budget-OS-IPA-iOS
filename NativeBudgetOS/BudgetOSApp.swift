@@ -4133,6 +4133,100 @@ private struct DashboardBreakdownSheet: View {
     private var totalSpent: Double { items.reduce(0) { $0 + spent(($1.0["name"] as? String) ?? "") } }
     private var title: String { isCommitments ? "Commitments" : "Monthly Out" }
     private var subtitle: String { isCommitments ? "Your fixed and recurring payments" : "Your regular monthly expenses" }
+    private var commitmentAccent: Color { isCommitments ? Color(hex: 0xF0A13A) : Color(hex: 0x42C7F5) }
+    private var monthlyEMITotal: Double { store.loans.reduce(0) { $0 + number($1["emi"]) } }
+    private var totalOutstanding: Double { store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) } }
+    private func paidThisMonth(for loan: [String: Any]) -> Double {
+        let loanID = loan["id"] as? String ?? ""
+        let loanName = (loan["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return store.monthEntries.filter { entry in
+            guard (entry["type"] as? String) == "expense" else { return false }
+            if !loanID.isEmpty && (entry["loanID"] as? String) == loanID { return true }
+            let category = (entry["category"] as? String ?? "").lowercased()
+            let note = (entry["note"] as? String ?? "").lowercased()
+            return !loanName.isEmpty && (category == loanName || note.contains(loanName))
+        }.reduce(0) { $0 + number($1["amount"]) }
+    }
+    private var totalLoanPaidThisMonth: Double {
+        store.loans.reduce(0) { $0 + paidThisMonth(for: $1) }
+    }
+
+    private func commitmentLoanCard(_ loan: [String: Any]) -> some View {
+        let name = loan["name"] as? String ?? "Loan / EMI"
+        let emi = number(loan["emi"])
+        let balance = number(loan["balance"] ?? loan["amount"])
+        let paidCount = Int(number(loan["paid"]))
+        let totalCount = max(1, Int(number(loan["total"])))
+        let leftCount = max(0, totalCount - paidCount)
+        let paidAmount = paidThisMonth(for: loan)
+        let isPaidThisMonth = emi > 0 && paidAmount >= emi
+        let endDate = loan["endDate"] as? String ?? "Not set"
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 9) {
+                Image(systemName: "bicycle").font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(AppPalette.lavender).frame(width: 42, height: 42)
+                    .background(AppPalette.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text).lineLimit(1)
+                    Text("Loan / EMI").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(AppPalette.purple.opacity(0.12), in: Capsule())
+                }
+                Spacer(minLength: 3)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(money(emi) + " / month").font(.system(size: 11, weight: .bold))
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                }
+            }
+            HStack(spacing: 8) {
+                Label(isPaidThisMonth ? "Paid for \(store.selectedMonth.formatted(.dateTime.month(.abbreviated)))" : "Payment not recorded",
+                      systemImage: isPaidThisMonth ? "checkmark.circle.fill" : "clock")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(isPaidThisMonth ? AppPalette.green : AppPalette.muted)
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background((isPaidThisMonth ? AppPalette.green : AppPalette.muted).opacity(0.13), in: Capsule())
+                Spacer(minLength: 2)
+                Text("This Month Paid").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                Text(money(paidAmount)).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.green)
+            }
+            HStack(spacing: 0) {
+                loanStat("EMIs Paid", "\(paidCount) of \(totalCount)", "calendar")
+                Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 43)
+                loanStat("Remaining EMIs", "\(leftCount)", "arrow.clockwise")
+                Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 43)
+                loanStat("Outstanding", money(balance), "indianrupeesign.circle")
+                Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 43)
+                loanStat("Loan Ends On", endDate, "flag")
+            }
+            .padding(.vertical, 8)
+            .background(AppPalette.background.opacity(0.56), in: RoundedRectangle(cornerRadius: 13))
+            HStack(spacing: 8) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(AppPalette.track)
+                        Capsule().fill(LinearGradient(colors: [AppPalette.purple, AppPalette.lavender], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: proxy.size.width * CGFloat(min(1, Double(paidCount) / Double(totalCount))))
+                    }
+                }.frame(height: 7)
+                Text("\(Int(Double(paidCount) / Double(totalCount) * 100))% Cleared")
+                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(AppPalette.muted).lineLimit(1)
+            }
+        }
+        .padding(12)
+        .background(LinearGradient(colors: [Color(hex: 0x201B35), Color(hex: 0x171725)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+    }
+
+    private func loanStat(_ title: String, _ value: String, _ symbol: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(AppPalette.lavender)
+            Text(title).font(.system(size: 7, weight: .medium)).foregroundStyle(AppPalette.muted).lineLimit(1).minimumScaleFactor(0.65)
+            Text(value).font(.system(size: 9, weight: .bold)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.6)
+        }.frame(maxWidth: .infinity).padding(.horizontal, 2)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -4195,6 +4289,21 @@ private struct DashboardBreakdownSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous)
                         .stroke((isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5)).opacity(0.18), lineWidth: 1))
 
+                    if isCommitments {
+                        HStack(spacing: 0) {
+                            loanStat("Total Loans", "\(store.loans.count)", "doc.text")
+                            Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 48)
+                            loanStat("Monthly EMI", money(monthlyEMITotal), "calendar")
+                            Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 48)
+                            loanStat("Paid This Month", money(totalLoanPaidThisMonth), "checkmark.circle")
+                            Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 48)
+                            loanStat("Total Outstanding", money(totalOutstanding), "square.stack.3d.up")
+                        }
+                        .padding(.vertical, 10)
+                        .background(AppPalette.card.opacity(0.94), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
+                    }
+
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             Label(isCommitments ? "Budget for Commitments" : "Monthly Budget", systemImage: "wallet.pass")
@@ -4236,7 +4345,7 @@ private struct DashboardBreakdownSheet: View {
                                             ZStack(alignment: .leading) {
                                                 Capsule().fill(AppPalette.track)
                                                 Capsule()
-                                                    .fill(isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5))
+                                                    .fill(commitmentAccent)
                                                     .frame(width: proxy.size.width * CGFloat(budget > 0 ? min(1, actual / budget) : 0))
                                             }
                                         }.frame(height: 6)
@@ -4248,35 +4357,26 @@ private struct DashboardBreakdownSheet: View {
                                 Spacer(minLength: 6)
                                 VStack(alignment: .trailing, spacing: 5) {
                                     Text(money(actual)).font(.system(size: 12, weight: .bold))
-                                    Text(money(max(0, budget - actual)) + " Remaining")
-                                        .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
-                                        .padding(.horizontal, 8).padding(.vertical, 5)
-                                        .background(actual <= budget ? AppPalette.green.opacity(0.7) : Color(hex: 0xAA3444), in: Capsule())
+                                    if budget > 0 && actual >= budget {
+                                        Label("Paid", systemImage: "checkmark.circle.fill")
+                                            .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                                            .padding(.horizontal, 9).padding(.vertical, 5)
+                                            .background(AppPalette.green.opacity(0.82), in: Capsule())
+                                    } else {
+                                        Text(money(max(0, budget - actual)) + " Remaining")
+                                            .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
+                                            .padding(.horizontal, 8).padding(.vertical, 5)
+                                            .background(AppPalette.green.opacity(0.58), in: Capsule())
+                                    }
                                 }
                             }.padding(12)
                             if index < items.count - 1 { Divider().overlay(AppPalette.stroke) }
                         }
                         if isCommitments {
-                            ForEach(Array(store.loans.enumerated()), id: \.offset) { index, loan in
-                                HStack(spacing: 10) {
-                                    Image(systemName: "calendar.badge.clock").font(.system(size: 19))
-                                        .foregroundStyle(AppPalette.lavender).frame(width: 40, height: 40)
-                                        .background(AppPalette.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text((loan["name"] as? String) ?? "Loan EMI").font(.system(size: 13, weight: .semibold))
-                                        Text("Due date: \((loan["endDate"] as? String) ?? "Monthly")").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                                        ProgressView(value: number(loan["total"]) > 0 ? min(1, number(loan["paid"]) / number(loan["total"])) : 0).tint(AppPalette.purple)
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing, spacing: 5) {
-                                        Text(money(number(loan["emi"]))).font(.system(size: 12, weight: .bold))
-                                        Text(money(max(0, number(loan["balance"])) ) + " balance").font(.system(size: 9)).foregroundStyle(AppPalette.green)
-                                    }
-                                }.padding(12)
-                                if index < store.loans.count - 1 { Divider().overlay(AppPalette.stroke) }
+                            ForEach(Array(store.loans.enumerated()), id: \.offset) { _, loan in
+                                commitmentLoanCard(loan)
                             }
-                        }
-                    }.nativeCard()
+                        }                    }.nativeCard()
                 }.padding(.horizontal, 16).padding(.bottom, 24)
             }
         }
