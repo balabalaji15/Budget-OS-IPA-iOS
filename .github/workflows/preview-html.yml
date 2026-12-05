@@ -1,10 +1,6 @@
 name: BudgetOS HTML Preview (Exact iOS Source)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/preview-html.yml'
   workflow_dispatch:
 
 permissions:
