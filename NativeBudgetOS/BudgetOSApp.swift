@@ -3293,8 +3293,19 @@ struct BudgetOSRootView: View {
                                                 .resizable().scaledToFit().foregroundStyle(AppPalette.lavender)
                                         }
                                     }
-                                    .frame(width: 27, height: 27)
+                                    .frame(width: 42, height: 42)
                                     .clipShape(Circle())
+                                    .overlay(Circle().stroke(AppPalette.lavender.opacity(0.28), lineWidth: 1))
+                                    .overlay(alignment: .bottomTrailing) {
+                                        if drive.isSignedIn {
+                                            Text("G").font(.system(size: 9, weight: .heavy))
+                                                .foregroundStyle(Color(hex: 0x4285F4))
+                                                .frame(width: 16, height: 16)
+                                                .background(.white, in: Circle())
+                                                .overlay(Circle().stroke(AppPalette.background, lineWidth: 1))
+                                                .offset(x: 3, y: 2)
+                                        }
+                                    }
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(profileDisplayName)
                                             .font(.system(size: 11, weight: .semibold)).lineLimit(1)
@@ -3317,29 +3328,31 @@ struct BudgetOSRootView: View {
                                     .presentationCornerRadius(28)
                                     .presentationBackground(AppPalette.background)
                             }
-                            BrandMark()
                             Spacer(minLength: 4)
-                            if tab == .home {
-                                Button { showDashboardEditor = true } label: {
-                                    Image(systemName: "pencil")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(AppPalette.lavender)
-                                        .frame(width: 36, height: 36)
-                                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12))
-                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppPalette.stroke, lineWidth: 1))
-                                }
-                                .buttonStyle(.plain)
-                                .sheet(isPresented: $showDashboardEditor) {
-                                    DashboardCustomizationSheet()
-                                        .environmentObject(store)
-                                        .presentationDetents([.large])
-                                        .presentationDragIndicator(.visible)
-                                        .presentationCornerRadius(28)
-                                        .presentationBackground(AppPalette.background)
-                                }
+                            Button { open(.notifications) } label: {
+                                Image(systemName: "bell")
+                                    .overlay(alignment: .topTrailing) {
+                                        Circle().fill(AppPalette.pink).frame(width: 6, height: 6).offset(x: 1, y: -1)
+                                    }
                             }
-                            Button { open(.notifications) } label: { Image(systemName: "bell") }
                             Button { open(.settings) } label: { Image(systemName: "gearshape.fill") }
+                            Button { showDashboardEditor = true } label: {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(AppPalette.lavender)
+                                    .frame(width: 36, height: 36)
+                                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppPalette.stroke, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .sheet(isPresented: $showDashboardEditor) {
+                                DashboardCustomizationSheet()
+                                    .environmentObject(store)
+                                    .presentationDetents([.large])
+                                    .presentationDragIndicator(.visible)
+                                    .presentationCornerRadius(28)
+                                    .presentationBackground(AppPalette.background)
+                            }
                         }
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(AppPalette.lavender)
@@ -3411,7 +3424,7 @@ struct BudgetOSRootView: View {
             }
             store.showingAlert = true
         }
-        .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BudgetOS-Backup") { _ in }
+        .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in }
         .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
         .overlay {
             if showLaunchSplash {
