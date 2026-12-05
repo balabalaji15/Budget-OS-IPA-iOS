@@ -1141,6 +1141,51 @@ struct BoraAccountSheet: View {
                             accountRow("Manage Google Account", subtitle: "Update your Google profile and security", icon: "g.circle.fill")
                         }
                     }
+
+                    if !drive.signedInAccounts.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("GOOGLE ACCOUNTS")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(AppPalette.muted)
+                                .padding(.horizontal, 4)
+                            ForEach(drive.signedInAccounts) { account in
+                                Button {
+                                    guard account.email.caseInsensitiveCompare(drive.email) != .orderedSame else { return }
+                                    Task { await drive.switchAccount(to: account.email) }
+                                } label: {
+                                    HStack(spacing: 11) {
+                                        if let rawURL = account.photoURL, let url = URL(string: rawURL) {
+                                            AsyncImage(url: url) { image in
+                                                image.resizable().scaledToFill()
+                                            } placeholder: {
+                                                Image(systemName: "person.crop.circle.fill")
+                                                    .resizable().scaledToFit().foregroundStyle(AppPalette.lavender)
+                                            }
+                                            .frame(width: 38, height: 38).clipShape(Circle())
+                                        } else {
+                                            Image(systemName: "person.crop.circle.fill")
+                                                .font(.system(size: 34)).foregroundStyle(AppPalette.lavender)
+                                        }
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(account.email)
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(AppPalette.text)
+                                                .lineLimit(1)
+                                            Text(account.email.caseInsensitiveCompare(drive.email) == .orderedSame ? "Currently active" : "Tap to switch")
+                                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                        }
+                                        Spacer()
+                                        Image(systemName: account.email.caseInsensitiveCompare(drive.email) == .orderedSame ? "checkmark.circle.fill" : "arrow.left.arrow.right")
+                                            .foregroundStyle(account.email.caseInsensitiveCompare(drive.email) == .orderedSame ? AppPalette.green : AppPalette.lavender)
+                                    }
+                                    .padding(12).nativeCard()
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(drive.isBusy || account.email.caseInsensitiveCompare(drive.email) == .orderedSame)
+                            }
+                        }
+                    }
+
                     NavigationLink { GoogleDriveSettingsScreen() } label: {
                         accountRow("Sync & Backup", subtitle: "Keep your BORA data across devices", icon: "icloud")
                     }
@@ -1151,35 +1196,25 @@ struct BoraAccountSheet: View {
                         accountRow("Manage Data", subtitle: "Export, import and control local data", icon: "externaldrive")
                     }
 
+                    Button {
+                        Task { await drive.signIn() }
+                    } label: {
+                        accountRow("Add Another Google Account", subtitle: "Sign in with another Gmail account", icon: "person.badge.plus")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(drive.isBusy)
+
                     if drive.isSignedIn {
-                        Button {
-                            drive.disconnect(store: store)
-                            Task { await drive.signIn() }
-                        } label: {
-                            accountRow("Switch Account", subtitle: "Connect a different Google account", icon: "person.crop.circle.badge.arrow.trianglehead.2.clockwise")
-                        }
-                        .buttonStyle(.plain)
-                        Button {
-                            drive.disconnect(store: store)
-                            Task { await drive.signIn() }
-                        } label: {
-                            accountRow("Add Another Account", subtitle: "Sign in with another Google account", icon: "person.badge.plus")
-                        }
-                        .buttonStyle(.plain)
                         Button(role: .destructive) { drive.disconnect(store: store) } label: {
-                            Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                            Label("Sign Out This Account", systemImage: "rectangle.portrait.and.arrow.right")
                                 .font(.system(size: 13, weight: .bold))
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                                 .background(AppPalette.pink.opacity(0.1), in: Capsule())
                         }
-                    } else {
-                        Button { Task { await drive.signIn() } } label: {
-                            Label("Sign in with Google", systemImage: "g.circle.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity).padding(.vertical, 14)
-                                .background(AppPalette.purple, in: Capsule())
-                        }
+                    } else if drive.signedInAccounts.isEmpty {
+                        Text("No Google account connected. You can continue using BORA locally.")
+                            .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(16)
