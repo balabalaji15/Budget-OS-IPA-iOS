@@ -5048,8 +5048,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
 
     // A damped pull requires a deliberate downward gesture; quick flicks do not trigger it.
     private let triggerDistance: CGFloat = 238
-    private let headerHeight: CGFloat = 184
-    private let pullResistance: CGFloat = 0.32
+    private let headerHeight: CGFloat = 132
+    private let refreshingHeaderHeight: CGFloat = 184
+    private let pullResistance: CGFloat = 0.55
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -5066,7 +5067,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     CloudRefreshAnimation(
                         isArmed: maxRawPull >= triggerDistance,
                         isRefreshing: isRefreshing,
-                        pullProgress: isRefreshing ? 1 : min(1, pullDistance / headerHeight)
+                        pullProgress: isRefreshing ? 1 : min(1, maxRawPull / triggerDistance)
                     )
                     .frame(maxWidth: .infinity)
                     .frame(height: refreshHeaderHeight)
@@ -5133,7 +5134,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
         guard !isRefreshing else { return }
         isRefreshing = true
         withAnimation(.spring(response: 0.52, dampingFraction: 0.84)) {
-            refreshHeaderHeight = headerHeight
+            refreshHeaderHeight = refreshingHeaderHeight
         }
 
         let startedAt = Date()
