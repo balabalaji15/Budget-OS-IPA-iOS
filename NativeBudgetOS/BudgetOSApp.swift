@@ -5796,7 +5796,9 @@ struct SpendingScreen: View {
                     .onChanged { gesture in
                         guard !compact, !entryID.isEmpty, gesture.translation.width < -32 else { return }
                         if swipedEntryID != entryID {
-                            swipedEntryID = entryID
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                                swipedEntryID = entryID
+                            }
                             if !didSwipeHaptic {
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 didSwipeHaptic = true
