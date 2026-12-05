@@ -3870,20 +3870,23 @@ struct DashboardScreen: View {
         }
         .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x103A74), Color(hex: 0x172E7C), Color(hex: 0x5A168D), Color(hex: 0xA12CC5)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0x15C8F2).opacity(0.34), .clear], center: .topLeading, startRadius: 2, endRadius: 190))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0xE83DD5).opacity(0.46), .clear], center: .bottomTrailing, startRadius: 4, endRadius: 210))
-                }
+            ZStack {
+                RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(hex: 0x253044).opacity(0.72), Color(hex: 0x171B35).opacity(0.70), Color(hex: 0x29152F).opacity(0.76)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                Ellipse().fill(Color(hex: 0x26C8F5).opacity(0.55)).frame(width: 205, height: 125).blur(radius: 48).offset(x: -140, y: 42)
+                Ellipse().fill(Color(hex: 0x6954FF).opacity(0.62)).frame(width: 225, height: 125).blur(radius: 52).offset(x: 10, y: 16)
+                Ellipse().fill(Color(hex: 0xEA43D5).opacity(0.58)).frame(width: 190, height: 118).blur(radius: 48).offset(x: 142, y: 46)
+                Ellipse().fill(Color.white.opacity(0.14)).frame(width: 260, height: 55).blur(radius: 38).offset(x: 0, y: -56)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(.white.opacity(0.25), lineWidth: 1))
-        .shadow(color: AppPalette.purple.opacity(0.24), radius: 17, y: 7)
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+            .stroke(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.12), .white.opacity(0.48)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+        .glassEffect(.regular.tint(Color(hex: 0x8A75FF).opacity(0.12)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .shadow(color: Color(hex: 0x805BFF).opacity(0.20), radius: 22, y: 9)
     }
 
     private var quickMetrics: some View {
@@ -4869,7 +4872,8 @@ struct CloudRefreshableScrollView<Content: View>: View {
                 if refreshHeaderHeight > 0.5 {
                     CloudRefreshAnimation(
                         isArmed: maxRawPull >= triggerDistance,
-                        isRefreshing: isRefreshing
+                        isRefreshing: isRefreshing,
+                        pullProgress: isRefreshing ? 1 : min(1, pullDistance / headerHeight)
                     )
                     .frame(maxWidth: .infinity)
                     .frame(height: refreshHeaderHeight)
@@ -4960,17 +4964,19 @@ struct CloudRefreshableScrollView<Content: View>: View {
 private struct CloudRefreshAnimation: View {
     let isArmed: Bool
     let isRefreshing: Bool
+    let pullProgress: CGFloat
     @State private var rotation = 0.0
     @State private var glow = false
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let orbSize: CGFloat = isRefreshing ? 66 : 58
+            let orbWidth: CGFloat = isRefreshing ? 58 : 38 - pullProgress * 5
+            let orbHeight: CGFloat = isRefreshing ? 58 : 38 + pullProgress * 58
             let orbCenterY = isRefreshing ? size.height * 0.36 : size.height * 0.70
 
             ZStack(alignment: .top) {
-                CloudLiquidPullShape()
+                CloudLiquidPullShape(stretch: isRefreshing ? 1 : pullProgress)
                     .fill(
                         LinearGradient(
                             colors: [
@@ -4997,13 +5003,13 @@ private struct CloudRefreshAnimation: View {
                     }
                     .shadow(color: AppPalette.purple.opacity(0.32), radius: 20, y: 8)
 
-                if isArmed || isRefreshing {
-                    Circle()
+                if refreshHeaderHeight > 12 || isRefreshing {
+                    Capsule()
                         .fill(.ultraThinMaterial)
                         .overlay(Circle().fill(AppPalette.purple.opacity(0.24)))
                         .overlay(Circle().stroke(.white.opacity(0.42), lineWidth: 1))
-                        .frame(width: orbSize, height: orbSize)
-                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.34)), in: Circle())
+                        .frame(width: orbWidth, height: orbHeight)
+                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.34)), in: Capsule())
                         .shadow(color: AppPalette.purple.opacity(glow ? 0.72 : 0.38),
                                 radius: glow ? 22 : 12, y: 0)
                         .overlay {
@@ -5064,28 +5070,35 @@ private struct CloudRefreshAnimation: View {
 }
 
 private struct CloudLiquidPullShape: Shape {
+    var stretch: CGFloat = 0
+    var animatableData: CGFloat {
+        get { stretch }
+        set { stretch = newValue }
+    }
+
     func path(in rect: CGRect) -> Path {
         var path = Path()
+        let progress = max(0, min(1, stretch))
         let center = rect.midX
-        let neck: CGFloat = min(34, rect.width * 0.075)
-        let bulbWidth: CGFloat = min(78, rect.width * 0.18)
-        let bottomY = rect.height * 0.78
+        let neck: CGFloat = min(34, rect.width * (0.055 + progress * 0.025))
+        let bulbWidth: CGFloat = min(78, rect.width * (0.105 - progress * 0.045))
+        let bottomY = rect.height * (0.82 + progress * 0.08)
 
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
         path.addLine(to: CGPoint(x: center - neck, y: rect.minY))
         path.addCurve(
             to: CGPoint(x: center - bulbWidth / 2, y: bottomY),
-            control1: CGPoint(x: center - neck * 0.82, y: rect.height * 0.38),
-            control2: CGPoint(x: center - bulbWidth / 2, y: rect.height * 0.60)
+            control1: CGPoint(x: center - neck * 0.82, y: rect.height * (0.30 + progress * 0.10)),
+            control2: CGPoint(x: center - bulbWidth / 2, y: rect.height * (0.56 + progress * 0.08))
         )
         path.addQuadCurve(
             to: CGPoint(x: center + bulbWidth / 2, y: bottomY),
-            control: CGPoint(x: center, y: rect.height * 1.08)
+            control: CGPoint(x: center, y: rect.height * (1.02 + progress * 0.10))
         )
         path.addCurve(
             to: CGPoint(x: center + neck, y: rect.minY),
-            control1: CGPoint(x: center + bulbWidth / 2, y: rect.height * 0.60),
-            control2: CGPoint(x: center + neck * 0.82, y: rect.height * 0.38)
+            control1: CGPoint(x: center + bulbWidth / 2, y: rect.height * (0.56 + progress * 0.08)),
+            control2: CGPoint(x: center + neck * 0.82, y: rect.height * (0.30 + progress * 0.10))
         )
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
         path.closeSubpath()
