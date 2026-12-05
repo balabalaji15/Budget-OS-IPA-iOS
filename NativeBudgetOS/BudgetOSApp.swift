@@ -3958,7 +3958,7 @@ struct DashboardScreen: View {
                 Spacer(minLength: 4)
                 ShiftTabBar(titles: ["This Month", "Last Month"],
                             values: ["This Month", "Last Month"],
-                            selection: $comparison, compact: true)
+                            selection: $comparison, compact: true, showsIcons: false)
                     .frame(maxWidth: 176)
             }
             let current = comparison == "This Month" ? store.expenses : previousMonthSpent
@@ -4025,12 +4025,15 @@ struct DashboardScreen: View {
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
             Spacer(minLength: 0)
             ZStack {
-                Circle().trim(from: 0, to: 0.5).stroke(AppPalette.track, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                Circle().trim(from: 0, to: 0.5)
+                    .stroke(AppPalette.track, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(180))
+                    .scaleEffect(x: 1.9, y: 1)
                 Circle().trim(from: 0, to: 0.5 * budgetHealth / 100)
                     .stroke(LinearGradient(colors: [AppPalette.purple, AppPalette.lavender], startPoint: .leading, endPoint: .trailing),
                             style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(180))
+                    .scaleEffect(x: 1.9, y: 1)
                 VStack(spacing: 2) {
                     Text("\(Int(budgetHealth))%").font(.system(size: 21, weight: .bold, design: .rounded))
                     Text(budgetHealth >= 45 ? "On Track" : "Needs Care").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
@@ -4286,6 +4289,17 @@ struct BudgetScreen: View {
             .reduce(0) { $0 + number($1["amount"]) }
     }
 
+    private func budgetTint(for item: [String: Any]) -> Color {
+        switch typeName(item) {
+        case "Commitments": return AppPalette.purple
+        case "Monthly Out": return Color(hex: 0x48C4F3)
+        case "Savings": return AppPalette.green
+        case "Investment": return Color(hex: 0xE8BD42)
+        case "Emergency": return AppPalette.pink
+        default: return AppPalette.lavender
+        }
+    }
+
     private func typeName(_ item: [String: Any]) -> String {
         let kind = (item["kind"] as? String ?? "expense").lowercased()
         let group = (item["group"] as? String ?? "").lowercased()
@@ -4425,12 +4439,13 @@ struct BudgetScreen: View {
         let actual = spent(for: item)
         let left = budget - actual
         let percent = budget > 0 ? min(100, Int(actual / budget * 100)) : 0
+        let tint = budgetTint(for: item)
         return Button {
             if let id = item["id"] as? String { onEdit(id) }
         } label: {
             HStack(spacing: 10) {
                 Text((item["icon"] as? String) ?? "•").font(.system(size: 20))
-                    .frame(width: 38, height: 38).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                    .frame(width: 38, height: 38).background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 5) {
                     Text(name).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text).lineLimit(1)
                     Text("Budget: \(money(budget))").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
@@ -4438,7 +4453,7 @@ struct BudgetScreen: View {
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(AppPalette.track)
-                                Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(budget > 0 ? min(1, actual / budget) : 0))
+                                Capsule().fill(tint).frame(width: proxy.size.width * CGFloat(budget > 0 ? min(1, actual / budget) : 0))
                             }
                         }.frame(height: 7)
                         Text("\(percent)%").font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.muted)
@@ -4448,8 +4463,10 @@ struct BudgetScreen: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Spent").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
                     Text(money(actual)).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(left < 0 ? "Over \(money(abs(left)))" : "\(money(left)) left")
-                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(left < 0 ? AppPalette.pink : AppPalette.green)
+                    Text(left < 0 ? "Over \(money(abs(left)))" : "\(money(left)) Remaining")
+                        .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(left < 0 ? Color(hex: 0xAA3444) : AppPalette.green.opacity(0.72), in: Capsule())
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(width: 88, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
@@ -5363,7 +5380,7 @@ struct SpendingScreen: View {
             HStack(spacing: 8) {
                 ShiftTabBar(titles: ["Spending Trend", "Category Trend"],
                             values: ["Spending Trend", "Category Trend"],
-                            selection: $selectedTrend, compact: true)
+                            selection: $selectedTrend, compact: true, showsIcons: false)
                 Spacer(minLength: 2)
                 Menu {
                     Button("Monthly") { withAnimation(.smooth(duration: 0.3)) { trendWindow = "Last 6 Months" } }
@@ -5390,7 +5407,9 @@ struct SpendingScreen: View {
                         let change = previousMonthSpent > 0 ? (store.expenses - previousMonthSpent) / previousMonthSpent * 100 : 0
                         HStack(spacing: 4) {
                             Image(systemName: change <= 0 ? "arrow.down" : "arrow.up")
-                            Text(previousMonthSpent > 0 ? String(format: "%.0f%% vs %@", abs(change), store.selectedMonth.formatted(.dateTime.month(.abbreviated))) : "No comparison")
+                            Text(previousMonthSpent > 0
+                                ? String(format: "%.0f%% vs %@", abs(change), Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth)?.formatted(.dateTime.month(.abbreviated)) ?? "last month")
+                                : "No comparison")
                         }
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(change <= 0 ? AppPalette.green : AppPalette.pink)
@@ -7643,6 +7662,7 @@ struct ShiftTabBar: View {
     let values: [String]
     @Binding var selection: String
     var compact: Bool = false
+    var showsIcons: Bool = true
 
     private func symbol(for title: String) -> String {
         switch title.lowercased() {
@@ -7666,8 +7686,10 @@ struct ShiftTabBar: View {
                     UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: symbol(for: titles[index]))
-                            .font(.system(size: compact ? 10 : 13, weight: .semibold))
+                        if showsIcons {
+                            Image(systemName: symbol(for: titles[index]))
+                                .font(.system(size: compact ? 10 : 13, weight: .semibold))
+                        }
                         Text(titles[index])
                             .font(.system(size: compact ? 9 : 11, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.78)
