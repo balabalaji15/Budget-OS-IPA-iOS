@@ -232,6 +232,9 @@ final class BudgetStore: ObservableObject {
     }
 
     func deleteEntry(_ id: String) {
+        // Category spend, remaining budget, monthly totals and trends are derived from entries.
+        // Removing an expense therefore refunds its full amount to its original category immediately.
+        guard entries.contains(where: { ($0["id"] as? String) == id }) else { return }
         db["entries"] = entries.filter { ($0["id"] as? String) != id }
         persist()
     }
@@ -5410,27 +5413,31 @@ struct SpendingScreen: View {
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
-            if selectedMode == "Transactions" {
-                transactionsContent
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 25)
-            } else {
-                VStack(alignment: .leading, spacing: 13) {
-                    HStack(alignment: .center) {
-                        ScreenTitle(title: "Spending", subtitle: "Track · Analyze · Manage")
-                        Spacer(minLength: 4)
-                        monthMenu
-                    }
-                    spendingSummary
-                    ShiftTabBar(titles: ["Overview", "Transactions", "Trends"],
-                                values: ["Overview", "Transactions", "Trends"], selection: $selectedMode)
-                    if selectedMode == "Trends" { trendsContent } else { overviewContent }
+            VStack(alignment: .leading, spacing: 13) {
+                HStack(alignment: .center) {
+                    ScreenTitle(title: "Spending", subtitle: "Track · Analyze · Manage")
+                    Spacer(minLength: 4)
+                    monthMenu
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 15)
-                .padding(.bottom, 25)
+                spendingSummary
+                ShiftTabBar(titles: ["Overview", "Transactions", "Trends"],
+                            values: ["Overview", "Transactions", "Trends"], selection: $selectedMode)
+                Group {
+                    if selectedMode == "Transactions" {
+                        transactionsContent
+                    } else if selectedMode == "Trends" {
+                        trendsContent
+                    } else {
+                        overviewContent
+                    }
+                }
+                .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .trailing)),
+                                        removal: .opacity.combined(with: .move(edge: .leading))))
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 15)
+            .padding(.bottom, 25)
+            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: selectedMode)
         }
         .confirmationDialog("Filter Transactions", isPresented: $showFilterOptions, titleVisibility: .visible) {
             ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"], id: \.self) { value in
@@ -5818,6 +5825,26 @@ struct SpendingScreen: View {
         }
         .frame(minHeight: compact ? 42 : 62)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contextMenu {
+            if !compact && !entryID.isEmpty {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    swipedEntryID = nil
+                    NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: entryID)
+                } label: {
+                    Label("Edit transaction", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                        store.deleteEntry(entryID)
+                        swipedEntryID = nil
+                    }
+                } label: {
+                    Label("Delete transaction", systemImage: "trash")
+                }
+            }
+        }
     }
 
     private func footerMetric(_ title: String, _ amount: String, _ color: Color) -> some View {
