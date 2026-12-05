@@ -5008,6 +5008,23 @@ struct SpendingScreen: View {
                                     amount: amount, budget: item.map { store.budgetAmount(for: $0) } ?? 0)
         }.sorted { $0.amount > $1.amount }
     }
+    private var spendingByType: [(title: String, amount: Double, tint: Color)] {
+        let definitions: [(String, Color)] = [
+            ("Commitments", AppPalette.purple),
+            ("Monthly Out", Color(hex: 0x2AACEB)),
+            ("Savings", AppPalette.green),
+            ("Investment", Color(hex: 0xF0C840)),
+            ("Emergency", AppPalette.pink)
+        ]
+        return definitions.compactMap { title, tint in
+            let total = store.monthEntries
+                .filter { ($0["type"] as? String) == "expense" &&
+                    typeName(for: ($0["category"] as? String) ?? "Other") == title }
+                .reduce(0) { $0 + number($1["amount"]) }
+            return total > 0 ? (title: title, amount: total, tint: tint) : nil
+        }
+    }
+
     private var trendMonths: [MonthlySpendBar] {
         let count = trendWindow == "Last 12 Months" ? 12 : 6
         return (0..<count).reversed().compactMap { offset in
@@ -5493,19 +5510,20 @@ struct SpendingScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Spending by Type", systemImage: "chart.pie.fill").font(.system(size: 14, weight: .bold))
                 HStack(spacing: 9) {
-                    Chart(Array(spentByCategory.prefix(6).enumerated()), id: \.offset) { index, item in
-                        if item.amount > 0 {
-                            SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.62), angularInset: 2)
-                                .foregroundStyle(chartColors[index % chartColors.count])
-                        }
-                    }.frame(width: 112, height: 112)
+                    Chart(Array(spendingByType.enumerated()), id: \.offset) { _, item in
+                        SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.62), angularInset: 2)
+                            .foregroundStyle(item.tint)
+                    }
+                    .frame(width: 112, height: 112)
                     VStack(alignment: .leading, spacing: 7) {
-                        ForEach(Array(spentByCategory.prefix(5).enumerated()), id: \.offset) { index, item in
+                        ForEach(Array(spendingByType.enumerated()), id: \.offset) { _, item in
                             HStack(spacing: 5) {
-                                Circle().fill(chartColors[index % chartColors.count]).frame(width: 7, height: 7)
-                                Text(item.name).font(.system(size: 9)).lineLimit(1)
-                                Spacer()
+                                Circle().fill(item.tint).frame(width: 7, height: 7)
+                                Text(item.title).font(.system(size: 9)).lineLimit(1)
+                                Spacer(minLength: 1)
                                 Text(money(item.amount)).font(.system(size: 9, weight: .semibold))
+                                Text(String(format: "%.1f%%", store.expenses > 0 ? item.amount / store.expenses * 100 : 0))
+                                    .font(.system(size: 8)).foregroundStyle(AppPalette.muted).frame(width: 31, alignment: .trailing)
                             }
                         }
                     }
