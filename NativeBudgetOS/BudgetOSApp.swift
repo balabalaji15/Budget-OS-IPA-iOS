@@ -4558,20 +4558,22 @@ private struct CloudRefreshOffsetPreferenceKey: PreferenceKey {
     }
 }
 
+
 struct CloudRefreshableScrollView<Content: View>: View {
     let onRefresh: () async -> Void
     @ViewBuilder let content: () -> Content
 
     @State private var pullDistance: CGFloat = 0
-    @State private var maxPullDistance: CGFloat = 0
+    @State private var maxRawPull: CGFloat = 0
     @State private var isDragging = false
     @State private var isRefreshing = false
     @State private var didTriggerPullHaptic = false
     @State private var isAtTop = true
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    private let triggerDistance: CGFloat = 300
-    private let headerHeight: CGFloat = 460
+    // A long finger drag maps to a deliberately short visual reveal.
+    private let triggerDistance: CGFloat = 142
+    private let headerHeight: CGFloat = 94
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -4579,237 +4581,119 @@ struct CloudRefreshableScrollView<Content: View>: View {
                 GeometryReader { proxy in
                     Color.clear.preference(
                         key: CloudRefreshOffsetPreferenceKey.self,
-                        value: proxy.frame(in: .named("BudgetOSCloudRefreshScroll")).minY
+                        value: proxy.frame(in: .named("BORARefreshScroll")).minY
                     )
-                }
-                .frame(height: 0)
+                }.frame(height: 0)
 
                 if refreshHeaderHeight > 0.5 {
-                    CloudRefreshAnimation(
-                        isRefreshing: isRefreshing,
-                        parallaxOffset: pullDistance
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: refreshHeaderHeight, alignment: .top)
-                    .transition(.identity)
+                    CloudRefreshAnimation(isRefreshing: isRefreshing)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: refreshHeaderHeight)
+                        .transition(.identity)
                 }
                 content()
             }
         }
-        .coordinateSpace(name: "BudgetOSCloudRefreshScroll")
+        .coordinateSpace(name: "BORARefreshScroll")
+        .animation(.easeOut(duration: 0.22), value: refreshHeaderHeight)
         .onPreferenceChange(CloudRefreshOffsetPreferenceKey.self) { value in
             isAtTop = value >= -1
-            let distance = max(0, value)
-            if !isDragging { pullDistance = distance }
-            if isDragging {
-                maxPullDistance = max(maxPullDistance, distance)
-                updatePullFeedback(distance: distance)
-            }
+            if !isDragging { pullDistance = max(0, min(headerHeight, value * 0.44)) }
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 8)
                 .onChanged { gesture in
                     if !isDragging {
                         isDragging = true
-                        maxPullDistance = 0
+                        maxRawPull = 0
                     }
                     guard isAtTop, gesture.translation.height > 0, !isRefreshing else { return }
-                    pullDistance = gesture.translation.height
-                    maxPullDistance = max(maxPullDistance, pullDistance)
-                    updatePullFeedback(distance: pullDistance)
-
-                    // Reveal the solid sync field immediately as the user starts pulling.
-                    // It grows continuously with the gesture; there is no card pop-in.
-                    let reveal = min(headerHeight, pullDistance * 0.92)
-                    refreshHeaderHeight = reveal
+                    let raw = gesture.translation.height
+                    maxRawPull = max(maxRawPull, raw)
+                    pullDistance = min(headerHeight, raw * 0.46)
+                    refreshHeaderHeight = min(headerHeight, pullDistance)
+                    if raw >= triggerDistance && !didTriggerPullHaptic {
+                        didTriggerPullHaptic = true
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    } else if raw < triggerDistance {
+                        didTriggerPullHaptic = false
+                    }
                 }
                 .onEnded { _ in
-                    let completedPull = max(maxPullDistance, pullDistance)
-                    let shouldRefresh = isAtTop && completedPull >= triggerDistance && !isRefreshing
+                    let shouldRefresh = isAtTop && maxRawPull >= triggerDistance && !isRefreshing
                     isDragging = false
                     if shouldRefresh {
-                        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         Task { await runRefresh() }
                     } else {
-                        withAnimation(.easeOut(duration: 0.42)) {
-                            refreshHeaderHeight = 0
-                        }
-                        maxPullDistance = 0
+                        refreshHeaderHeight = 0
+                        pullDistance = 0
+                        maxRawPull = 0
                         didTriggerPullHaptic = false
                     }
                 }
         )
     }
 
-    private func updatePullFeedback(distance: CGFloat) {
-        guard distance >= triggerDistance else {
-            didTriggerPullHaptic = false
-            return
-        }
-        guard !didTriggerPullHaptic else { return }
-        didTriggerPullHaptic = true
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    }
-
     @MainActor
     private func runRefresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
-        didTriggerPullHaptic = false
-        withAnimation(.spring(response: 0.48, dampingFraction: 0.92)) {
-            refreshHeaderHeight = headerHeight
-        }
+        refreshHeaderHeight = headerHeight
         let startedAt = Date()
         await onRefresh()
         let elapsed = Date().timeIntervalSince(startedAt)
-        let minimumDisplayTime = 1.25
+        let minimumDisplayTime = 0.95
         if elapsed < minimumDisplayTime {
             try? await Task.sleep(nanoseconds: UInt64((minimumDisplayTime - elapsed) * 1_000_000_000))
         }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        withAnimation(.easeInOut(duration: 0.52)) {
-            refreshHeaderHeight = 0
-        }
-        try? await Task.sleep(nanoseconds: 530_000_000)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        refreshHeaderHeight = 0
+        try? await Task.sleep(nanoseconds: 250_000_000)
         isRefreshing = false
         pullDistance = 0
-        maxPullDistance = 0
+        maxRawPull = 0
         didTriggerPullHaptic = false
     }
 }
 
 private struct CloudRefreshAnimation: View {
     let isRefreshing: Bool
-    let parallaxOffset: CGFloat
-    @State private var orbitRotation = 0.0
-    @State private var pulse = false
-    @State private var tetherDashPhase: CGFloat = 0
-
-    private let violet = Color(hex: 0xB94CFF)
-    private let brightViolet = Color(hex: 0xE6A0FF)
-
-    private var parallaxShift: CGFloat {
-        min(max(parallaxOffset, 0), 360) * 0.10
-    }
+    @State private var rotation = 0.0
 
     var body: some View {
-        GeometryReader { proxy in
+        HStack(spacing: 10) {
             ZStack {
-                // Seamless app background: no card, panel, border or separate colour block.
-                AppPalette.background
-
-                VStack(spacing: 0) {
-                    ZStack {
-                        // Animated vertical tether reaching down from the top edge.
-                        Path { path in
-                            path.move(to: CGPoint(x: proxy.size.width / 2, y: -4))
-                            path.addLine(to: CGPoint(x: proxy.size.width / 2, y: 112))
-                        }
-                        .stroke(
-                            LinearGradient(
-                                colors: [violet.opacity(0.05), violet, brightViolet, violet.opacity(0.15)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [5, 7], dashPhase: tetherDashPhase)
-                        )
-                        .shadow(color: violet.opacity(0.9), radius: 9)
-
-                        // Circular orbital track and its rotating luminous arc.
-                        Circle()
-                            .stroke(violet.opacity(0.16), lineWidth: 1.2)
-                            .frame(width: 198, height: 198)
-                        Circle()
-                            .trim(from: 0.04, to: 0.78)
-                            .stroke(
-                                AngularGradient(
-                                    colors: [violet.opacity(0.08), brightViolet, violet, violet.opacity(0.12)],
-                                    center: .center
-                                ),
-                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                            )
-                            .frame(width: 198, height: 198)
-                            .rotationEffect(.degrees(orbitRotation))
-                            .shadow(color: violet.opacity(0.8), radius: 7)
-
-                        // Glowing connection points around the orbit.
-                        Circle().fill(.white).frame(width: 9, height: 9)
-                            .shadow(color: brightViolet, radius: 8)
-                            .offset(y: -99)
-                        Circle().fill(brightViolet).frame(width: 8, height: 8)
-                            .shadow(color: violet, radius: 9)
-                            .offset(x: 91, y: -44)
-                        Circle().fill(brightViolet).frame(width: 6, height: 6)
-                            .shadow(color: violet, radius: 8)
-                            .offset(x: -99, y: 10)
-
-                        // Cloud with a rotating sync mark inside.
-                        ZStack {
-                            Image(systemName: "cloud")
-                                .font(.system(size: 126, weight: .light))
-                                .foregroundStyle(Color(hex: 0xFFF8FF))
-                                .shadow(color: violet.opacity(0.95), radius: 13)
-                                .shadow(color: brightViolet.opacity(0.5), radius: 22)
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 39, weight: .medium))
-                                .foregroundStyle(Color(hex: 0xFFF8FF))
-                                .rotationEffect(.degrees(orbitRotation))
-                                .shadow(color: violet, radius: 7)
-                        }
-                    }
-                    .frame(height: 245)
-                    .padding(.top, 2)
-                    .offset(y: -parallaxShift * 0.08)
-
-                    Text("Syncing with Cloud…")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(AppPalette.text)
-                        .padding(.top, 4)
-                    Text("Updating your data across devices")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(brightViolet.opacity(0.95))
-                        .padding(.top, 7)
-
-                    HStack(spacing: 8) {
-                        ForEach(0..<3, id: \.self) { index in
-                            Circle()
-                                .fill(brightViolet.opacity(index == 1 ? 1 : 0.38))
-                                .frame(width: 5, height: 5)
-                                .scaleEffect(isRefreshing && index == 1 && pulse ? 1.45 : 1)
-                        }
-                    }
-                    .padding(.top, 11)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                Circle().fill(AppPalette.purple.opacity(0.14)).frame(width: 34, height: 34)
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppPalette.lavender)
+                    .rotationEffect(.degrees(rotation))
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .clipped()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isRefreshing ? "Syncing BORA…" : "Release to sync")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                Text(isRefreshing ? "Updating your data securely" : "Pull down gently")
+                    .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+            }
+            Spacer()
+            if isRefreshing {
+                ProgressView().tint(AppPalette.lavender).scaleEffect(0.82)
+            }
         }
-        .onAppear { startAnimations() }
+        .padding(.horizontal, 17)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AppPalette.background.opacity(0.94))
+        .onAppear {
+            withAnimation(.linear(duration: 2.0).repeatForever(autoreverses: false)) { rotation = 360 }
+        }
         .onChange(of: isRefreshing) { _, active in
-            if active {
-                startAnimations()
-            } else {
-                pulse = false
-            }
+            if active { rotation = 0 }
         }
-    }
-
-    private func startAnimations() {
-        orbitRotation = 0
-        tetherDashPhase = 0
-        pulse = false
-        withAnimation(.linear(duration: 5.2).repeatForever(autoreverses: false)) {
-            orbitRotation = 360
-        }
-        withAnimation(.linear(duration: 0.85).repeatForever(autoreverses: false)) {
-            tetherDashPhase = -24
-        }
-        withAnimation(.easeInOut(duration: 0.65).repeatForever(autoreverses: true)) {
-            pulse = true
-        }
+        .accessibilityLabel(isRefreshing ? "Syncing BORA" : "Release to sync")
     }
 }
+
 
 private struct DailySpendPoint: Identifiable {
     let day: String
@@ -4842,247 +4726,468 @@ private struct ThanosDustOverlay: View {
     }
 }
 
+
+private struct SpendingCategory: Identifiable {
+    let name: String
+    let icon: String
+    let amount: Double
+    let budget: Double
+    var id: String { name }
+}
+
 struct SpendingScreen: View {
     @EnvironmentObject private var store: BudgetStore
     let onRefresh: () async -> Void
     @State private var selectedMode = "Overview"
-    @State private var vanishingEntryID: String?
-    @State private var vanishProgress: CGFloat = 0
-    @State private var transactionDateFilter = Date()
-    @State private var isTransactionDateFilterEnabled = false
+    @State private var selectedTrend = "Spending Trend"
+    @State private var searchText = ""
+    @State private var categoryFilter = "All"
+    @State private var ascending = false
+    @State private var visibleCount = 6
+    @State private var showFilterOptions = false
+
     private let chartColors: [Color] = [
         Color(hex: 0xA64CFF), Color(hex: 0x269FE8), Color(hex: 0x19C99A),
-        Color(hex: 0x8572E8), Color(hex: 0xF3B32F), Color(hex: 0xE76BC6),
-        Color(hex: 0x53B6A5), Color(hex: 0xE77B4F)
+        Color(hex: 0xF3B32F), Color(hex: 0xE76BC6), Color(hex: 0x53B6A5)
     ]
-    private var plannedItems: [(name: String, budget: Double, spent: Double, icon: String)] {
-        store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" && number($0["budget"]) > 0 }
-            .map { item in
-                let name = (item["name"] as? String) ?? "Category"
-                let spent = store.monthEntries.filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
-                    .reduce(0) { $0 + number($1["amount"]) }
-                return (name, number(item["budget"]), spent, (item["icon"] as? String) ?? "•")
-            }
+    private var monthlyBudget: Double { store.monthlyIncome }
+    private var remaining: Double { monthlyBudget - store.expenses }
+    private var averagePerDay: Double {
+        let days = Calendar.current.isDate(store.selectedMonth, equalTo: Date(), toGranularity: .month)
+            ? max(1, Calendar.current.component(.day, from: Date()))
+            : max(1, Calendar.current.range(of: .day, in: .month, for: store.selectedMonth)?.count ?? 30)
+        return store.expenses / Double(days)
     }
-    private var totalPlan: Double { plannedItems.reduce(0) { $0 + $1.budget } }
-    private var plannedSpend: Double { plannedItems.reduce(0) { $0 + $1.spent } }
-    private var entries: [[String: Any]] {
-        let monthRows = store.monthEntries.filter { entry in
-            guard isTransactionDateFilterEnabled else { return true }
-            let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"
-            return formatter.date(from: (entry["date"] as? String) ?? "").map { Calendar.current.isDate($0, inSameDayAs: transactionDateFilter) } ?? false
+    private var spentByCategory: [SpendingCategory] {
+        let grouped = Dictionary(grouping: store.monthEntries.filter { ($0["type"] as? String) == "expense" },
+                                 by: { ($0["category"] as? String) ?? "Other" })
+        return grouped.map { name, values in
+            let amount = values.reduce(0) { $0 + number($1["amount"]) }
+            let item = store.categories.first { ($0["name"] as? String) == name }
+            return SpendingCategory(name: name, icon: (item?["icon"] as? String) ?? "💸",
+                                    amount: amount, budget: item.map { store.budgetAmount(for: $0) } ?? 0)
+        }.sorted { $0.amount > $1.amount }
+    }
+    private var trendMonths: [MonthlySpendBar] {
+        (0..<6).reversed().compactMap { offset in
+            guard let date = Calendar.current.date(byAdding: .month, value: -offset, to: store.selectedMonth) else { return nil }
+            let parts = Calendar.current.dateComponents([.year, .month], from: date)
+            let key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+            let amount = store.entries.filter { (($0["date"] as? String) ?? "").hasPrefix(key) && ($0["type"] as? String) == "expense" }
+                .reduce(0) { $0 + number($1["amount"]) }
+            return MonthlySpendBar(label: date.formatted(.dateTime.month(.abbreviated)), amount: amount, selected: offset == 0)
         }
-        return monthRows.reversed()
     }
+    private var monthlyValues: [Double] { trendMonths.map(\.amount) }
+    private var highestMonth: Double { monthlyValues.max() ?? 0 }
+    private var lowestMonth: Double { monthlyValues.filter { $0 > 0 }.min() ?? 0 }
+    private var filteredEntries: [[String: Any]] {
+        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rows = store.monthEntries.filter { entry in
+            let name = (entry["category"] as? String) ?? ""
+            guard needle.isEmpty || name.lowercased().contains(needle) ||
+                    ((entry["note"] as? String) ?? "").lowercased().contains(needle) else { return false }
+            if categoryFilter == "All" { return true }
+            if categoryFilter == "Savings" { return (entry["type"] as? String) == "saving" }
+            if categoryFilter == "Income" { return (entry["type"] as? String) == "income" }
+            return typeName(for: name) == categoryFilter
+        }
+        return rows.sorted {
+            let left = $0["date"] as? String ?? ""
+            let right = $1["date"] as? String ?? ""
+            return ascending ? left < right : left > right
+        }
+    }
+    private var visibleEntries: [[String: Any]] { Array(filteredEntries.prefix(visibleCount)) }
 
-    private func onEditEntry(_ id: String) {
-        guard !id.hasPrefix("legacy-") else {
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            return
-        }
-        NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
-    }
-
-    private func beginThanosDelete(_ id: String) {
-        guard !id.hasPrefix("legacy-"), vanishingEntryID == nil else {
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            return
-        }
-        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-        vanishingEntryID = id
-        vanishProgress = 0
-        withAnimation(.easeIn(duration: 0.78)) { vanishProgress = 1 }
-        Task {
-            try? await Task.sleep(for: .milliseconds(800))
-            store.deleteEntry(id)
-            vanishingEntryID = nil
-            vanishProgress = 0
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        }
+    private func typeName(for category: String) -> String {
+        guard let item = store.categories.first(where: { ($0["name"] as? String) == category }) else { return "Monthly Out" }
+        let group = (item["group"] as? String ?? "").lowercased()
+        if (item["fixedEnabled"] as? Bool) == true || group.contains("fixed") || group.contains("commit") { return "Commitments" }
+        if group.contains("invest") { return "Investment" }
+        if (item["kind"] as? String) == "saving" || group.contains("saving") { return "Savings" }
+        if group.contains("emergency") { return "Emergency" }
+        return "Monthly Out"
     }
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
-            VStack(alignment: .leading, spacing: 15) {
-                ShiftTabBar(titles: ["Overview", "Trends"], values: ["Overview", "Trends"], selection: $selectedMode)
-                if selectedMode == "Overview" { overviewContent } else { trendsContent }
-            }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 24)
+            VStack(alignment: .leading, spacing: 13) {
+                ScreenTitle(title: "Spending", subtitle: "Track · Analyze · Manage")
+                monthMenu
+                spendingSummary
+                ShiftTabBar(titles: ["Overview", "Transactions", "Trends"],
+                            values: ["Overview", "Transactions", "Trends"], selection: $selectedMode)
+                switch selectedMode {
+                case "Transactions": transactionsContent
+                case "Trends": trendsContent
+                default: overviewContent
+                }
+            }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 25)
+        }
+        .confirmationDialog("Filter Transactions", isPresented: $showFilterOptions, titleVisibility: .visible) {
+            ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"], id: \.self) { value in
+                Button(value) { categoryFilter = value; visibleCount = 6 }
+            }
+        }
+    }
+
+    private var monthMenu: some View {
+        HStack {
+            Spacer()
+            Menu {
+                ForEach(-6...6, id: \.self) { offset in
+                    let date = Calendar.current.date(byAdding: .month, value: offset, to: Date()) ?? Date()
+                    Button { store.selectedMonth = date } label: { Text(date.formatted(.dateTime.month(.abbreviated).year())) }
+                }
+            } label: {
+                Label(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()), systemImage: "calendar")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                    .padding(.horizontal, 12).padding(.vertical, 9).background(AppPalette.card, in: Capsule())
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+            }
+        }
+    }
+
+    private var spendingSummary: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Total Spent").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
+                Text(money(store.expenses)).font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text("of \(money(monthlyBudget)) Budget").font(.system(size: 10)).foregroundStyle(.white.opacity(0.8))
+            }
+            Spacer(minLength: 0)
+            ZStack {
+                Circle().stroke(.white.opacity(0.18), lineWidth: 8)
+                Circle().trim(from: 0, to: monthlyBudget > 0 ? min(1, store.expenses / monthlyBudget) : 0)
+                    .stroke(AppPalette.green, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
+                VStack(spacing: 1) {
+                    Text("\(Int(monthlyBudget > 0 ? min(100, store.expenses / monthlyBudget * 100) : 0))%")
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    Text("Used").font(.system(size: 9)).foregroundStyle(.white.opacity(0.82))
+                }
+            }.frame(width: 68, height: 68)
+            Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 62)
+            VStack(alignment: .leading, spacing: 7) {
+                summaryLegend("Remaining", money(remaining), AppPalette.green)
+                summaryLegend("Budget", money(monthlyBudget), AppPalette.lavender)
+                summaryLegend("Avg / Day", money(averagePerDay), AppPalette.pink)
+            }.frame(width: 115)
+        }
+        .padding(15)
+        .background(LinearGradient(colors: [Color(hex: 0x113D7A), Color(hex: 0x162B70), Color(hex: 0x7D20A6)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 25).stroke(.white.opacity(0.22), lineWidth: 1))
+        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+    }
+
+    private func summaryLegend(_ title: String, _ value: String, _ tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(tint).frame(width: 6, height: 6)
+            Text(title).font(.system(size: 9)).foregroundStyle(.white.opacity(0.88))
+            Spacer(minLength: 1)
+            Text(value).font(.system(size: 9, weight: .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
     private var overviewContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if plannedItems.isEmpty {
-                EmptyCard(text: "Add monthly budgets in Budget. Planned categories will appear in light colours, with actual spending overlaid as you record transactions.")
-            } else {
-                budgetChart
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(plannedItems.enumerated()), id: \.offset) { index, item in
-                        let color = chartColors[index % chartColors.count]
-                        let percent = item.budget > 0 ? Int(item.spent / item.budget * 100) : 0
-                        HStack(spacing: 9) {
-                            Circle().fill(color).frame(width: 9, height: 9)
-                            Text(item.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text("\(percent)%")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(percent > 100 ? AppPalette.pink : AppPalette.text)
-                            Text("\(money(item.spent)) / \(money(item.budget))")
-                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                                .lineLimit(1)
-                        }.padding(.vertical, 8)
-                        if index < plannedItems.count - 1 { Divider().overlay(AppPalette.stroke) }
-                    }
-                }.padding(.horizontal, 13).padding(.vertical, 6).nativeCard()
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("\(money(plannedSpend)) Spent").font(.system(size: 13, weight: .semibold))
-                        Spacer()
-                        Text(totalPlan > 0 ? "\(Int(plannedSpend / totalPlan * 100))%" : "0%").font(.system(size: 12, weight: .bold))
-                    }
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(AppPalette.track)
-                            Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(totalPlan > 0 ? min(1, plannedSpend / totalPlan) : 0))
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Spending by Category", systemImage: "chart.pie.fill").font(.system(size: 14, weight: .bold))
+                    Spacer()
+                    Button { selectedMode = "Transactions" } label: {
+                        Label("View All", systemImage: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    }.buttonStyle(.plain)
+                }
+                HStack(spacing: 10) {
+                    categoryDonut
+                    Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 142)
+                    VStack(alignment: .leading, spacing: 9) {
+                        ForEach(Array(spentByCategory.prefix(5).enumerated()), id: \.offset) { index, item in
+                            HStack(spacing: 6) {
+                                Text(item.icon).font(.system(size: 13)).frame(width: 21)
+                                Text(item.name).font(.system(size: 10)).lineLimit(1)
+                                Spacer(minLength: 1)
+                                Text(money(item.amount)).font(.system(size: 10, weight: .bold)).lineLimit(1)
+                                Text(String(format: "%.0f%%", store.expenses > 0 ? item.amount / store.expenses * 100 : 0))
+                                    .font(.system(size: 9)).foregroundStyle(AppPalette.muted).frame(width: 35, alignment: .trailing)
+                            }
                         }
-                    }.frame(height: 9)
-                    Text("\(money(totalPlan)) Total monthly plan").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                }.padding(14).nativeCard()
-            }
+                    }
+                }
+            }.padding(13).nativeCard()
 
-            HStack {
-                Label("Transactions", systemImage: "arrow.left.arrow.right").font(.system(size: 17, weight: .bold))
-                Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Recent Transactions", systemImage: "clock.arrow.circlepath").font(.system(size: 14, weight: .bold))
+                    Spacer()
+                    Button("View All") { selectedMode = "Transactions" }.font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                }
+                if store.monthEntries.isEmpty {
+                    EmptyCard(text: "Your recent transactions will appear here.")
+                } else {
+                    ForEach(Array(store.monthEntries.sorted { (($0["date"] as? String) ?? "") > (($1["date"] as? String) ?? "") }.prefix(3).enumerated()), id: \.offset) { _, entry in
+                        transactionRow(entry, compact: true)
+                    }
+                }
+            }.padding(13).nativeCard()
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("Spending Insight", systemImage: "scope").font(.system(size: 12, weight: .bold))
+                    Text("You recorded \(money(store.expenses)) in expenses this month.")
+                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(12).nativeCard()
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("Bora AI Tip", systemImage: "sparkles").font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                    Text(spentByCategory.first.map { "\($0.name) is your largest expense category this month." } ?? "Add expenses to get a useful BORA spending tip.")
+                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(12).nativeCard()
+            }
+        }
+    }
+
+    private var categoryDonut: some View {
+        Chart(Array(spentByCategory.prefix(6).enumerated()), id: \.offset) { index, item in
+            if item.amount > 0 {
+                SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.64), angularInset: 2)
+                    .foregroundStyle(chartColors[index % chartColors.count])
+            }
+        }
+        .overlay {
+            VStack(spacing: 3) {
+                Text(money(store.expenses)).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                Text("Total Spent").font(.system(size: 8)).foregroundStyle(AppPalette.muted)
+            }.frame(width: 70)
+        }
+        .frame(width: 150, height: 150)
+    }
+
+    private var transactionsContent: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
                 HStack(spacing: 7) {
-                    Text(isTransactionDateFilterEnabled ? transactionDateFilter.formatted(date: .abbreviated, time: .omitted) : store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
-                    DatePicker("Filter transactions by date", selection: $transactionDateFilter, displayedComponents: .date)
-                        .labelsHidden().datePickerStyle(.compact).tint(AppPalette.lavender)
-                        .onChange(of: transactionDateFilter) { _, _ in isTransactionDateFilterEnabled = true }
-                    if isTransactionDateFilterEnabled {
-                        Button { isTransactionDateFilterEnabled = false } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)) }.tint(AppPalette.muted)
+                    Image(systemName: "magnifyingglass").foregroundStyle(AppPalette.muted)
+                    TextField("Search transactions...", text: $searchText)
+                        .font(.system(size: 12)).foregroundStyle(AppPalette.text)
+                        .onChange(of: searchText) { _, _ in visibleCount = 6 }
+                }.padding(11).background(AppPalette.card, in: Capsule()).overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                Button { showFilterOptions = true } label: {
+                    Image(systemName: "line.3.horizontal.decrease").foregroundStyle(AppPalette.lavender)
+                        .frame(width: 42, height: 42).background(AppPalette.card, in: Circle())
+                }.buttonStyle(.plain)
+                Button { ascending.toggle() } label: {
+                    Image(systemName: ascending ? "arrow.up" : "arrow.down").foregroundStyle(AppPalette.lavender)
+                        .frame(width: 42, height: 42).background(AppPalette.card, in: Circle())
+                }.buttonStyle(.plain)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment"], id: \.self) { item in
+                        Button { categoryFilter = item; visibleCount = 6 } label: {
+                            Text(item).font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(categoryFilter == item ? .white : AppPalette.muted)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(categoryFilter == item ? AppPalette.purple : AppPalette.card, in: Capsule())
+                                .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                        }.buttonStyle(.plain)
                     }
                 }
             }
-            if entries.isEmpty { EmptyCard(text: "Your expense transactions will appear here.") }
-            else {
-                VStack(spacing: 0) {
-                    ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
-                        let entryID = (entry["id"] as? String) ?? "legacy-\(index)"
-                        VStack(spacing: 0) {
-                            HStack(spacing: 11) {
-                                Text(icon(for: (entry["category"] as? String) ?? "")).font(.system(size: 19))
-                                    .frame(width: 39, height: 39).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text((entry["category"] as? String) ?? "Expense").font(.system(size: 13, weight: .semibold))
-                                    Text((entry["date"] as? String) ?? "").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                                }
-                                Spacer()
-                                let entryType = (entry["type"] as? String) ?? "expense"
-                                Text("\(entryType == "income" ? "+" : entryType == "saving" ? "↗" : "−")\(money(number(entry["amount"])))")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(entryType == "income" || entryType == "saving" ? AppPalette.green : AppPalette.pink)
-                            }
-                            .padding(11)
-                            .contentShape(Rectangle())
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    onEditEntry(entryID)
-                                } label: {
-                                    Label("Edit", systemImage: "pencil")
-                                }
-                                .tint(AppPalette.purple)
-                                Button(role: .destructive) {
-                                    beginThanosDelete(entryID)
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                                .tint(Color(hex: 0xE51F3D))
-                            }
-                            .overlay {
-                                if vanishingEntryID == entryID {
-                                    ThanosDustOverlay(progress: vanishProgress)
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                            if index < entries.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
-                        }
-                        .opacity(vanishingEntryID == entryID ? 1 - vanishProgress * 0.8 : 1)
-                        .scaleEffect(vanishingEntryID == entryID ? 1 - vanishProgress * 0.06 : 1, anchor: .leading)
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Transactions (\(filteredEntries.count))").font(.system(size: 13, weight: .bold))
+                    Spacer()
+                    Text(money(filteredEntries.reduce(0) { $0 + number($1["amount"]) }))
+                        .font(.system(size: 13, weight: .bold))
+                }.padding(13)
+                Divider().overlay(AppPalette.stroke)
+                if visibleEntries.isEmpty {
+                    Text("No transactions match this filter.")
+                        .font(.system(size: 11)).foregroundStyle(AppPalette.muted).padding(18)
+                } else {
+                    ForEach(Array(visibleEntries.enumerated()), id: \.offset) { _, entry in
+                        transactionRow(entry, compact: false)
+                        Divider().overlay(AppPalette.stroke).padding(.leading, 56)
                     }
-                }.nativeCard()
-            }
+                }
+                if filteredEntries.count > visibleCount {
+                    Button { withAnimation(.smooth(duration: 0.3)) { visibleCount += 6 } } label: {
+                        Label("Load More", systemImage: "chevron.down")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                            .padding(.horizontal, 18).padding(.vertical, 9)
+                            .background(AppPalette.card, in: Capsule())
+                    }.padding(12)
+                }
+            }.nativeCard()
 
-
+            HStack(spacing: 0) {
+                footerMetric("Income", money(store.recordedIncome), AppPalette.green)
+                Divider().overlay(AppPalette.stroke).frame(height: 38)
+                footerMetric("Expense", money(store.expenses), AppPalette.pink)
+                Divider().overlay(AppPalette.stroke).frame(height: 38)
+                footerMetric("Net", money(store.recordedIncome - store.expenses), AppPalette.lavender)
+            }.padding(12).nativeCard()
         }
     }
 
-    private var budgetChart: some View {
-        HStack {
-            Spacer(minLength: 0)
-            ZStack {
-                ForEach(Array(plannedItems.enumerated()), id: \.offset) { index, item in
-                    let preceding = plannedItems.prefix(index).reduce(0) { $0 + $1.budget }
-                    let start = totalPlan > 0 ? preceding / totalPlan : 0
-                    let segment = totalPlan > 0 ? item.budget / totalPlan : 0
-                    let fraction = item.budget > 0 ? min(1, max(0, item.spent / item.budget)) : 0
-                    Circle().trim(from: start + 0.001, to: max(start + 0.002, start + segment - 0.002))
-                        .stroke(chartColors[index % chartColors.count].opacity(0.38),
-                                style: StrokeStyle(lineWidth: 23, lineCap: .butt))
-                        .frame(width: 160, height: 160)
-                        .rotationEffect(.degrees(-90))
-                    if fraction > 0.001 {
-                        Circle().trim(from: start + 0.001,
-                                      to: max(start + 0.002, min(start + segment - 0.002, start + segment * fraction)))
-                            .stroke(chartColors[index % chartColors.count],
-                                    style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                            .frame(width: 137, height: 137)
-                            .rotationEffect(.degrees(-90))
-                    }
-                }
-                VStack(spacing: 4) {
-                    Text(money(plannedSpend))
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
-                    Text("Total Spent").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                    Text("of \(money(totalPlan)) Plan").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                }
-                .frame(width: 108)
+    private func transactionRow(_ entry: [String: Any], compact: Bool) -> some View {
+        let category = (entry["category"] as? String) ?? "Expense"
+        let type = (entry["type"] as? String) ?? "expense"
+        let amount = number(entry["amount"])
+        let icon = store.categories.first(where: { ($0["name"] as? String) == category }).flatMap { $0["icon"] as? String } ?? "💸"
+        return HStack(spacing: 9) {
+            Text(icon).font(.system(size: compact ? 17 : 19))
+                .frame(width: compact ? 36 : 40, height: compact ? 36 : 40)
+                .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(category).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
+                Text("\((entry["date"] as? String) ?? "") · \((entry["note"] as? String) ?? type.capitalized)")
+                    .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
             }
-            .frame(width: 160, height: 176)
-            Spacer(minLength: 0)
+            Spacer(minLength: 3)
+            if !compact {
+                Text(type.capitalized).font(.system(size: 8, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                    .padding(.horizontal, 7).padding(.vertical, 5).background(AppPalette.purple.opacity(0.12), in: Capsule())
+            }
+            Text((type == "income" ? "+" : "−") + money(amount))
+                .font(.system(size: 11, weight: .bold)).foregroundStyle(type == "income" ? AppPalette.green : AppPalette.text)
+                .lineLimit(1).minimumScaleFactor(0.72)
         }
-        .frame(maxWidth: .infinity)
-        .padding(12)
-        .nativeCard()
+        .padding(.vertical, 8).contentShape(Rectangle())
+        .onTapGesture {
+            if let id = entry["id"] as? String {
+                NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
+            }
+        }
     }
+
+    private func footerMetric(_ title: String, _ amount: String, _ color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(title).font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+            Text(amount).font(.system(size: 11, weight: .bold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.65)
+        }.frame(maxWidth: .infinity)
+    }
+
     private var trendsContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Monthly spending trends").font(.system(size: 17, weight: .bold))
-            let daily = Dictionary(grouping: store.monthEntries.filter { ($0["type"] as? String) == "expense" },
-                                   by: { String((($0["date"] as? String) ?? "").suffix(2)) })
-                .map { DailySpendPoint(day: $0.key, amount: $0.value.reduce(0) { $0 + number($1["amount"]) }) }
-                .sorted { $0.day < $1.day }
-            if daily.isEmpty {
-                EmptyCard(text: "Add expense transactions to see your spending trend.")
+        VStack(spacing: 11) {
+            ShiftTabBar(titles: ["Spending Trend", "Category Trend"],
+                        values: ["Spending Trend", "Category Trend"], selection: $selectedTrend)
+            HStack {
+                Text(selectedTrend == "Spending Trend" ? "Monthly Spending Trend" : "Category Spending Trend")
+                    .font(.system(size: 14, weight: .bold))
+                Spacer()
+                Menu {
+                    Button("Monthly") {}
+                    Button("Last 6 Months") {}
+                    Button("Last 12 Months") {}
+                } label: {
+                    Label("Monthly", systemImage: "chevron.down").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AppPalette.muted)
+                }
+            }.padding(.horizontal, 3)
+
+            if selectedTrend == "Spending Trend" {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(money(store.expenses)).font(.system(size: 23, weight: .bold, design: .rounded))
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.down").foregroundStyle(AppPalette.green)
+                        Text("Six-month expense history from recorded transactions")
+                            .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    }
+                    Chart {
+                        RuleMark(y: .value("Budget", monthlyBudget))
+                            .foregroundStyle(Color(hex: 0x22D3D7))
+                            .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [5, 4]))
+                            .annotation(position: .top, alignment: .trailing) {
+                                Text("Budget \(money(monthlyBudget))").font(.system(size: 8, weight: .semibold))
+                                    .foregroundStyle(Color(hex: 0x22D3D7)).padding(4).background(AppPalette.card, in: Capsule())
+                            }
+                        ForEach(trendMonths) { point in
+                            AreaMark(x: .value("Month", point.label), y: .value("Spent", point.amount))
+                                .foregroundStyle(LinearGradient(colors: [AppPalette.purple.opacity(0.36), AppPalette.purple.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                                .interpolationMethod(.catmullRom)
+                            LineMark(x: .value("Month", point.label), y: .value("Spent", point.amount))
+                                .foregroundStyle(AppPalette.purple).lineStyle(StrokeStyle(lineWidth: 2.2))
+                                .interpolationMethod(.catmullRom)
+                            PointMark(x: .value("Month", point.label), y: .value("Spent", point.amount))
+                                .foregroundStyle(AppPalette.lavender).symbolSize(35)
+                        }
+                    }
+                    .chartYAxis { AxisMarks(position: .leading) }
+                    .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(AppPalette.muted) } }
+                    .frame(height: 205)
+                    HStack {
+                        Label("Spending", systemImage: "circle.fill").foregroundStyle(AppPalette.purple)
+                        Spacer()
+                        Label("Budget", systemImage: "line.diagonal").foregroundStyle(Color(hex: 0x22D3D7))
+                    }.font(.system(size: 9, weight: .medium))
+                }.padding(13).nativeCard()
             } else {
-                Chart(daily) { item in
-                    LineMark(x: .value("Day", item.day), y: .value("Spent", item.amount))
-                        .foregroundStyle(AppPalette.purple).interpolationMethod(.catmullRom)
-                    AreaMark(x: .value("Day", item.day), y: .value("Spent", item.amount))
-                        .foregroundStyle(AppPalette.purple.opacity(0.13))
-                }.frame(height: 230).padding(14).nativeCard()
+                VStack(alignment: .leading, spacing: 11) {
+                    ForEach(Array(spentByCategory.prefix(6).enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 7) {
+                            Text(item.icon).frame(width: 25)
+                            Text(item.name).font(.system(size: 10)).lineLimit(1)
+                            GeometryReader { proxy in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(AppPalette.track)
+                                    Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(highestMonth > 0 ? min(1, item.amount / max(highestMonth, item.amount)) : 0))
+                                }
+                            }.frame(height: 7)
+                            Text(money(item.amount)).font(.system(size: 9, weight: .bold)).frame(width: 60, alignment: .trailing)
+                        }
+                    }
+                }.padding(13).nativeCard()
             }
-            MetricCard(title: "Total spent", amount: money(store.expenses), symbol: "chart.line.uptrend.xyaxis", tint: AppPalette.pink)
+
+            HStack(spacing: 8) {
+                trendMetric("Avg / Day", money(averagePerDay), "calendar", AppPalette.lavender)
+                trendMetric("Highest", money(highestMonth), "chart.line.uptrend.xyaxis", AppPalette.pink)
+                trendMetric("Lowest", money(lowestMonth), "chart.line.downtrend.xyaxis", AppPalette.green)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Spending by Type", systemImage: "chart.pie.fill").font(.system(size: 14, weight: .bold))
+                HStack(spacing: 9) {
+                    Chart(Array(spentByCategory.prefix(6).enumerated()), id: \.offset) { index, item in
+                        if item.amount > 0 {
+                            SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.62), angularInset: 2)
+                                .foregroundStyle(chartColors[index % chartColors.count])
+                        }
+                    }.frame(width: 126, height: 126)
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(Array(spentByCategory.prefix(5).enumerated()), id: \.offset) { index, item in
+                            HStack(spacing: 5) {
+                                Circle().fill(chartColors[index % chartColors.count]).frame(width: 7, height: 7)
+                                Text(item.name).font(.system(size: 9)).lineLimit(1)
+                                Spacer()
+                                Text(money(item.amount)).font(.system(size: 9, weight: .semibold))
+                            }
+                        }
+                    }
+                }
+            }.padding(13).nativeCard()
         }
     }
 
-
-    private func icon(for category: String) -> String {
-        store.categories.first(where: { ($0["name"] as? String) == category }).flatMap { $0["icon"] as? String } ?? "💸"
+    private func trendMetric(_ title: String, _ amount: String, _ symbol: String, _ tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint)
+            Text(amount).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.65)
+            Text(title).font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(10).nativeCard()
     }
+}
+
+
+
+private struct NetWorthBucket: Identifiable {
+    let title: String
+    let amount: Double
+    let tint: Color
+    var id: String { title }
 }
 
 struct NetWorthScreen: View {
@@ -5090,322 +5195,213 @@ struct NetWorthScreen: View {
     @AppStorage("budgetos.hideNetWorthValues") private var hideNetWorthValues = false
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
+    let onAddHolding: (String) -> Void
+    let onManageHoldings: () -> Void
     let onRefresh: () async -> Void
 
-    private var loanBalance: Double {
-        store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
+    private var netWorth: Double { store.assetsTotal - store.liabilitiesTotal }
+    private var trendRows: [[String: Any]] { store.netWorthSnapshots.sorted { ($0["month"] as? String ?? "") < ($1["month"] as? String ?? "") } }
+    private var growthLabel: String {
+        guard trendRows.count >= 2 else { return "New tracking" }
+        let prior = number(trendRows[trendRows.count - 2]["netWorth"])
+        guard prior != 0 else { return "New tracking" }
+        return String(format: "%+.1f%%", (netWorth - prior) / abs(prior) * 100)
     }
-    private var totalLiabilities: Double { store.liabilitiesTotal }
-    private var netWorth: Double { store.assetsTotal - totalLiabilities }
+    private var assetBuckets: [NetWorthBucket] {
+        let investments = store.assets.filter { ["investment", "mutual fund", "stocks", "bond"].contains((($0["kind"] as? String) ?? "").lowercased()) }
+            .reduce(0) { $0 + number($1["amount"]) }
+        let gold = store.assets.filter { (($0["kind"] as? String) ?? "").lowercased().contains("gold") }.reduce(0) { $0 + number($1["amount"]) }
+        let bank = store.bankAccounts.filter { $0["includeInNetWorth"] as? Bool ?? true }.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
+        let other = store.assets.filter {
+            let kind = (($0["kind"] as? String) ?? "").lowercased()
+            return !["investment", "mutual fund", "stocks", "bond"].contains(kind) && !kind.contains("gold")
+        }.reduce(0) { $0 + number($1["amount"]) }
+        return [NetWorthBucket(title: "Bank Accounts", amount: bank, tint: Color(hex: 0x28BDEB)),
+                NetWorthBucket(title: "Investments", amount: investments, tint: AppPalette.green),
+                NetWorthBucket(title: "Gold", amount: gold, tint: Color(hex: 0xE6BC38)),
+                NetWorthBucket(title: "Other Assets", amount: other, tint: AppPalette.purple)].filter { $0.amount > 0 }
+    }
+    private var liabilityBuckets: [NetWorthBucket] {
+        let loans = store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
+        let others = store.liabilitiesTotal - loans
+        return [NetWorthBucket(title: "Loans & EMIs", amount: loans, tint: AppPalette.pink),
+                NetWorthBucket(title: "Other Liabilities", amount: max(0, others), tint: Color(hex: 0xD99B39))].filter { $0.amount > 0 }
+    }
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
-            VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: 13) {
                 titleHeader
                 netWorthCard
-                totalsRow
-                assetsSection
-                liabilitiesSection
-                loansSection
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 18)
-            .padding(.bottom, 28)
+                quickTotals
+                trendCard
+                HStack(alignment: .top, spacing: 9) {
+                    breakdownCard(title: "Assets Breakdown", buckets: assetBuckets, total: store.assetsTotal)
+                    breakdownCard(title: "Liabilities Breakdown", buckets: liabilityBuckets, total: store.liabilitiesTotal)
+                }
+                accountsPreview
+                boraInsight
+                HStack(spacing: 9) {
+                    Button(action: onAddAsset) { Label("Add Asset", systemImage: "plus").frame(maxWidth: .infinity).padding(12).background(AppPalette.card, in: Capsule()) }
+                    Button(action: onAddLiability) { Label("Add Liability", systemImage: "plus").frame(maxWidth: .infinity).padding(12).background(AppPalette.card, in: Capsule()) }
+                }.font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+            }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
         }
+        .onAppear { store.recordNetWorthSnapshot() }
     }
 
     private var titleHeader: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(AppPalette.purple.opacity(0.17))
-                Image(systemName: "chart.bar.xaxis")
-                    .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(AppPalette.lavender)
-            }
-            .frame(width: 58, height: 58)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Net Worth")
-                    .font(.system(size: 23, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppPalette.text)
-                Text("Your overall financial position at a glance")
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppPalette.muted)
-            }
-            Spacer(minLength: 0)
+        HStack {
+            ScreenTitle(title: "Net Worth", subtitle: "Assets · Liabilities · Growth")
+            Spacer()
             Button {
                 hideNetWorthValues.toggle()
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } label: {
                 Image(systemName: hideNetWorthValues ? "eye.slash" : "eye")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(AppPalette.lavender)
-                    .frame(width: 38, height: 38)
-                    .background(AppPalette.card, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(hideNetWorthValues ? "Show amounts" : "Hide amounts")
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                    .frame(width: 38, height: 38).background(AppPalette.card, in: Circle())
+            }.buttonStyle(.plain)
         }
     }
 
     private var netWorthCard: some View {
-        ZStack(alignment: .trailing) {
-            NetWorthTrendLine()
-                .stroke(
-                    LinearGradient(colors: [AppPalette.lavender.opacity(0.05), AppPalette.lavender.opacity(0.52)],
-                                   startPoint: .leading, endPoint: .trailing),
-                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
-                )
-                .frame(width: 150, height: 104)
-                .padding(.trailing, 12)
-                .padding(.top, 16)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .allowsHitTesting(false)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 7) {
-                    Text("Total Net Worth")
-                        .font(.system(size: 14, weight: .semibold))
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.8))
-                }
-                AnimatedMoneyText(amount: netWorth, hidden: hideNetWorthValues, fontSize: 34, color: .white)
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                HStack(spacing: 6) {
-                    Image(systemName: netWorth < 0 ? "arrow.down.right" : "arrow.up.right")
-                        .font(.system(size: 10, weight: .bold))
-                    Text(netWorth < 0 ? "In Debt" : "Positive Net Worth")
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 7)
-                .background(Color.black.opacity(0.17), in: Capsule())
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("Net Worth").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                Spacer()
+                Text(growthLabel).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 9).padding(.vertical, 5).background(.white.opacity(0.16), in: Capsule())
             }
-            .frame(maxWidth: .infinity, minHeight: 154, alignment: .leading)
-            .padding(18)
+            AnimatedMoneyText(amount: netWorth, hidden: hideNetWorthValues, fontSize: 30, color: .white)
+                .font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            HStack {
+                Label("Assets  \(money(store.assetsTotal))", systemImage: "plus.circle.fill")
+                Spacer()
+                Label("Liabilities  \(money(store.liabilitiesTotal))", systemImage: "minus.circle.fill")
+            }.font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
         }
-        .foregroundStyle(.white)
-        .background(
-            LinearGradient(colors: [Color(hex: 0x8435F5), Color(hex: 0x4B168F), Color(hex: 0x35105E)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 23, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
-            .stroke(Color.white.opacity(0.13), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .padding(16)
+        .background(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.2), lineWidth: 1))
+        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
-    private var totalsRow: some View {
-        HStack(spacing: 11) {
-            totalTile(title: "Total Assets", amount: store.assetsTotal,
-                      symbol: "square.stack.3d.up.fill", tint: AppPalette.green,
-                      background: Color(hex: 0x103B35))
-            totalTile(title: "Total Liabilities", amount: totalLiabilities,
-                      symbol: "circle.stack.fill", tint: AppPalette.pink,
-                      background: Color(hex: 0x3A1C37))
+    private var quickTotals: some View {
+        HStack(spacing: 7) {
+            netWorthMetric("Assets", money(store.assetsTotal), "square.stack.3d.up.fill", AppPalette.green)
+            netWorthMetric("Liabilities", money(store.liabilitiesTotal), "creditcard.fill", AppPalette.pink)
+            netWorthMetric("Equity", money(netWorth), "chart.bar.fill", AppPalette.lavender)
+            netWorthMetric("Growth", growthLabel, "arrow.up.right", Color(hex: 0xE6BC38))
         }
     }
 
-    private func totalTile(title: String, amount: Double, symbol: String, tint: Color, background: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 48, height: 48)
-                .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                AnimatedMoneyText(amount: amount, hidden: hideNetWorthValues, fontSize: 17, color: tint)
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(tint)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+    private func netWorthMetric(_ title: String, _ value: String, _ symbol: String, _ tint: Color) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint)
+            Text(hideNetWorthValues && title != "Growth" ? "••••" : value)
+                .font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(title).font(.system(size: 8, weight: .medium)).foregroundStyle(AppPalette.muted)
+        }.frame(maxWidth: .infinity).frame(height: 75).padding(5).nativeCard()
+    }
+
+    private var trendCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Net Worth Trend", systemImage: "chart.xyaxis.line").font(.system(size: 13, weight: .bold))
+                Spacer()
+                Text("Monthly").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
             }
-            Spacer(minLength: 0)
-        }
-        .padding(11)
-        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
-        .nativeCard()
-    }
-
-    private var assetsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: "Assets", subtitle: "Things you own (savings, investments, etc.)",
-                          symbol: "square.stack.3d.up", action: onAddAsset)
-            if store.assets.isEmpty {
-                emptyState(title: "No assets added yet",
-                           subtitle: "Add your savings, investments, or other assets.",
-                           symbol: "plus")
+            if trendRows.count < 2 {
+                Text("Your net-worth history will build as you update balances over time.")
+                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted).padding(.vertical, 24)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(store.assets.enumerated()), id: \.offset) { index, item in
-                        valueRow(item: item, amountKey: "amount", symbol: assetSymbol(item))
-                        if index < store.assets.count - 1 { rowDivider }
+                Chart(Array(trendRows.suffix(6).enumerated()), id: \.offset) { _, row in
+                    let month = (row["month"] as? String) ?? ""
+                    let value = number(row["netWorth"])
+                    AreaMark(x: .value("Month", month), y: .value("Net Worth", value))
+                        .foregroundStyle(LinearGradient(colors: [AppPalette.purple.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.catmullRom)
+                    LineMark(x: .value("Month", month), y: .value("Net Worth", value))
+                        .foregroundStyle(AppPalette.purple).lineStyle(StrokeStyle(lineWidth: 2.2))
+                        .interpolationMethod(.catmullRom)
+                    PointMark(x: .value("Month", month), y: .value("Net Worth", value))
+                        .foregroundStyle(AppPalette.lavender).symbolSize(35)
+                }.frame(height: 145)
+            }
+        }.padding(13).nativeCard()
+    }
+
+    private func breakdownCard(title: String, buckets: [NetWorthBucket], total: Double) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+            if buckets.isEmpty {
+                Text("No data yet").font(.system(size: 9)).foregroundStyle(AppPalette.muted).frame(height: 90)
+            } else {
+                Chart(buckets) { item in
+                    SectorMark(angle: .value("Amount", item.amount), innerRadius: .ratio(0.62), angularInset: 1)
+                        .foregroundStyle(item.tint)
+                }.frame(height: 105)
+                ForEach(buckets) { item in
+                    HStack(spacing: 4) {
+                        Circle().fill(item.tint).frame(width: 6, height: 6)
+                        Text(item.title).font(.system(size: 8)).lineLimit(1)
+                        Spacer(minLength: 1)
+                        Text(String(format: "%.0f%%", total > 0 ? item.amount / total * 100 : 0))
+                            .font(.system(size: 8, weight: .semibold))
                     }
                 }
-                .nativeCard()
             }
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(10).nativeCard()
     }
 
-    private var liabilitiesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: "Liabilities", subtitle: "Your total dues and obligations.",
-                          symbol: "circle.stack", action: onAddLiability)
-            if store.liabilities.isEmpty {
-                emptyState(title: "No liabilities added yet",
-                           subtitle: "Add your credit card dues, loans, or other liabilities.",
-                           symbol: "plus")
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(store.liabilities.enumerated()), id: \.offset) { index, item in
-                        valueRow(item: item, amountKey: "amount", symbol: "creditcard")
-                        if index < store.liabilities.count - 1 { rowDivider }
-                    }
-                }
-                .nativeCard()
+    private var accountsPreview: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Your Accounts & Holdings", systemImage: "rectangle.stack.fill").font(.system(size: 14, weight: .bold))
+                Spacer()
+                Button(action: onManageHoldings) {
+                    Label("Manage", systemImage: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                }.buttonStyle(.plain)
             }
-        }
-    }
-
-    private var loansSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 11) {
-                sectionIcon("calendar", tint: AppPalette.lavender)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Loans and EMIs").font(.system(size: 17, weight: .bold))
-                    Text("Active loans and EMI accounts.")
-                        .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                }
-                Spacer(minLength: 4)
-                Text(money(loanBalance))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppPalette.pink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+            ForEach(assetBuckets) { group in
+                HStack(spacing: 8) {
+                    Circle().fill(group.tint).frame(width: 8, height: 8)
+                    Text(group.title).font(.system(size: 10, weight: .medium))
+                    Spacer()
+                    Text(money(group.amount)).font(.system(size: 11, weight: .bold))
+                }.padding(.vertical, 3)
             }
-            if store.loans.isEmpty {
-                emptyState(title: "No loans or EMIs added yet",
-                           subtitle: "Your active loan balances will appear here.",
-                           symbol: "plus")
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(store.loans.enumerated()), id: \.offset) { index, item in
-                        HStack(spacing: 11) {
-                            Image(systemName: "bicycle")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 48, height: 48)
-                                .background(AppPalette.purple.opacity(0.34), in: RoundedRectangle(cornerRadius: 13))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text((item["name"] as? String) ?? "Loan")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(AppPalette.text)
-                                Text("Loan / EMI")
-                                    .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                            }
-                            Spacer()
-                            Text(money(number(item["balance"] ?? item["amount"])))
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(number(item["balance"] ?? item["amount"]) < 0 ? AppPalette.pink : AppPalette.text)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppPalette.muted)
-                        }
-                        .padding(12)
-                        if index < store.loans.count - 1 { rowDivider.padding(.leading, 72) }
-                    }
-                }
-                .nativeCard()
+            if !store.loans.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "car.side.fill").foregroundStyle(AppPalette.pink)
+                    Text("Loans & EMIs").font(.system(size: 10, weight: .medium))
+                    Spacer()
+                    Text(money(store.loans.reduce(0) { $0 + number($1["balance"]) })).font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.pink)
+                }.padding(.vertical, 3)
             }
-        }
-    }
-
-    private func sectionHeader(title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
-            sectionIcon(symbol, tint: AppPalette.lavender)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 17, weight: .bold))
-                Text(subtitle).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-            }
-            Spacer(minLength: 3)
-            Button(action: action) {
-                Label("Add", systemImage: "plus")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppPalette.lavender)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(AppPalette.card, in: Capsule())
-                    .overlay(Capsule().stroke(AppPalette.purple, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func sectionIcon(_ symbol: String, tint: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 21, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: 52, height: 48)
-    }
-
-    private func emptyState(title: String, subtitle: String, symbol: String) -> some View {
-        HStack(spacing: 13) {
-            Image(systemName: symbol)
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(AppPalette.lavender)
-                .frame(width: 58, height: 58)
-                .background(AppPalette.purple.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(AppPalette.purple.opacity(0.65),
-                                                                    style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
-                Text(subtitle).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .nativeCard()
-    }
-
-    private func valueRow(item: [String: Any], amountKey: String, symbol: String) -> some View {
-        HStack(spacing: 11) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(AppPalette.lavender)
-                .frame(width: 43, height: 43)
-                .background(AppPalette.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 3) {
-                Text((item["name"] as? String) ?? "Item")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.text)
-                Text((item["kind"] as? String)?.capitalized ?? (amountKey == "amount" ? "Asset / Liability" : "Loan / EMI"))
+            if assetBuckets.isEmpty && store.loans.isEmpty && store.liabilities.isEmpty {
+                Text("Add bank accounts, investments, gold, loans or other holdings.")
                     .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
             }
-            Spacer()
-            AnimatedMoneyText(amount: number(item[amountKey]), hidden: hideNetWorthValues, fontSize: 13, color: AppPalette.text)
-                .font(.system(size: 13, weight: .semibold))
-        }
-        .padding(12)
+        }.padding(13).nativeCard()
     }
 
-    private var rowDivider: some View {
-        Divider().overlay(AppPalette.stroke).padding(.horizontal, 12)
-    }
-
-    private func assetSymbol(_ item: [String: Any]) -> String {
-        switch ((item["kind"] as? String) ?? "").lowercased() {
-        case "property", "real estate", "home": "house.fill"
-        case "vehicle", "car", "bike": "car.fill"
-        case "investment", "stocks", "mutual fund": "chart.line.uptrend.xyaxis"
-        case "cash", "savings", "account": "banknote"
-        default: "square.stack.3d.up"
-        }
+    private var boraInsight: some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: "sparkles").font(.system(size: 20, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Bora AI Insight").font(.system(size: 12, weight: .bold))
+                Text(netWorth >= 0 ? "Your recorded assets are currently higher than your listed liabilities. Keep balances updated for a clearer net-worth picture." : "Your recorded liabilities are higher than your assets. Review outstanding balances and repayment progress.")
+                    .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+            }
+        }.padding(13).nativeCard()
     }
 }
+
 
 private struct NetWorthTrendLine: Shape {
     func path(in rect: CGRect) -> Path {
