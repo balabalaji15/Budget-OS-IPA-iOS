@@ -4827,6 +4827,13 @@ private struct SpendingCategory: Identifiable {
     var id: String { name }
 }
 
+private struct CategoryTrendPoint: Identifiable {
+    let month: String
+    let category: String
+    let amount: Double
+    var id: String { "\(category)-\(month)" }
+}
+
 struct SpendingScreen: View {
     @EnvironmentObject private var store: BudgetStore
     let onRefresh: () async -> Void
@@ -4872,6 +4879,39 @@ struct SpendingScreen: View {
             return MonthlySpendBar(label: date.formatted(.dateTime.month(.abbreviated)), amount: amount, selected: offset == 0)
         }
     }
+    private var categoryTrendPoints: [CategoryTrendPoint] {
+        let count = trendWindow == "Last 12 Months" ? 12 : 6
+        let months: [(key: String, label: String)] = (0..<count).reversed().compactMap { offset in
+            guard let date = Calendar.current.date(byAdding: .month, value: -offset, to: store.selectedMonth) else { return nil }
+            let parts = Calendar.current.dateComponents([.year, .month], from: date)
+            let key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+            return (key, date.formatted(.dateTime.month(.abbreviated)))
+        }
+
+        var totalsByCategory: [String: [String: Double]] = [:]
+        for entry in store.entries where (entry["type"] as? String) == "expense" {
+            let dateKey = entry["date"] as? String ?? ""
+            let monthKey = String(dateKey.prefix(7))
+            guard months.contains(where: { $0.key == monthKey }) else { continue }
+            let category = entry["category"] as? String ?? "Other"
+            totalsByCategory[category, default: [:]][monthKey, default: 0] += number(entry["amount"])
+        }
+
+        let topCategories = totalsByCategory.map { name, monthlyTotals in
+            (name: name, total: monthlyTotals.values.reduce(0, +))
+        }.sorted { $0.total > $1.total }.prefix(5).map(\.name)
+
+        return months.flatMap { month in
+            topCategories.map { category in
+                CategoryTrendPoint(
+                    month: month.label,
+                    category: category,
+                    amount: totalsByCategory[category]?[month.key] ?? 0
+                )
+            }
+        }
+    }
+
     private var monthlyValues: [Double] { trendMonths.map(\.amount) }
     private var highestMonth: Double { monthlyValues.max() ?? 0 }
     private var lowestMonth: Double { monthlyValues.filter { $0 > 0 }.min() ?? 0 }
@@ -5223,19 +5263,34 @@ struct SpendingScreen: View {
                     }.font(.system(size: 9, weight: .medium))
                 }.padding(13).nativeCard()
             } else {
-                VStack(alignment: .leading, spacing: 11) {
-                    ForEach(Array(spentByCategory.prefix(6).enumerated()), id: \.offset) { _, item in
-                        HStack(spacing: 7) {
-                            Text(item.icon).frame(width: 25)
-                            Text(item.name).font(.system(size: 10)).lineLimit(1)
-                            GeometryReader { proxy in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(AppPalette.track)
-                                    Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(highestMonth > 0 ? min(1, item.amount / max(highestMonth, item.amount)) : 0))
-                                }
-                            }.frame(height: 7)
-                            Text(money(item.amount)).font(.system(size: 9, weight: .bold)).frame(width: 60, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Category spending across \(trendWindow.lowercased())")
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    if categoryTrendPoints.isEmpty {
+                        EmptyCard(text: "No category spending history is available for this period yet.")
+                    } else {
+                        Chart(categoryTrendPoints) { point in
+                            LineMark(
+                                x: .value("Month", point.month),
+                                y: .value("Spent", point.amount),
+                                series: .value("Category", point.category)
+                            )
+                            .foregroundStyle(by: .value("Category", point.category))
+                            .interpolationMethod(.catmullRom)
+                            .lineStyle(StrokeStyle(lineWidth: 2.2))
+                            PointMark(
+                                x: .value("Month", point.month),
+                                y: .value("Spent", point.amount)
+                            )
+                            .foregroundStyle(by: .value("Category", point.category))
+                            .symbolSize(28)
                         }
+                        .chartLegend(position: .bottom, spacing: 8)
+                        .chartYAxis { AxisMarks(position: .leading) }
+                        .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(AppPalette.muted) } }
+                        .frame(height: 205)
+                        Text("Showing up to five highest-spending categories in the selected period.")
+                            .font(.system(size: 9)).foregroundStyle(AppPalette.muted)
                     }
                 }.padding(13).nativeCard()
             }
