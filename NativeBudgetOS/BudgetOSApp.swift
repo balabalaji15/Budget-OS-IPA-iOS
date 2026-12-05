@@ -1936,6 +1936,34 @@ struct SettingsSectionCard<Content: View>: View {
     }
 }
 
+private struct QuickAddLiquidConnector: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            Canvas { context, size in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                var strand = Path()
+                strand.move(to: CGPoint(x: size.width * 0.96, y: size.height * 1.02))
+                strand.addCurve(
+                    to: CGPoint(x: size.width * 0.83, y: size.height * 0.58),
+                    control1: CGPoint(x: size.width * (0.91 + sin(time * 1.4) * 0.035),
+                                      y: size.height * 0.88),
+                    control2: CGPoint(x: size.width * (0.78 + cos(time * 1.1) * 0.045),
+                                      y: size.height * 0.76)
+                )
+                context.drawLayer { layer in
+                    layer.addFilter(.blur(radius: 13))
+                    layer.stroke(strand, with: .color(AppPalette.purple.opacity(0.48)),
+                                 style: StrokeStyle(lineWidth: 31, lineCap: .round))
+                }
+                context.stroke(strand, with: .color(AppPalette.lavender.opacity(0.22)),
+                               style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct QuickAddLiquidMetaballs: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
@@ -2009,6 +2037,9 @@ struct QuickAddMenuScreen: View {
         .background {
             ZStack {
                 AppPalette.background
+                QuickAddLiquidConnector()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .opacity(0.82)
                 RoundedRectangle(cornerRadius: 30, style: .continuous)
                     .fill(.ultraThinMaterial)
                     .matchedGeometryEffect(id: "bora.quick.add.liquid.surface", in: quickAddNamespace)
