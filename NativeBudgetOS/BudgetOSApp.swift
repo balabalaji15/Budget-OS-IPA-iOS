@@ -3746,6 +3746,7 @@ struct DashboardScreen: View {
     private var monthlyOutBudget: Double {
         monthlyOutCategories.reduce(0) { $0 + store.budgetAmount(for: $1) }
     }
+    private var budgetBalance: Double { fixedCommitmentTotal + monthlyOutBudget }
     private var remaining: Double { store.monthlyIncome - store.expenses }
     private var allocatedBudget: Double {
         expenseCategories.reduce(0) { $0 + store.budgetAmount(for: $1) }
@@ -3864,7 +3865,7 @@ struct DashboardScreen: View {
                 Spacer(minLength: 4)
                 Rectangle().fill(.white.opacity(0.4)).frame(width: 1, height: 15)
                 Spacer(minLength: 4)
-                Label("Budget balance \(money(remaining))", systemImage: "arrow.up.right")
+                Label("Budget balance \(money(budgetBalance))", systemImage: "arrow.up.right")
             }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
         }
         .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
@@ -3901,18 +3902,15 @@ struct DashboardScreen: View {
     }
 
     private func dashboardMetric(_ title: String, _ amount: String, _ symbol: String, _ tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            if title == "Income" {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            action()
+        } label: {
             VStack(spacing: 7) {
                 Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint)
                     .frame(width: 29, height: 29).background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(alignment: .topTrailing) {
-                        if title == "Income" {
-                            Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(AppPalette.lavender)
-                                .offset(x: 7, y: -6)
-                        }
-                    }
                 Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.text)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text(title == "Income" && hideIncomeValue ? "••••" : amount)
@@ -4029,28 +4027,35 @@ struct DashboardScreen: View {
     }
 
     private var budgetHealthCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             Label("Budget Health", systemImage: "scope")
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
             Spacer(minLength: 0)
             ZStack {
-                Circle().trim(from: 0, to: 0.5)
-                    .stroke(AppPalette.track, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(180))
-                    .scaleEffect(x: 1.9, y: 1)
-                Circle().trim(from: 0, to: 0.5 * budgetHealth / 100)
-                    .stroke(LinearGradient(colors: [AppPalette.purple, AppPalette.lavender], startPoint: .leading, endPoint: .trailing),
-                            style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(180))
-                    .scaleEffect(x: 1.9, y: 1)
+                SemiCircularGaugeArc(progress: 1)
+                    .stroke(AppPalette.track, style: StrokeStyle(lineWidth: 11, lineCap: .round))
+                SemiCircularGaugeArc(progress: CGFloat(budgetHealth / 100))
+                    .stroke(
+                        LinearGradient(colors: [AppPalette.purple, AppPalette.lavender],
+                                       startPoint: .leading, endPoint: .trailing),
+                        style: StrokeStyle(lineWidth: 11, lineCap: .round)
+                    )
                 VStack(spacing: 2) {
-                    Text("\(Int(budgetHealth))%").font(.system(size: 21, weight: .bold, design: .rounded))
-                    Text(budgetHealth >= 45 ? "On Track" : "Needs Care").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    Text("\(Int(budgetHealth))%")
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text)
+                    Text(budgetHealth >= 45 ? "On Track" : "Needs Care")
+                        .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
                 }
+                .offset(y: 12)
             }
-            .frame(width: 130, height: 64)
+            .frame(maxWidth: .infinity)
+            .frame(height: 78)
             Spacer(minLength: 0)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(12).nativeCard()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .nativeCard()
     }
 
     private var recentActivityCard: some View {
@@ -4083,6 +4088,20 @@ struct DashboardScreen: View {
                 }
             }
         }.padding(13).nativeCard()
+    }
+}
+
+private struct SemiCircularGaugeArc: Shape {
+    var progress: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var arc = Path()
+        let start = CGPoint(x: rect.minX + rect.width * 0.045, y: rect.minY + rect.height * 0.84)
+        let end = CGPoint(x: rect.maxX - rect.width * 0.045, y: rect.minY + rect.height * 0.84)
+        let control = CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.30)
+        arc.move(to: start)
+        arc.addQuadCurve(to: end, control: control)
+        return arc.trimmedPath(from: 0, to: max(0, min(1, progress)))
     }
 }
 
@@ -4831,9 +4850,10 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isAtTop = true
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // A long finger drag maps to a deliberately short visual reveal.
-    private let triggerDistance: CGFloat = 142
-    private let headerHeight: CGFloat = 94
+    // A damped pull requires a deliberate downward gesture; quick flicks do not trigger it.
+    private let triggerDistance: CGFloat = 238
+    private let headerHeight: CGFloat = 184
+    private let pullResistance: CGFloat = 0.32
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -4843,35 +4863,46 @@ struct CloudRefreshableScrollView<Content: View>: View {
                         key: CloudRefreshOffsetPreferenceKey.self,
                         value: proxy.frame(in: .named("BORARefreshScroll")).minY
                     )
-                }.frame(height: 0)
+                }
+                .frame(height: 0)
 
                 if refreshHeaderHeight > 0.5 {
-                    CloudRefreshAnimation(isRefreshing: isRefreshing)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: refreshHeaderHeight)
-                        .transition(.identity)
+                    CloudRefreshAnimation(
+                        isArmed: maxRawPull >= triggerDistance,
+                        isRefreshing: isRefreshing
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: refreshHeaderHeight)
+                    .transition(.identity)
                 }
                 content()
             }
         }
         .coordinateSpace(name: "BORARefreshScroll")
-        .animation(.easeOut(duration: 0.22), value: refreshHeaderHeight)
+        .animation(.interactiveSpring(response: 0.40, dampingFraction: 0.86), value: refreshHeaderHeight)
         .onPreferenceChange(CloudRefreshOffsetPreferenceKey.self) { value in
             isAtTop = value >= -1
-            if !isDragging { pullDistance = max(0, min(headerHeight, value * 0.44)) }
+            if !isDragging {
+                pullDistance = max(0, min(headerHeight, value * pullResistance))
+            }
         }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 8)
+            DragGesture(minimumDistance: 10)
                 .onChanged { gesture in
                     if !isDragging {
                         isDragging = true
                         maxRawPull = 0
                     }
                     guard isAtTop, gesture.translation.height > 0, !isRefreshing else { return }
-                    let raw = gesture.translation.height
+
+                    let raw = max(0, gesture.translation.height)
                     maxRawPull = max(maxRawPull, raw)
-                    pullDistance = min(headerHeight, raw * 0.46)
-                    refreshHeaderHeight = min(headerHeight, pullDistance)
+
+                    // Resistance keeps the liquid surface moving smoothly even with a fast finger drag.
+                    let dampedPull = min(headerHeight, raw * pullResistance)
+                    pullDistance = dampedPull
+                    refreshHeaderHeight = dampedPull
+
                     if raw >= triggerDistance && !didTriggerPullHaptic {
                         didTriggerPullHaptic = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -4882,14 +4913,17 @@ struct CloudRefreshableScrollView<Content: View>: View {
                 .onEnded { _ in
                     let shouldRefresh = isAtTop && maxRawPull >= triggerDistance && !isRefreshing
                     isDragging = false
+
                     if shouldRefresh {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         Task { await runRefresh() }
                     } else {
-                        refreshHeaderHeight = 0
-                        pullDistance = 0
-                        maxRawPull = 0
-                        didTriggerPullHaptic = false
+                        withAnimation(.interactiveSpring(response: 0.46, dampingFraction: 0.88)) {
+                            refreshHeaderHeight = 0
+                            pullDistance = 0
+                            maxRawPull = 0
+                            didTriggerPullHaptic = false
+                        }
                     }
                 }
         )
@@ -4899,17 +4933,23 @@ struct CloudRefreshableScrollView<Content: View>: View {
     private func runRefresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
-        refreshHeaderHeight = headerHeight
+        withAnimation(.spring(response: 0.52, dampingFraction: 0.84)) {
+            refreshHeaderHeight = headerHeight
+        }
+
         let startedAt = Date()
         await onRefresh()
         let elapsed = Date().timeIntervalSince(startedAt)
-        let minimumDisplayTime = 0.95
+        let minimumDisplayTime = 1.05
         if elapsed < minimumDisplayTime {
             try? await Task.sleep(nanoseconds: UInt64((minimumDisplayTime - elapsed) * 1_000_000_000))
         }
+
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        refreshHeaderHeight = 0
-        try? await Task.sleep(nanoseconds: 250_000_000)
+        withAnimation(.interactiveSpring(response: 0.48, dampingFraction: 0.88)) {
+            refreshHeaderHeight = 0
+        }
+        try? await Task.sleep(nanoseconds: 360_000_000)
         isRefreshing = false
         pullDistance = 0
         maxRawPull = 0
@@ -4918,42 +4958,140 @@ struct CloudRefreshableScrollView<Content: View>: View {
 }
 
 private struct CloudRefreshAnimation: View {
+    let isArmed: Bool
     let isRefreshing: Bool
     @State private var rotation = 0.0
+    @State private var glow = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(AppPalette.purple.opacity(0.14)).frame(width: 34, height: 34)
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppPalette.lavender)
-                    .rotationEffect(.degrees(rotation))
+        GeometryReader { proxy in
+            let size = proxy.size
+            let orbSize: CGFloat = isRefreshing ? 66 : 58
+            let orbCenterY = isRefreshing ? size.height * 0.36 : size.height * 0.70
+
+            ZStack(alignment: .top) {
+                CloudLiquidPullShape()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(hex: 0x22104C).opacity(0.98),
+                                Color(hex: 0x5123A1).opacity(0.94),
+                                Color(hex: 0x152D73).opacity(0.92)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay {
+                        CloudLiquidPullShape()
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color(hex: 0xD878FF).opacity(0.8),
+                                             Color(hex: 0x43BDF5).opacity(0.56),
+                                             Color(hex: 0xD878FF).opacity(0.34)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                lineWidth: 1.3
+                            )
+                    }
+                    .shadow(color: AppPalette.purple.opacity(0.32), radius: 20, y: 8)
+
+                if isArmed || isRefreshing {
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .overlay(Circle().fill(AppPalette.purple.opacity(0.24)))
+                        .overlay(Circle().stroke(.white.opacity(0.42), lineWidth: 1))
+                        .frame(width: orbSize, height: orbSize)
+                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.34)), in: Circle())
+                        .shadow(color: AppPalette.purple.opacity(glow ? 0.72 : 0.38),
+                                radius: glow ? 22 : 12, y: 0)
+                        .overlay {
+                            Image(systemName: isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down")
+                                .font(.system(size: isRefreshing ? 24 : 21, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .rotationEffect(.degrees(isRefreshing ? rotation : 0))
+                        }
+                        .position(x: size.width / 2, y: orbCenterY)
+                        .transition(.scale(scale: 0.72).combined(with: .opacity))
+                }
+
+                if isRefreshing {
+                    VStack(spacing: 3) {
+                        Text("Syncing BORA…")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                        Text("Updating your data securely")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.76))
+                        ProgressView()
+                            .tint(.white)
+                            .scaleEffect(0.75)
+                            .padding(.top, 2)
+                    }
+                    .position(x: size.width / 2, y: size.height * 0.80)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(isRefreshing ? "Syncing BORA…" : "Release to sync")
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                Text(isRefreshing ? "Updating your data securely" : "Pull down gently")
-                    .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .animation(.spring(response: 0.42, dampingFraction: 0.82), value: isArmed)
+            .animation(.spring(response: 0.48, dampingFraction: 0.84), value: isRefreshing)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+                    glow = true
+                }
+                if isRefreshing {
+                    withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
+                        rotation = 360
+                    }
+                }
             }
-            Spacer()
-            if isRefreshing {
-                ProgressView().tint(AppPalette.lavender).scaleEffect(0.82)
+            .onChange(of: isRefreshing) { _, active in
+                if active {
+                    rotation = 0
+                    withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
+                        rotation = 360
+                    }
+                } else {
+                    rotation = 0
+                }
             }
         }
-        .padding(.horizontal, 17)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppPalette.background.opacity(0.94))
-        .onAppear {
-            withAnimation(.linear(duration: 2.0).repeatForever(autoreverses: false)) { rotation = 360 }
-        }
-        .onChange(of: isRefreshing) { _, active in
-            if active { rotation = 0 }
-        }
-        .accessibilityLabel(isRefreshing ? "Syncing BORA" : "Release to sync")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isRefreshing ? "Syncing BORA" : (isArmed ? "Release to sync" : "Pull to refresh"))
     }
 }
 
+private struct CloudLiquidPullShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = rect.midX
+        let neck: CGFloat = min(34, rect.width * 0.075)
+        let bulbWidth: CGFloat = min(78, rect.width * 0.18)
+        let bottomY = rect.height * 0.78
+
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: center - neck, y: rect.minY))
+        path.addCurve(
+            to: CGPoint(x: center - bulbWidth / 2, y: bottomY),
+            control1: CGPoint(x: center - neck * 0.82, y: rect.height * 0.38),
+            control2: CGPoint(x: center - bulbWidth / 2, y: rect.height * 0.60)
+        )
+        path.addQuadCurve(
+            to: CGPoint(x: center + bulbWidth / 2, y: bottomY),
+            control: CGPoint(x: center, y: rect.height * 1.08)
+        )
+        path.addCurve(
+            to: CGPoint(x: center + neck, y: rect.minY),
+            control1: CGPoint(x: center + bulbWidth / 2, y: rect.height * 0.60),
+            control2: CGPoint(x: center + neck * 0.82, y: rect.height * 0.38)
+        )
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.closeSubpath()
+        return path
+    }
+}
 
 private struct DailySpendPoint: Identifiable {
     let day: String
