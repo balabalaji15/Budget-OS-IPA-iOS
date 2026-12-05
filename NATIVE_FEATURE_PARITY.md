@@ -1,70 +1,103 @@
-# BudgetOS Native iOS Feature Parity
+# BORA Native iOS — Screenshot Parity & Feature Inventory
 
-This inventory is derived from the original `main` branch source files:
-- `index.html`
-- `ios-feature-pack.js`
-- `ios-reference-layer.js`
-- `drive-sync.js`
+This checklist is based on the ten screenshot references supplied for the BORA iOS redesign. The screenshots define the visual hierarchy and interaction model; app data remains driven by the user's existing local records.
 
-The native iOS branch must preserve behavior and data semantics while replacing the HTML/CSS/JavaScript presentation and runtime with SwiftUI and native iOS APIs. Do not modify the main branch.
+## Architecture and preservation requirements
 
-## Existing core data contract
+- [x] Primary app UI implemented with SwiftUI rather than a WKWebView/HTML wrapper.
+- [x] Native Swift Charts used for category distribution, month trends and budget visuals.
+- [x] Native iOS Liquid Glass effects applied to key navigation and selection controls, with purple/cyan/pink tinting.
+- [x] Existing local-first data store and database key `budgetos-local-v1` retained.
+- [x] Existing Google account / Keychain / Google Drive backup and restore services left in place.
+- [x] Existing Bora AI and Gemini assistant layer left in place.
+- [x] BORA visible branding retained while legacy internal persistence and project identifiers are preserved.
+- [ ] Xcode archive and physical-device interaction/visual comparison completed after these source changes.
 
-The original local database key is `budgetos-local-v1` (with legacy read fallback `budgetos-webview-v3`). The base database contains:
-- `income`
-- `categories[]`: id, name, kind (expense/saving), budget, icon, group, and optional fixedEnabled/dueDay metadata
-- `entries[]`: date, type, category, amount, note, paymentMethod, plus IDs and optional metadata
-- `loans[]`
-- `assets[]`
-- `liabilities[]`
-- `settings`: animations, glow, smooth and additional UI settings
-- `theme`, `profile`
+## Screen-by-screen checklist
 
-The iOS feature pack extends this database with:
-- `goals[]`
-- `recurringPayments[]`
-- `paymentCards[]` (nickname/issuer/network/last4/limit/used only; never full PAN/CVV/PIN)
-- `bankAccounts[]`
-- `chatHistory[]`
-- `jarvisMemory[]`
-- `onboarding`, `auth`, and Android-import metadata
+### 1. Home dashboard
+- [x] Greeting/title and month selector.
+- [x] Remaining balance hero card with hide/show.
+- [x] Income, spent, commitments and monthly-out metric cards.
+- [x] Gemini and Bora AI shortcuts.
+- [x] Monthly spending chart with this/last month comparison.
+- [x] Top expense categories.
+- [x] Budget-health gauge.
+- [x] Recent activity with route to complete spending history.
 
-## Screen and behavior parity checklist
+### 2. Commitments and Monthly Out detail sheets
+- [x] Dedicated native detail sheet for each summary card.
+- [x] Total allocation, spent/used progress and remaining calculation.
+- [x] Category rows and EMI/loan summary rows for commitments.
 
-### Primary navigation
-- [ ] Home dashboard: month selector, income/spending/remaining, fixed commitments, other category budgets, monthly overview, budget-use and savings-progress indicators, EMI and bill counts.
-- [ ] Budget: all/expense/saving filters; category cards; add/edit/delete category; category name, icon, type, budget, group, fixed commitment and due-day settings.
-- [ ] Quick Add: transaction, income, expense, category, loan and fixed-bill actions.
-- [ ] Spending: month selection, overview, transaction list, six-month trend chart, month comparison, category breakdown and totals.
-- [ ] Net Worth: net worth calculation, assets/liabilities totals and expandable Accounts, Investments, EMIs & Loans sections.
-- [ ] EMI Tracker: loan cards, add/edit/delete loan, active/closed filters, repayment progress and loan metadata.
-- [ ] Jarvis: chat history, quick prompts, voice input, local memory/remember command and finance-aware answers.
-- [ ] Insights: locally computed financial suggestions.
-- [ ] Settings and Appearance: profile, dark/light theme, accent colors, notifications, backup/restore, manage data, app lock, about, animation/glow/smooth and UI/text scale preferences.
-- [ ] More: EMI, Jarvis, Insights, Settings and Appearance routes.
+### 3. Budget — By Category
+- [x] Month selector and monthly budget summary.
+- [x] Spent/remaining/allocated summary and usage ring.
+- [x] Category icon, budget, spent, progress, remaining and edit route.
+- [x] Add/edit category route.
 
-### Additional feature pack
-- [ ] First-run onboarding: profile name, monthly income, category selection/budgets, priority and skip/resume behavior.
-- [ ] Savings goals: create/edit/delete and target/saved progress.
-- [ ] Recurring payments: create, pause/resume, frequency and due day.
-- [ ] Payment cards: add/remove safe card references; store last four digits only.
-- [ ] Budget Coach and monthly report.
-- [ ] Transaction CSV export.
-- [ ] Standard local backup export/import.
-- [ ] Full Android backup import, including monthly transactions, categories, loans, assets, liabilities, goals and safe payment-card metadata.
-- [ ] Google Drive backup/restore, sign-in, token refresh and disconnect.
+### 4. Budget — By Type
+- [x] Commitments, Monthly Out, Savings, Investment and Emergency group summaries.
+- [x] Group budgets, spent totals, counts and remaining amounts.
+- [x] Route back to category-level detail.
 
-## Native implementation requirements
+### 5. Budget — Insights
+- [x] Remaining, total spent, monthly budget and previous-month comparison.
+- [x] Spending by type chart and category breakdown.
+- [x] Budget health card and locally calculated BORA insight.
 
-- SwiftUI views for every screen and sheet; no WKWebView, HTML, CSS or JavaScript in the shipped app.
-- Native safe-area-aware layout, scrolling and navigation; no fixed pixel viewport hacks or duplicate safe-area insets.
-- Local-first persistence with explicit versioned JSON migration preserving existing data. Do not reset or overwrite existing user data during migration.
-- Swift Charts for spending trends/comparison and progress visuals.
-- Keychain for OAuth tokens and URLSession for Drive APIs; replace Tauri-only auth/http/secure-keystore dependencies with native equivalents.
-- Native file importer/exporter and share sheet for backups/CSV.
-- Preserve existing calculation rules and date/month behavior.
-- Use fictional placeholder data only in previews and screenshots.
+### 6. Spending — Overview
+- [x] Total spent, budget usage, remaining amount and average per day.
+- [x] Spending by category chart/list.
+- [x] Recent transactions.
+- [x] Spending insight and BORA tip.
 
-## Current status
+### 7. Spending — Transactions
+- [x] Search by category/note.
+- [x] Filter by all, commitments, monthly out, savings, investment, emergency and income.
+- [x] Sort by transaction date.
+- [x] Transaction type, date, category/note and amount.
+- [x] Load-more pagination and income/expense/net totals.
 
-The current branch still contains a SwiftUI shell around WKWebView. That is not feature parity and is not an acceptable final implementation. This checklist is the acceptance gate for the native rewrite. A successful archive alone does not mean the migration is complete; each applicable item must be implemented and tested.
+### 8. Spending — Trends
+- [x] Spending Trend and Category Trend selector.
+- [x] Monthly expense chart with budget reference.
+- [x] Six- and twelve-month display options.
+- [x] Average/day, highest and lowest values.
+- [x] Spending distribution chart.
+
+### 9. Net Worth and Accounts & Holdings
+- [x] Assets, liabilities, equity/net worth and growth summary.
+- [x] Net-worth history snapshots and trend line.
+- [x] Assets and liabilities distribution cards.
+- [x] Bank Accounts, Investments, Gold, Other Assets, Loans & EMIs, and Other Liabilities sections.
+- [x] All/Assets/Liabilities filters and search.
+- [x] Add/edit/delete bank accounts with account type, bank name, last four digits, balance and Include in Net Worth toggle.
+- [x] Add/edit/delete investments, gold and other assets.
+- [x] Add/edit/delete other liabilities.
+- [x] Add/edit/delete loans with principal, outstanding balance, EMI, tenure, paid count, interest rate and dates.
+- [x] Management feature row for account/holding edits, classification, current value updates, EMI progress and net-worth updates.
+
+### 10. Add New quick action sheet
+- [x] Large Income and Expense actions.
+- [x] Category, Commitment and Asset/Loan actions.
+- [x] Native presentation sheet with Liquid Glass/tinted surfaces.
+
+## Theme and native interaction checklist
+- [x] Light mode, Dark mode and Pure Black mode option.
+- [x] Existing accent styles preserved.
+- [x] Native Liquid Glass floating dock: Home, Budget, Spending and Net Worth.
+- [x] Separate purple Add button.
+- [x] Native selected-tab animation and touch feedback.
+- [x] Compact, slow/eased pull-to-refresh with a short reveal distance.
+- [x] Compact syncing indicator and BORA sync status.
+- [ ] Verify Light theme contrast on each screen using an iPhone build.
+- [ ] Compare layout, spacing, type scale, icon placement and all sheet states against supplied screenshots on-device.
+- [ ] Confirm all flows with live local data and Google Drive account sync.
+
+## Data rules
+
+- Use existing records for totals, charts, category names, loans, holdings and recent transactions.
+- Do not seed the financial amounts visible in the reference screenshots into a real user database.
+- Preserve historical local data and existing cloud-login/backup identity.
+- Net-worth snapshots are retained in the existing store and written only when the monthly aggregate values change.
