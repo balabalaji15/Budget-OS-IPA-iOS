@@ -1936,6 +1936,31 @@ struct SettingsSectionCard<Content: View>: View {
     }
 }
 
+private struct QuickAddLiquidMetaballs: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            Canvas { context, size in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                context.drawLayer { layer in
+                    layer.addFilter(.blur(radius: 19))
+                    layer.addFilter(.alphaThreshold(min: 0.43, color: AppPalette.lavender))
+                    for index in 0..<4 {
+                        let phase = time * (0.72 + Double(index) * 0.09) + Double(index) * 1.55
+                        let x = size.width * (0.18 + Double(index) * 0.22) + sin(phase) * 24
+                        let y = size.height * (0.48 + cos(phase * 0.82) * 0.22)
+                        let diameter = CGFloat(48 + (index % 2) * 17)
+                        let blob = CGRect(x: x - diameter / 2, y: y - diameter / 2,
+                                          width: diameter, height: diameter)
+                        layer.fill(Path(ellipseIn: blob), with: .color(.white))
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct QuickAddMenuScreen: View {
     @Environment(\.dismiss) private var dismiss
     let quickAddNamespace: Namespace.ID
@@ -1987,6 +2012,9 @@ struct QuickAddMenuScreen: View {
                 RoundedRectangle(cornerRadius: 30, style: .continuous)
                     .fill(.ultraThinMaterial)
                     .matchedGeometryEffect(id: "bora.quick.add.liquid.surface", in: quickAddNamespace)
+                QuickAddLiquidMetaballs()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .opacity(0.62)
                 RadialGradient(colors: [AppPalette.purple.opacity(0.26), .clear], center: .topLeading, startRadius: 10, endRadius: 430)
                 RadialGradient(colors: [Color(hex: 0x123D86).opacity(0.18), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
                 RadialGradient(colors: [Color(hex: 0xA62DCC).opacity(0.16), .clear], center: .bottomLeading, startRadius: 0, endRadius: 390)
