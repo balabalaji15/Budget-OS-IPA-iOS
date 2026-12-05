@@ -363,6 +363,22 @@ final class BudgetStore: ObservableObject {
         persist()
     }
 
+    func updateLoan(_ id: String, name: String, principal: Double, balance: Double, emi: Double, paid: Int, total: Int, rate: Double, start: String, end: String) {
+        var rows = loans
+        guard let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
+        rows[index]["name"] = name
+        rows[index]["amount"] = principal
+        rows[index]["balance"] = balance
+        rows[index]["emi"] = emi
+        rows[index]["paid"] = paid
+        rows[index]["total"] = total
+        rows[index]["interestRate"] = rate
+        rows[index]["startDate"] = start
+        rows[index]["endDate"] = end
+        db["loans"] = rows
+        persist()
+    }
+
     func deleteLoan(_ id: String) {
         db["loans"] = loans.filter { ($0["id"] as? String) != id }
         persist()
@@ -6257,12 +6273,22 @@ private struct HoldingEditorSheet: View {
     @State private var amount = ""
     @State private var assetKind = "investment"
     @State private var includeInNetWorth = true
+    @State private var principal = ""
+    @State private var balance = ""
+    @State private var emi = ""
+    @State private var paidCount = 0
+    @State private var tenureMonths = 12
+    @State private var interestRate = ""
+    @State private var loanStartDate = Date()
+    @State private var loanEndDate = Calendar.current.date(byAdding: .month, value: 12, to: Date()) ?? Date()
     @State private var showDeleteConfirmation = false
     private var isEditing: Bool { target.recordID != nil }
     private var title: String { isEditing ? "Update \(target.kind.title)" : "Add \(target.kind.title)" }
     private var valid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        (Double(amount) ?? -1) >= 0 && (target.kind != .bankAccount || last4.count <= 4)
+        (target.kind == .loan
+            ? ((Double(principal) ?? 0) > 0 && (Double(balance) ?? -1) >= 0 && (Double(emi) ?? 0) >= 0 && tenureMonths > 0)
+            : ((Double(amount) ?? -1) >= 0 && (target.kind != .bankAccount || last4.count <= 4)))
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -6283,7 +6309,44 @@ private struct HoldingEditorSheet: View {
                             .textInputAutocapitalization(.words).textFieldStyle(.plain)
                     }
                     Divider().overlay(AppPalette.stroke)
-                    if target.kind == .bankAccount {
+                    if target.kind == .loan {
+                        row("Original Principal (₹)", "indianrupeesign.circle") {
+                            TextField("Loan amount", text: $principal).keyboardType(.decimalPad).textFieldStyle(.plain)
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("Outstanding Balance (₹)", "wallet.pass") {
+                            TextField("Remaining balance", text: $balance).keyboardType(.decimalPad).textFieldStyle(.plain)
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("Monthly EMI (₹)", "calendar") {
+                            TextField("EMI amount", text: $emi).keyboardType(.decimalPad).textFieldStyle(.plain)
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("EMIs Paid", "checkmark.circle") {
+                            Stepper("\(paidCount) / \(tenureMonths)", value: $paidCount, in: 0...max(1, tenureMonths)).labelsHidden()
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("Loan Tenure", "hourglass") {
+                            Picker("Loan Tenure", selection: $tenureMonths) {
+                                ForEach([3, 6, 9, 12, 18, 24, 36, 48, 60, 72, 84, 120], id: \.self) { months in
+                                    Text("\(months) months").tag(months)
+                                }
+                            }.pickerStyle(.menu).tint(AppPalette.text)
+                                .onChange(of: tenureMonths) { _, value in paidCount = min(paidCount, value) }
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("Interest Rate p.a. (%)", "percent") {
+                            TextField("Rate", text: $interestRate).keyboardType(.decimalPad).textFieldStyle(.plain)
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("Start Date", "calendar") {
+                            DatePicker("", selection: $loanStartDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact)
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("End Date", "flag") {
+                            DatePicker("", selection: $loanEndDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact)
+                        }
+                    } else if target.kind == .bankAccount {
                         row("Account Type", "rectangle.stack") {
                             Picker("Account Type", selection: $accountType) {
                                 Text("Savings Account").tag("Savings Account")
@@ -6373,12 +6436,28 @@ private struct HoldingEditorSheet: View {
             guard let item = store.liabilities.first(where: { ($0["id"] as? String) == id }) else { return }
             name = item["name"] as? String ?? ""
             amount = String(number(item["amount"]))
-        case .loan: break
+        case .loan:
+            guard let item = store.loans.first(where: { ($0["id"] as? String) == id }) else { return }
+            name = item["name"] as? String ?? ""
+            principal = String(number(item["amount"]))
+            balance = String(number(item["balance"] ?? item["amount"]))
+            emi = String(number(item["emi"]))
+            paidCount = Int(number(item["paid"]))
+            tenureMonths = max(1, Int(number(item["total"])))
+            interestRate = String(number(item["interestRate"]))
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            loanStartDate = formatter.date(from: item["startDate"] as? String ?? "") ?? Date()
+            loanEndDate = formatter.date(from: item["endDate"] as? String ?? "") ?? (Calendar.current.date(byAdding: .month, value: tenureMonths, to: loanStartDate) ?? Date())
         }
     }
     private func save() {
         let value = Double(amount) ?? 0
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
         switch target.kind {
         case .bankAccount:
             if let id = target.recordID {
@@ -6392,7 +6471,20 @@ private struct HoldingEditorSheet: View {
         case .liability:
             if let id = target.recordID { store.updateLiability(id, name: cleanName, amount: value) }
             else { store.addLiability(name: cleanName, amount: value) }
-        case .loan: break
+        case .loan:
+            let principalValue = Double(principal) ?? 0
+            let balanceValue = Double(balance) ?? principalValue
+            let emiValue = Double(emi) ?? 0
+            let rateValue = Double(interestRate) ?? 0
+            let start = formatter.string(from: loanStartDate)
+            let end = formatter.string(from: loanEndDate)
+            if let id = target.recordID {
+                store.updateLoan(id, name: cleanName, principal: principalValue, balance: balanceValue, emi: emiValue,
+                                 paid: paidCount, total: tenureMonths, rate: rateValue, start: start, end: end)
+            } else {
+                store.addLoan(name: cleanName, principal: principalValue, balance: balanceValue, emi: emiValue,
+                              paid: paidCount, total: tenureMonths, rate: rateValue, start: start, end: end)
+            }
         }
         store.recordNetWorthSnapshot()
         dismiss()
@@ -6403,7 +6495,7 @@ private struct HoldingEditorSheet: View {
         case .bankAccount: store.deleteBankAccount(id)
         case .asset: store.deleteAsset(id)
         case .liability: store.deleteLiability(id)
-        case .loan: break
+        case .loan: store.deleteLoan(id)
         }
         store.recordNetWorthSnapshot()
         dismiss()
@@ -6416,7 +6508,6 @@ private struct AccountsHoldingsScreen: View {
     @State private var searchText = ""
     @State private var showAddMenu = false
     @State private var editorTarget: HoldingEditTarget?
-    @State private var showLoanForm = false
     private var filteredBankAccounts: [[String: Any]] { store.bankAccounts.filter { matches($0["name"] as? String ?? "", filter: "Assets") } }
     private var filteredAssets: [[String: Any]] { store.assets.filter { matches($0["name"] as? String ?? "", filter: "Assets") } }
     private var filteredLiabilities: [[String: Any]] { store.liabilities.filter { matches($0["name"] as? String ?? "", filter: "Liabilities") } }
@@ -6461,7 +6552,7 @@ private struct AccountsHoldingsScreen: View {
                     section("Loans & EMIs", count: filteredLoans.count, total: filteredLoans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }, symbol: "car.side.fill", tint: AppPalette.pink) {
                         ForEach(Array(filteredLoans.enumerated()), id: \.offset) { _, item in
                             holdingRow(name: item["name"] as? String ?? "Loan", subtitle: "EMI · \(Int(number(item["total"]) - number(item["paid"]))) months left",
-                                       amount: number(item["balance"] ?? item["amount"]), symbol: "car.side.fill", tint: AppPalette.pink) { showLoanForm = true }
+                                       amount: number(item["balance"] ?? item["amount"]), symbol: "car.side.fill", tint: AppPalette.pink) { editorTarget = HoldingEditTarget(kind: .loan, recordID: item["id"] as? String) }
                         }
                     }
                 }
@@ -6500,7 +6591,7 @@ private struct AccountsHoldingsScreen: View {
         .sheet(isPresented: $showAddMenu) {
             AddNewHoldingSheet { selected in
                 switch selected {
-                case .loan: showLoanForm = true
+                case .loan: editorTarget = HoldingEditTarget(kind: .loan, recordID: nil)
                 default: editorTarget = HoldingEditTarget(kind: selected, recordID: nil)
                 }
             }
@@ -6510,11 +6601,6 @@ private struct AccountsHoldingsScreen: View {
         .sheet(item: $editorTarget) { target in
             HoldingEditorSheet(target: target).environmentObject(store)
                 .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-                .presentationCornerRadius(28).presentationBackground(AppPalette.background)
-        }
-        .sheet(isPresented: $showLoanForm) {
-            NativeFormSheet(kind: .loan).environmentObject(store).environmentObject(drive)
-                .presentationDetents([.large]).presentationDragIndicator(.visible)
                 .presentationCornerRadius(28).presentationBackground(AppPalette.background)
         }
         .navigationTitle("Accounts & Holdings").navigationBarTitleDisplayMode(.inline)
