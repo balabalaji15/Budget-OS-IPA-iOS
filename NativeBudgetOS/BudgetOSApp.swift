@@ -5122,7 +5122,7 @@ struct SpendingScreen: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment"], id: \.self) { item in
+                    ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"], id: \.self) { item in
                         Button { categoryFilter = item; visibleCount = 6 } label: {
                             Text(item).font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(categoryFilter == item ? .white : AppPalette.muted)
@@ -7673,7 +7673,7 @@ enum AppPalette {
         default: isLightTheme ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF)
         }
     }
-    static var pink: Color { isLightTheme ? Color(hex: 0xB12DB8) : Color(hex: 0xD7B9FF) }
+    static var pink: Color { isLightTheme ? Color(hex: 0xB12DB8) : Color(hex: 0xEF55C6) }
     static var green: Color { isLightTheme ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
     static var muted: Color { isLightTheme ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
     static var text: Color { isLightTheme ? Color(hex: 0x17121F) : Color(hex: 0xF7F2FF) }
