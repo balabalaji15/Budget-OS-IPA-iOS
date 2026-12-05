@@ -3132,10 +3132,30 @@ struct BudgetOSRootView: View {
                     VStack(spacing: 0) {
                         HStack(spacing: 13) {
                             Button { showAccountSheet = true } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "person.crop.circle.fill")
-                                        .font(.system(size: 20, weight: .medium))
-                                    Text("Account").font(.system(size: 12, weight: .semibold))
+                                HStack(spacing: 7) {
+                                    Group {
+                                        if let profileURL = drive.photoURL {
+                                            AsyncImage(url: profileURL) { image in
+                                                image.resizable().scaledToFill()
+                                            } placeholder: {
+                                                Image(systemName: "person.crop.circle.fill")
+                                                    .resizable().scaledToFit().foregroundStyle(AppPalette.lavender)
+                                            }
+                                        } else {
+                                            Image(systemName: "person.crop.circle.fill")
+                                                .resizable().scaledToFit().foregroundStyle(AppPalette.lavender)
+                                        }
+                                    }
+                                    .frame(width: 27, height: 27)
+                                    .clipShape(Circle())
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Account").font(.system(size: 11, weight: .semibold))
+                                        Text(drive.isSignedIn ? drive.email : "Sign in")
+                                            .font(.system(size: 9, weight: .medium))
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                            .frame(maxWidth: 112, alignment: .leading)
+                                    }
                                 }
                                 .foregroundStyle(AppPalette.lavender)
                             }
