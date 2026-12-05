@@ -447,10 +447,17 @@ private struct GoogleDriveTokens: Codable {
     var expiresAt: TimeInterval
 }
 
+struct GoogleAccountProfile: Codable, Identifiable, Equatable {
+    var email: String
+    var photoURL: String?
+    var id: String { email.lowercased() }
+}
+
 @MainActor
 final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published private(set) var email = ""
     @Published private(set) var photoURL: URL?
+    @Published private(set) var signedInAccounts: [GoogleAccountProfile] = []
     @Published private(set) var isSignedIn = false
     @Published private(set) var isBusy = false
     @Published private(set) var isWiFiAvailable = false
@@ -468,6 +475,8 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     private let mainDataName = "Main App Data.json"
     private let keychainService = "com.balabalaji.budgetos.google-drive"
     private let keychainAccount = "oauth-tokens"
+    private let accountsKey = "budgetos-google-drive-accounts-v1"
+    private let activeAccountKey = "budgetos-google-drive-active-account-v1"
     // Keychain items may survive app deletion/reinstallation. This local preference
     // records that the user explicitly connected Google in this installation.
     private let explicitConnectionKey = "budgetos-google-drive-explicit-connection-v1"
@@ -512,8 +521,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 URLQueryItem(name: "client_id", value: clientID),
                 URLQueryItem(name: "redirect_uri", value: callbackScheme + ":/oauth2redirect"),
                 URLQueryItem(name: "response_type", value: "code"),
-                // Shared Drive scope: Android and iOS must see the same canonical BORA file.
-            URLQueryItem(name: "scope", value: "openid email https://www.googleapis.com/auth/drive"),
+                URLQueryItem(name: "scope", value: "openid email https://www.googleapis.com/auth/drive"),
                 URLQueryItem(name: "access_type", value: "offline"),
                 URLQueryItem(name: "prompt", value: "select_account consent"),
                 URLQueryItem(name: "include_granted_scopes", value: "true"),
@@ -527,17 +535,76 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 .queryItems?.first(where: { $0.name == "code" })?.value else {
                 throw DriveError.missingCode
             }
-            let tokens = try makeTokens(from: await exchange(code: code, verifier: verifier), previous: readTokens())
-            saveTokens(tokens)
+
+            let response = try await exchange(code: code, verifier: verifier)
+            var tokens = try makeTokens(from: response, previous: nil)
             let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
-            email = user["email"] as? String ?? "Google account"
-            photoURL = (user["picture"] as? String).flatMap(URL.init(string:))
+            let accountEmail = (user["email"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !accountEmail.isEmpty else { throw DriveError.invalidResponse }
+
+            // Preserve a previously granted refresh token for this same Google account only.
+            if tokens.refreshToken == nil {
+                tokens.refreshToken = readTokens(for: accountEmail)?.refreshToken
+            }
+            saveTokens(tokens, for: accountEmail)
+            let profile = GoogleAccountProfile(email: accountEmail, photoURL: user["picture"] as? String)
+            var profiles = loadAccountProfiles().filter { $0.id != profile.id }
+            profiles.insert(profile, at: 0)
+            saveAccountProfiles(profiles)
+            UserDefaults.standard.set(accountEmail, forKey: activeAccountKey)
             UserDefaults.standard.set(true, forKey: explicitConnectionKey)
+
+            signedInAccounts = profiles
+            email = accountEmail
+            photoURL = profile.photoURL.flatMap(URL.init(string:))
             isSignedIn = true
-            statusMessage = "Connected as \(email). Backups are saved only when you choose Back up."
+            statusMessage = "Connected as \(email). Your other signed-in Google accounts are still available."
         } catch {
             statusMessage = "Google sign-in failed: \(error.localizedDescription)"
         }
+    }
+
+    func switchAccount(to accountEmail: String) async {
+        guard !isBusy else { return }
+        guard let saved = readTokens(for: accountEmail) else {
+            statusMessage = "This Google account needs sign-in again."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let tokens = try await currentTokens(saved)
+            let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
+            let verifiedEmail = (user["email"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard verifiedEmail.caseInsensitiveCompare(accountEmail) == .orderedSame else {
+                throw DriveError.invalidResponse
+            }
+            saveTokens(tokens, for: verifiedEmail)
+            let profile = GoogleAccountProfile(email: verifiedEmail, photoURL: user["picture"] as? String)
+            var profiles = loadAccountProfiles().filter { $0.id != profile.id }
+            profiles.insert(profile, at: 0)
+            saveAccountProfiles(profiles)
+            UserDefaults.standard.set(verifiedEmail, forKey: activeAccountKey)
+            signedInAccounts = profiles
+            email = verifiedEmail
+            photoURL = profile.photoURL.flatMap(URL.init(string:))
+            isSignedIn = true
+            statusMessage = "Switched to \(email)."
+        } catch {
+            statusMessage = "Couldn't switch Google account: \(error.localizedDescription)"
+        }
+    }
+
+    private func loadAccountProfiles() -> [GoogleAccountProfile] {
+        guard let data = UserDefaults.standard.data(forKey: accountsKey),
+              let profiles = try? JSONDecoder().decode([GoogleAccountProfile].self, from: data) else { return [] }
+        return profiles
+    }
+
+    private func saveAccountProfiles(_ profiles: [GoogleAccountProfile]) {
+        signedInAccounts = profiles
+        guard let data = try? JSONEncoder().encode(profiles) else { return }
+        UserDefaults.standard.set(data, forKey: accountsKey)
     }
 
     func backup(store: BudgetStore) async {
@@ -846,62 +913,68 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     }
 
     func disconnect(store: BudgetStore) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount
-        ]
-        SecItemDelete(query as CFDictionary)
-        UserDefaults.standard.set(false, forKey: explicitConnectionKey)
-        isSignedIn = false
-        email = ""
-        photoURL = nil
+        let activeEmail = email
+        if !activeEmail.isEmpty {
+            deleteTokens(for: activeEmail)
+            var profiles = loadAccountProfiles().filter { $0.id != activeEmail.lowercased() }
+            saveAccountProfiles(profiles)
+            if let next = profiles.first {
+                UserDefaults.standard.set(next.email, forKey: activeAccountKey)
+                Task { await switchAccount(to: next.email) }
+            } else {
+                UserDefaults.standard.removeObject(forKey: activeAccountKey)
+                UserDefaults.standard.set(false, forKey: explicitConnectionKey)
+                isSignedIn = false
+                email = ""
+                photoURL = nil
+            }
+        } else {
+            isSignedIn = false
+            email = ""
+            photoURL = nil
+        }
         store.db["auth"] = ["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())]
         store.persist(syncable: false)
-        statusMessage = "Google Drive disconnected. Local data and existing Drive backup were not deleted."
+        statusMessage = "Google account disconnected from this iPhone. Local BudgetOS data and Drive files were not deleted."
     }
 
     private func restoreSavedSession() async {
-        // Do not treat an old Keychain token as a newly authorised connection.
-        // iOS can retain Keychain records after an app is removed and reinstalled.
-        guard UserDefaults.standard.bool(forKey: explicitConnectionKey) else {
-            deleteSavedTokens()
+        signedInAccounts = loadAccountProfiles()
+        let selectedEmail = UserDefaults.standard.string(forKey: activeAccountKey)
+
+        // Migrate the previous single-account Keychain item into the new account-keyed store.
+        if selectedEmail == nil, let legacyTokens = readTokens(for: nil) {
+            do {
+                let tokens = try await currentTokens(legacyTokens)
+                let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
+                let accountEmail = (user["email"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !accountEmail.isEmpty {
+                    saveTokens(tokens, for: accountEmail)
+                    let profile = GoogleAccountProfile(email: accountEmail, photoURL: user["picture"] as? String)
+                    saveAccountProfiles([profile])
+                    UserDefaults.standard.set(accountEmail, forKey: activeAccountKey)
+                    UserDefaults.standard.set(true, forKey: explicitConnectionKey)
+                    await switchAccount(to: accountEmail)
+                    return
+                }
+            } catch {
+                // Fall through to a clean signed-out state; legacy credentials remain untouched.
+            }
+        }
+
+        guard UserDefaults.standard.bool(forKey: explicitConnectionKey),
+              let accountEmail = UserDefaults.standard.string(forKey: activeAccountKey),
+              let saved = readTokens(for: accountEmail) else {
             isSignedIn = false
             email = ""
             photoURL = nil
-            statusMessage = "Google Drive is not connected. Sign in when you are ready to sync."
+            statusMessage = "Google Drive is not connected. Sign in when you are ready."
             return
         }
-        guard let saved = readTokens() else {
-            isSignedIn = false
-            email = ""
-            photoURL = nil
-            UserDefaults.standard.set(false, forKey: explicitConnectionKey)
-            statusMessage = "Google Drive is not connected. Sign in again to use backup and sync."
-            return
-        }
-        do {
-            let tokens = try await currentTokens(saved)
-            let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
-            email = user["email"] as? String ?? "Google account"
-            photoURL = (user["picture"] as? String).flatMap(URL.init(string:))
-            isSignedIn = true
-            statusMessage = "Connected as \(email)."
-        } catch {
-            isSignedIn = false
-            email = ""
-            photoURL = nil
+        await switchAccount(to: accountEmail)
+        if !isSignedIn {
             statusMessage = "Google session expired. Sign in again to use Drive."
         }
-    }
-
-    private func deleteSavedTokens() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount
-        ]
-        SecItemDelete(query as CFDictionary)
     }
 
     private func authorizationCallback(for url: URL, expectedState: String) async throws -> URL {
@@ -1053,11 +1126,13 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         return data
     }
 
-    private func readTokens() -> GoogleDriveTokens? {
+    private func readTokens(for accountEmail: String? = nil) -> GoogleDriveTokens? {
+        let selectedEmail = accountEmail ?? UserDefaults.standard.string(forKey: activeAccountKey)
+        let itemAccount = selectedEmail.map { "oauth-tokens:\($0.lowercased())" } ?? keychainAccount
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
+            kSecAttrAccount as String: itemAccount,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -1067,18 +1142,28 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         return try? JSONDecoder().decode(GoogleDriveTokens.self, from: data)
     }
 
-    private func saveTokens(_ tokens: GoogleDriveTokens) {
+    private func saveTokens(_ tokens: GoogleDriveTokens, for accountEmail: String) {
         guard let data = try? JSONEncoder().encode(tokens) else { return }
+        let itemAccount = "oauth-tokens:\(accountEmail.lowercased())"
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount
+            kSecAttrAccount as String: itemAccount
         ]
         SecItemDelete(query as CFDictionary)
         var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(item as CFDictionary, nil)
+    }
+
+    private func deleteTokens(for accountEmail: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: "oauth-tokens:\(accountEmail.lowercased())"
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 
     private static func randomURLSafeString(byteCount: Int) -> String {
