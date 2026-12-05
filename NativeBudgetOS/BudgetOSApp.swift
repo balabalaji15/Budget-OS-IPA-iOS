@@ -5050,8 +5050,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isAtTop = true
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // A damped pull requires a deliberate downward gesture; quick flicks do not trigger it.
-    private let triggerDistance: CGFloat = 238
+    // Require a deliberate, stronger pull to prevent accidental refreshes.
+    // The capsule can stretch visibly before the release threshold is reached.
+    private let triggerDistance: CGFloat = 300
     private let headerHeight: CGFloat = 132
     private let refreshingHeaderHeight: CGFloat = 184
     private let pullResistance: CGFloat = 0.55
