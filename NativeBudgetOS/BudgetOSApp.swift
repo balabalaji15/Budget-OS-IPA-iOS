@@ -4109,8 +4109,11 @@ private struct DashboardBreakdownSheet: View {
             Capsule().fill(AppPalette.muted.opacity(0.5)).frame(width: 42, height: 5).padding(.top, 10)
             HStack(spacing: 12) {
                 Image(systemName: isCommitments ? "square.stack.3d.up.fill" : "calendar")
-                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(AppPalette.lavender)
-                    .frame(width: 48, height: 48).background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(isCommitments ? AppPalette.lavender : Color(hex: 0x57C9F4))
+                    .frame(width: 48, height: 48)
+                    .background((isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5)).opacity(0.16),
+                                in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 20, weight: .bold))
                     Text(subtitle).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
@@ -4143,7 +4146,19 @@ private struct DashboardBreakdownSheet: View {
                             Spacer()
                             Text("of \(money(store.monthlyIncome)) budget")
                         }.font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                    }.padding(15).nativeCard()
+                    }
+                    .padding(15)
+                    .background {
+                        RoundedRectangle(cornerRadius: 19, style: .continuous)
+                            .fill(LinearGradient(
+                                colors: isCommitments
+                                    ? [Color(hex: 0x38214E), Color(hex: 0x251B35), Color(hex: 0x211A2C)]
+                                    : [Color(hex: 0x1D354B), Color(hex: 0x1A2536), Color(hex: 0x191E2C)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing
+                            ))
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous)
+                        .stroke((isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5)).opacity(0.18), lineWidth: 1))
 
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -4158,7 +4173,10 @@ private struct DashboardBreakdownSheet: View {
                             Text(money(max(0, store.monthlyIncome - totalBudget)))
                                 .font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.green)
                         }
-                    }.padding(13).nativeCard()
+                    }
+                    .padding(13)
+                    .background(AppPalette.card.opacity(0.94), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
 
                     VStack(spacing: 0) {
                         ForEach(Array(items.enumerated()), id: \.offset) { index, pair in
@@ -4167,18 +4185,34 @@ private struct DashboardBreakdownSheet: View {
                             let budget = store.budgetAmount(for: item)
                             let actual = spent(name)
                             HStack(spacing: 10) {
-                                Text((item["icon"] as? String) ?? "•").font(.system(size: 21))
-                                    .frame(width: 40, height: 40).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                                Text((item["icon"] as? String) ?? "•").font(.system(size: 19))
+                                    .frame(width: 38, height: 38)
+                                    .background((isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5)).opacity(0.15),
+                                                in: RoundedRectangle(cornerRadius: 11))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(name).font(.system(size: 13, weight: .semibold))
                                     Text("Budget: \(money(budget))").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                                    ProgressView(value: budget > 0 ? min(1, actual / budget) : 0).tint(AppPalette.purple)
+                                    HStack(spacing: 5) {
+                                        GeometryReader { proxy in
+                                            ZStack(alignment: .leading) {
+                                                Capsule().fill(AppPalette.track)
+                                                Capsule()
+                                                    .fill(isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5))
+                                                    .frame(width: proxy.size.width * CGFloat(budget > 0 ? min(1, actual / budget) : 0))
+                                            }
+                                        }.frame(height: 6)
+                                        Text("\(String(format: "%.1f", budget > 0 ? min(100, actual / budget * 100) : 0))%")
+                                            .font(.system(size: 8, weight: .medium)).foregroundStyle(AppPalette.muted)
+                                            .lineLimit(1)
+                                    }
                                 }
                                 Spacer(minLength: 6)
                                 VStack(alignment: .trailing, spacing: 5) {
                                     Text(money(actual)).font(.system(size: 12, weight: .bold))
-                                    Text(money(max(0, budget - actual)) + " left").font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(actual <= budget ? AppPalette.green : AppPalette.pink)
+                                    Text(money(max(0, budget - actual)) + " Remaining")
+                                        .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
+                                        .padding(.horizontal, 8).padding(.vertical, 5)
+                                        .background(actual <= budget ? AppPalette.green.opacity(0.7) : Color(hex: 0xAA3444), in: Capsule())
                                 }
                             }.padding(12)
                             if index < items.count - 1 { Divider().overlay(AppPalette.stroke) }
