@@ -8333,6 +8333,7 @@ struct ShiftTabBar: View {
     @Binding var selection: String
     var compact: Bool = false
     var showsIcons: Bool = true
+    @Namespace private var liquidTabNamespace
 
     private func symbol(for title: String) -> String {
         switch title.lowercased() {
@@ -8369,8 +8370,11 @@ struct ShiftTabBar: View {
                     .padding(.vertical, compact ? 6 : 11)
                     .background {
                         if selection == values[index] {
-                            Capsule().fill(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9F35EE)],
-                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                            Capsule()
+                                .fill(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9F35EE)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .matchedGeometryEffect(id: "spending.liquid.tab.indicator", in: liquidTabNamespace)
+                                .glassEffect(.regular.tint(AppPalette.purple.opacity(0.22)).interactive(), in: Capsule())
                                 .shadow(color: AppPalette.purple.opacity(0.28), radius: 8, y: 3)
                         }
                     }
