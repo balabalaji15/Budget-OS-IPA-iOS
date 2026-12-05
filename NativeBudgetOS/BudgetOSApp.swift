@@ -4205,6 +4205,7 @@ struct BudgetScreen: View {
     let onEdit: (String) -> Void
     let onRefresh: () async -> Void
     @State private var selectedMode = "By Category"
+    @State private var selectedTypeFilter: String? = nil
 
     private var rows: [[String: Any]] {
         store.categories.filter { item in
@@ -4213,6 +4214,10 @@ struct BudgetScreen: View {
             return (kind == "expense" || kind == "saving") && created <= store.monthKey &&
                 ((item["budgetFrequency"] as? String ?? "monthly") != "thisMonth" || created == store.monthKey)
         }
+    }
+    private var visibleRows: [[String: Any]] {
+        guard let selectedTypeFilter else { return rows }
+        return rows.filter { typeName($0) == selectedTypeFilter }
     }
     private var totalAllocated: Double { rows.reduce(0) { $0 + store.budgetAmount(for: $1) } }
     private var totalSpent: Double { store.expenses + store.savings }
@@ -4328,8 +4333,24 @@ struct BudgetScreen: View {
 
     private var byCategoryContent: some View {
         VStack(spacing: 10) {
-            if rows.isEmpty { EmptyCard(text: "No budget categories yet. Add your first category to start allocating your money.") }
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
+            if let selectedTypeFilter {
+                HStack(spacing: 8) {
+                    Text("Showing \(selectedTypeFilter)")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                    Spacer()
+                    Button("Show All") {
+                        withAnimation(.smooth(duration: 0.28)) { self.selectedTypeFilter = nil }
+                    }
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.text)
+                    .padding(.horizontal, 11).padding(.vertical, 7)
+                    .background(AppPalette.card, in: Capsule())
+                }
+                .padding(.horizontal, 3)
+            }
+            if visibleRows.isEmpty {
+                EmptyCard(text: selectedTypeFilter == nil ? "No budget categories yet. Add your first category to start allocating your money." : "No categories are assigned to \(selectedTypeFilter ?? "this type") yet.")
+            }
+            ForEach(Array(visibleRows.enumerated()), id: \.offset) { _, item in
                 budgetCategoryRow(item)
             }
             addEditRow(title: "Add / Edit Categories", subtitle: "Create or update your budget categories", action: onAdd)
@@ -4377,7 +4398,12 @@ struct BudgetScreen: View {
     private var byTypeContent: some View {
         VStack(spacing: 10) {
             ForEach(groupSummaries) { group in
-                Button { withAnimation(.smooth(duration: 0.3)) { selectedMode = "By Category" } } label: {
+                Button {
+                    withAnimation(.smooth(duration: 0.3)) {
+                        selectedTypeFilter = group.title
+                        selectedMode = "By Category"
+                    }
+                } label: {
                     HStack(spacing: 10) {
                         Image(systemName: group.icon).font(.system(size: 21, weight: .semibold)).foregroundStyle(group.tint)
                             .frame(width: 48, height: 48).background(group.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
