@@ -3631,6 +3631,27 @@ enum NativeSheet: Identifiable, Equatable {
     }
 }
 
+
+private struct MonthlySpendBar: Identifiable {
+    let label: String
+    let amount: Double
+    let selected: Bool
+    var id: String { label }
+}
+
+private struct TopSpendItem: Identifiable {
+    let name: String
+    let icon: String
+    let amount: Double
+    let share: Double
+    var id: String { name }
+}
+
+private enum DashboardDetailKind: String, Identifiable {
+    case commitments, monthlyOut
+    var id: String { rawValue }
+}
+
 struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.openURL) private var openURL
@@ -3638,228 +3659,101 @@ struct DashboardScreen: View {
     @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
+    @State private var comparison = "This Month"
+    @State private var detailSheet: DashboardDetailKind?
 
-    private let defaultOrder = ["balance", "metrics", "assistants", "fixed", "monthlyOut", "budgetBalance"]
-    private var settings: [String: Any] { store.db["settings"] as? [String: Any] ?? [:] }
-    private var sectionOrder: [String] {
-        let saved = settings["dashboardOrder"] as? [String]
-        let order = (saved?.isEmpty == false ? saved! : defaultOrder)
-        return order.filter { ["balance", "metrics", "assistants", "fixed", "monthlyOut", "budgetBalance", "insights"].contains($0) }
+    private var expenseCategories: [[String: Any]] {
+        store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }
     }
-    private var hiddenSections: Set<String> { Set(settings["dashboardHiddenSections"] as? [String] ?? []) }
-    private var widgets: [String: Bool] { settings["dashboardWidgets"] as? [String: Bool] ?? [:] }
-
-    private var fixedLoans: [(String, String, Double)] {
-        let loanItems: [(String, String, Double)] = store.loans.map {
-            (($0["name"] as? String) ?? "EMI", ($0["icon"] as? String) ?? "💳", number($0["emi"]))
+    private var fixedCategories: [[String: Any]] {
+        expenseCategories.filter { ($0["fixedEnabled"] as? Bool) == true || ($0["group"] as? String) == "fixed" }
+    }
+    private var monthlyOutCategories: [[String: Any]] {
+        expenseCategories.filter { ($0["fixedEnabled"] as? Bool) != true && ($0["group"] as? String) != "fixed" }
+    }
+    private var fixedCommitmentTotal: Double {
+        let loanTotal = store.loans.reduce(0) { $0 + number($1["emi"]) }
+        let categoryTotal = fixedCategories.reduce(0) { $0 + store.budgetAmount(for: $1) }
+        return loanTotal + categoryTotal
+    }
+    private var monthlyOutBudget: Double {
+        monthlyOutCategories.reduce(0) { $0 + store.budgetAmount(for: $1) }
+    }
+    private var remaining: Double { store.monthlyIncome - store.expenses }
+    private var allocatedBudget: Double {
+        expenseCategories.reduce(0) { $0 + store.budgetAmount(for: $1) }
+    }
+    private var budgetHealth: Double {
+        guard allocatedBudget > 0 else { return 100 }
+        return max(0, min(100, 100 - (store.expenses / allocatedBudget * 100)))
+    }
+    private var previousMonthSpent: Double {
+        guard let prior = Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth) else { return 0 }
+        let parts = Calendar.current.dateComponents([.year, .month], from: prior)
+        let key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+        return store.entries.filter { (($0["date"] as? String) ?? "").hasPrefix(key) && ($0["type"] as? String) == "expense" }
+            .reduce(0) { $0 + number($1["amount"]) }
+    }
+    private var monthBars: [MonthlySpendBar] {
+        (0..<6).reversed().compactMap { offset in
+            guard let date = Calendar.current.date(byAdding: .month, value: -offset, to: store.selectedMonth) else { return nil }
+            let parts = Calendar.current.dateComponents([.year, .month], from: date)
+            let key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+            let total = store.entries.filter { (($0["date"] as? String) ?? "").hasPrefix(key) && ($0["type"] as? String) == "expense" }
+                .reduce(0) { $0 + number($1["amount"]) }
+            return MonthlySpendBar(label: date.formatted(.dateTime.month(.abbreviated)), amount: total, selected: offset == 0)
         }
-        let fixedCategoryItems: [(String, String, Double)] = store.categories
-            .filter { ($0["fixedEnabled"] as? Bool) == true }
-            .map { (($0["name"] as? String) ?? "Fixed", ($0["icon"] as? String) ?? "💳", number($0["budget"])) }
-        var combined = loanItems
-        let existingNames = Set(loanItems.map { $0.0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
-        combined.append(contentsOf: fixedCategoryItems.filter {
-            !existingNames.contains($0.0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-        })
-        return combined
     }
-
-    private var livingCategories: [[String: Any]] {
-        store.categories.filter {
-            ($0["kind"] as? String ?? "expense") == "expense" &&
-            ($0["fixedEnabled"] as? Bool) != true && ($0["group"] as? String) != "fixed"
+    private var topExpenses: [TopSpendItem] {
+        let grouped = Dictionary(grouping: store.monthEntries.filter { ($0["type"] as? String) == "expense" },
+                                 by: { ($0["category"] as? String) ?? "Other" })
+        let items = grouped.map { name, rows in
+            TopSpendItem(name: name,
+                         icon: store.categories.first(where: { ($0["name"] as? String) == name }).flatMap { $0["icon"] as? String } ?? "💸",
+                         amount: rows.reduce(0) { $0 + number($1["amount"]) },
+                         share: store.expenses > 0 ? rows.reduce(0) { $0 + number($1["amount"]) } / store.expenses : 0)
         }
+        return items.sorted { $0.amount > $1.amount }.prefix(3).map { $0 }
     }
-    private var livingSpent: Double { livingCategories.reduce(0) { $0 + spent(for: ($1["name"] as? String) ?? "") } }
-    private var emiTotal: Double { fixedLoans.reduce(0) { $0 + $1.2 } }
-    private var remaining: Double { store.recordedIncome - store.expenses }
+    private var latestEntries: [[String: Any]] {
+        Array(store.monthEntries.sorted { (($0["date"] as? String) ?? "") > (($1["date"] as? String) ?? "") }.prefix(3))
+    }
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
-            VStack(alignment: .leading, spacing: 15) {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Good day").font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.muted)
-                        Text("Your finances").font(.system(size: 27, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
-                    }
-                    Spacer()
-                    monthMenu
+            VStack(alignment: .leading, spacing: 14) {
+                titleRow
+                balanceCard
+                quickMetrics
+                assistantLinks
+                monthlySpendingCard
+                HStack(alignment: .top, spacing: 10) {
+                    topExpensesCard
+                    budgetHealthCard
                 }
-                ForEach(sectionOrder.filter { !hiddenSections.contains($0) }, id: \.self) { section in
-                    dashboardSection(section)
-                }
+                recentActivityCard
             }
-            .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 24)
+            .padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
+        }
+        .sheet(item: $detailSheet) { kind in
+            DashboardBreakdownSheet(kind: kind)
+                .environmentObject(store)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(30)
+                .presentationBackground(AppPalette.background)
         }
     }
 
-    @ViewBuilder
-    private func dashboardSection(_ section: String) -> some View {
-        switch section {
-        case "balance":
-            balanceCard
-        case "metrics":
-            HStack(spacing: 10) {
-                if widgets["income"] ?? true { incomeCard }
-                if widgets["spent"] ?? true {
-                    MetricCard(title: "Spent", amount: money(store.expenses), symbol: "arrow.up.right", tint: AppPalette.pink)
-                }
+    private var titleRow: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Good day 👋").font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                Text("Your Finances").font(.system(size: 27, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
             }
-        case "assistants":
-            HStack(spacing: 10) {
-                if widgets["gemini"] ?? true {
-                    Button { openURL(URL(string: "https://gemini.google.com/app")!) } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "sparkles").font(.system(size: 21, weight: .medium))
-                                .foregroundStyle(AppPalette.lavender).frame(width: 35, height: 35)
-                                .background(AppPalette.purple.opacity(0.19), in: RoundedRectangle(cornerRadius: 11))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Budget with Gemini").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
-                                Text("Budget coach").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.lavender)
-                        }.padding(11).nativeCard()
-                    }.buttonStyle(.plain)
-                }
-                if widgets["boraAI"] ?? true {
-                    Button { onOpen(.bora) } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "square.stack.3d.up.fill").font(.system(size: 21, weight: .medium))
-                                .foregroundStyle(AppPalette.lavender).frame(width: 35, height: 35)
-                                .background(AppPalette.purple.opacity(0.19), in: RoundedRectangle(cornerRadius: 11))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Bora AI").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
-                                Text("Local AI").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.lavender)
-                        }.padding(11).nativeCard()
-                    }.buttonStyle(.plain)
-                }
-            }
-        case "fixed":
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Fixed commitments").font(.system(size: 17, weight: .bold))
-                    Spacer()
-                    Text("Monthly").font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.muted)
-                }.padding(.bottom, 8)
-                VStack(spacing: 0) {
-                    if fixedLoans.isEmpty {
-                        Text("No fixed EMI commitments added yet.")
-                            .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                    } else {
-                        ForEach(Array(fixedLoans.enumerated()), id: \.offset) { index, item in
-                            HStack(spacing: 11) {
-                                iconTile(item.1)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.0).font(.system(size: 13, weight: .semibold))
-                                    Text("Fixed commitment").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                                }
-                                Spacer()
-                                Text(money(item.2)).font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(item.2 < 0 ? AppPalette.pink : AppPalette.text)
-                            }.padding(.horizontal, 12).padding(.vertical, 8)
-                            if index < fixedLoans.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
-                        }
-                    }
-                    HStack {
-                        Text("Total EMI").font(.system(size: 13, weight: .bold))
-                        Spacer()
-                        Text(money(emiTotal)).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.pink)
-                    }.padding(13).background(AppPalette.card.opacity(0.7))
-                }.nativeCard()
-            }
-        case "monthlyOut":
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Monthly Out").font(.system(size: 17, weight: .bold))
-                    Spacer()
-                    Button("Manage") { onOpen(.budget) }
-                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
-                }.padding(.bottom, 8)
-                VStack(spacing: 0) {
-                    if livingCategories.isEmpty {
-                        Text("Add expense categories to see your living expenses here.")
-                            .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                    } else {
-                        ForEach(Array(livingCategories.enumerated()), id: \.offset) { index, item in
-                            let title = (item["name"] as? String) ?? "Expense"
-                            let planned = store.budgetAmount(for: item)
-                            let actualSpent = spent(for: title)
-                            let budgetRemaining = planned - actualSpent
-                            HStack(spacing: 11) {
-                                iconTile((item["icon"] as? String) ?? "•")
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(title).font(.system(size: 13, weight: .medium))
-                                    (Text("\(money(actualSpent)) spent of ") + Text(money(planned)).foregroundColor(AppPalette.lavender.opacity(0.9)))
-                                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                                        .lineLimit(1).minimumScaleFactor(0.8)
-                                }
-                                Spacer(minLength: 6)
-                                VStack(alignment: .trailing, spacing: 3) {
-                                    Text(money(budgetRemaining)).font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(budgetRemaining < 0 ? AppPalette.pink : AppPalette.green)
-                                    Text(budgetRemaining < 0 ? "Over budget" : "Remaining")
-                                        .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
-                                }
-                            }.padding(.horizontal, 12).padding(.vertical, 8)
-                            if index < livingCategories.count - 1 { Divider().overlay(AppPalette.stroke).padding(.leading, 60) }
-                        }
-                    }
-                    HStack {
-                        Text("Total expenses").font(.system(size: 13, weight: .bold))
-                        Spacer()
-                        Text(money(livingSpent)).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.pink)
-                    }.padding(13).background(AppPalette.card.opacity(0.7))
-                }.nativeCard()
-            }
-        case "budgetBalance":
-            HStack {
-                Text("Budget balance").font(.system(size: 17, weight: .semibold))
-                Spacer()
-                Text(money(remaining)).font(.system(size: 21, weight: .bold, design: .rounded))
-                    .foregroundStyle(remaining < 0 ? AppPalette.pink : Color(hex: 0xB8FFD9))
-            }
-            .padding(.horizontal, 17).padding(.vertical, 18)
-            .background(LinearGradient(colors: AppPalette.isLightTheme ? [Color(hex: 0xDDF8E9), Color(hex: 0xC9F0DC)] : [Color(hex: 0x064A3C), Color(hex: 0x06352E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.isLightTheme ? Color(hex: 0xA5DCC0) : Color(hex: 0x0D8066), lineWidth: 1))
-        case "insights":
-            Button { onOpen(.insights) } label: {
-                HStack {
-                    Label("Financial Insights", systemImage: "lightbulb.fill")
-                        .font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.lavender)
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(AppPalette.muted)
-                }.padding(14).nativeCard()
-            }.buttonStyle(.plain)
-        default:
-            EmptyView()
+            Spacer()
+            monthMenu
         }
-    }
-
-    private var incomeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Income", systemImage: "arrow.down.left")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.green)
-                Spacer()
-                Button {
-                    hideIncomeValue.toggle()
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: {
-                    Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
-                        .font(.system(size: 16, weight: .medium)).foregroundStyle(AppPalette.lavender)
-                }.buttonStyle(.plain)
-            }
-            AnimatedMoneyText(amount: store.monthlyIncome, hidden: hideIncomeValue, fontSize: 20, color: AppPalette.text)
-                .foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14).nativeCard()
     }
 
     private var monthMenu: some View {
@@ -3867,66 +3761,376 @@ struct DashboardScreen: View {
             ForEach(-6...6, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .month, value: offset, to: Date()) ?? Date()
                 Button {
-                    withAnimation(.easeInOut(duration: 0.22)) { store.selectedMonth = date }
-                } label: {
-                    HStack {
-                        Text(date.formatted(.dateTime.month(.abbreviated).year()))
-                        if Calendar.current.isDate(date, equalTo: store.selectedMonth, toGranularity: .month) {
-                            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
-                        }
-                    }
-                }
+                    withAnimation(.smooth(duration: 0.35)) { store.selectedMonth = date }
+                } label: { Text(date.formatted(.dateTime.month(.abbreviated).year())) }
             }
         } label: {
             HStack(spacing: 7) {
                 Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
             }
-            .font(.system(size: 12, weight: .medium)).foregroundStyle(AppPalette.text)
-            .padding(.horizontal, 13).padding(.vertical, 10).background(AppPalette.card, in: Capsule())
+            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(AppPalette.card.opacity(0.85), in: Capsule())
+            .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
         }
     }
 
     private var balanceCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Text("REMAINING BALANCE").font(.system(size: 10, weight: .bold)).tracking(1.4).foregroundStyle(.white.opacity(0.78))
+                Text("REMAINING BALANCE").font(.system(size: 10, weight: .bold)).tracking(1.6)
+                    .foregroundStyle(.white.opacity(0.82))
                 Spacer()
-                Button {
-                    hideRemainingValue.toggle()
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: {
+                Button { hideRemainingValue.toggle() } label: {
                     Image(systemName: hideRemainingValue ? "eye.slash" : "eye")
-                        .font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.9))
+                        .font(.system(size: 17, weight: .medium)).foregroundStyle(.white)
+                        .frame(width: 36, height: 36).background(.white.opacity(0.13), in: Circle())
                 }.buttonStyle(.plain)
-                Text("💰").font(.system(size: 25))
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 33, color: .white)
-                .font(.system(size: 33, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                .minimumScaleFactor(0.7).lineLimit(1)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 36, color: .white)
+                .font(.system(size: 36, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.72)
             HStack(spacing: 8) {
-                Label("Spent \(money(store.expenses))", systemImage: "arrow.down.left")
+                Label("Spent \(money(store.expenses))", systemImage: "arrow.down.right")
                 Spacer(minLength: 4)
-                Rectangle().fill(.white.opacity(0.45)).frame(width: 1, height: 15)
+                Rectangle().fill(.white.opacity(0.4)).frame(width: 1, height: 15)
                 Spacer(minLength: 4)
                 Label("Budget balance \(money(remaining))", systemImage: "arrow.up.right")
-            }.font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.88))
+            }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
         }
-        .padding(19).frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(hex: 0x812CF0), Color(hex: 0x922FEA), Color(hex: 0x4A176F)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.2), lineWidth: 1))
-        .shadow(color: AppPalette.purple.opacity(0.2), radius: 16, y: 6)
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x103A74), Color(hex: 0x172E7C), Color(hex: 0x5A168D), Color(hex: 0xA12CC5)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0x15C8F2).opacity(0.34), .clear], center: .topLeading, startRadius: 2, endRadius: 190))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0xE83DD5).opacity(0.46), .clear], center: .bottomTrailing, startRadius: 4, endRadius: 210))
+                }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(.white.opacity(0.25), lineWidth: 1))
+        .shadow(color: AppPalette.purple.opacity(0.24), radius: 17, y: 7)
     }
 
-    private func spent(for category: String) -> Double {
-        store.monthEntries.filter { ($0["type"] as? String) == "expense" && ($0["category"] as? String) == category }
+    private var quickMetrics: some View {
+        HStack(spacing: 8) {
+            dashboardMetric("Income", money(store.monthlyIncome), "wallet.pass.fill", AppPalette.green) {
+                hideIncomeValue.toggle()
+            }
+            dashboardMetric("Spent", money(store.expenses), "arrow.up.right", AppPalette.pink) {}
+            dashboardMetric("Commitments", money(fixedCommitmentTotal), "square.stack.3d.up.fill", AppPalette.purple) {
+                detailSheet = .commitments
+            }
+            dashboardMetric("Monthly Out", money(monthlyOutBudget), "calendar", Color(hex: 0x43BFF0)) {
+                detailSheet = .monthlyOut
+            }
+        }
+    }
+
+    private func dashboardMetric(_ title: String, _ amount: String, _ symbol: String, _ tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
+                    .frame(width: 37, height: 37).background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.text)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(title == "Income" && hideIncomeValue ? "••••" : amount)
+                    .font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
+                    .lineLimit(1).minimumScaleFactor(0.65)
+            }
+            .frame(maxWidth: .infinity).frame(height: 119)
+            .padding(.horizontal, 4)
+            .background(AppPalette.card.opacity(0.78), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.stroke, lineWidth: 1))
+            .glassEffect(.regular.tint(tint.opacity(0.09)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }.buttonStyle(.plain)
+    }
+
+    private var assistantLinks: some View {
+        HStack(spacing: 0) {
+            Button { openURL(URL(string: "https://gemini.google.com/app")!) } label: {
+                HStack(spacing: 11) {
+                    Image(systemName: "sparkles").font(.system(size: 24, weight: .medium))
+                        .foregroundStyle(AppPalette.lavender)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Budget with").font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
+                        Text("Gemini").font(.system(size: 17, weight: .bold)).foregroundStyle(AppPalette.purple)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
+                }.padding(13).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 47)
+            Button { onOpen(.bora) } label: {
+                HStack(spacing: 11) {
+                    Image(systemName: "square.stack.3d.up.fill").font(.system(size: 23, weight: .semibold)).foregroundStyle(AppPalette.purple)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Bora AI").font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text)
+                        Text("Local AI").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
+                }.padding(13).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+        .background(AppPalette.card.opacity(0.76), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 21).stroke(AppPalette.stroke, lineWidth: 1))
+        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+    }
+
+    private var monthlySpendingCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Monthly Spending", systemImage: "chart.bar.fill")
+                    .font(.system(size: 15, weight: .bold)).foregroundStyle(AppPalette.text)
+                Spacer()
+                ShiftTabBar(titles: ["This Month", "Last Month"], values: ["This Month", "Last Month"], selection: $comparison)
+                    .frame(maxWidth: 190)
+            }
+            Text(money(comparison == "This Month" ? store.expenses : previousMonthSpent))
+                .font(.system(size: 27, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
+                .contentTransition(.numericText())
+            let current = comparison == "This Month" ? store.expenses : previousMonthSpent
+            let prior = comparison == "This Month" ? previousMonthSpent : store.expenses
+            let delta = prior > 0 ? ((current - prior) / prior) * 100 : 0
+            HStack(spacing: 5) {
+                Image(systemName: delta <= 0 ? "arrow.down" : "arrow.up")
+                Text(prior > 0 ? String(format: "%.0f%% vs %@", abs(delta), comparison == "This Month" ? "last month" : "this month") : "No comparison data yet")
+            }
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(delta <= 0 ? AppPalette.green : AppPalette.pink)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background((delta <= 0 ? AppPalette.green : AppPalette.pink).opacity(0.13), in: Capsule())
+            Chart(monthBars) { point in
+                BarMark(x: .value("Month", point.label), y: .value("Spent", point.amount))
+                    .foregroundStyle(point.selected ? AppPalette.lavender : AppPalette.purple.opacity(0.68))
+                    .cornerRadius(5)
+            }
+            .chartYAxis(.hidden).chartXAxis {
+                AxisMarks { value in AxisValueLabel().foregroundStyle(AppPalette.muted) }
+            }
+            .frame(height: 92)
+        }.padding(14).nativeCard()
+    }
+
+    private var topExpensesCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label("Top Expenses", systemImage: "chart.pie.fill")
+                .font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
+            if topExpenses.isEmpty {
+                Text("No expenses yet").font(.system(size: 10)).foregroundStyle(AppPalette.muted).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ForEach(topExpenses) { item in
+                    HStack(spacing: 6) {
+                        Text(item.icon).font(.system(size: 14)).frame(width: 24, height: 24)
+                            .background(AppPalette.purple.opacity(0.14), in: Circle())
+                        Text(item.name).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(String(format: "%.0f%%", item.share * 100)).font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                    }
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(12).nativeCard()
+    }
+
+    private var budgetHealthCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Budget Health", systemImage: "scope")
+                .font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
+            Spacer(minLength: 0)
+            ZStack {
+                Circle().trim(from: 0, to: 0.75).stroke(AppPalette.track, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(135))
+                Circle().trim(from: 0, to: 0.75 * budgetHealth / 100)
+                    .stroke(LinearGradient(colors: [AppPalette.purple, AppPalette.lavender], startPoint: .leading, endPoint: .trailing),
+                            style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(135))
+                VStack(spacing: 2) {
+                    Text("\(Int(budgetHealth))%").font(.system(size: 21, weight: .bold, design: .rounded))
+                    Text(budgetHealth >= 45 ? "On Track" : "Needs Care").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                }
+            }
+            .frame(height: 92)
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(12).nativeCard()
+    }
+
+    private var recentActivityCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Recent Activity", systemImage: "doc.text")
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text)
+                Spacer()
+                Button { onOpen(.spending) } label: {
+                    Label("View All", systemImage: "chevron.right").font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(AppPalette.muted)
+                }.buttonStyle(.plain)
+            }
+            if latestEntries.isEmpty {
+                Text("No transactions yet").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+            } else {
+                ForEach(Array(latestEntries.enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: 9) {
+                        Image(systemName: (item["type"] as? String) == "income" ? "arrow.down.left" : "arrow.up.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle((item["type"] as? String) == "income" ? AppPalette.green : AppPalette.pink)
+                            .frame(width: 34, height: 34).background(AppPalette.card, in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((item["category"] as? String) ?? "Transaction").font(.system(size: 11, weight: .semibold))
+                            Text((item["date"] as? String) ?? "").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                        }
+                        Spacer()
+                        Text(money(number(item["amount"]))).font(.system(size: 12, weight: .bold))
+                    }
+                }
+            }
+        }.padding(13).nativeCard()
+    }
+}
+
+private struct DashboardBreakdownSheet: View {
+    @EnvironmentObject private var store: BudgetStore
+    let kind: DashboardDetailKind
+    private var isCommitments: Bool { kind == .commitments }
+    private var items: [([String: Any], Bool)] {
+        let source = store.categories.filter {
+            ($0["kind"] as? String ?? "expense") == "expense" &&
+            (isCommitments ? (($0["fixedEnabled"] as? Bool) == true || ($0["group"] as? String) == "fixed")
+                           : (($0["fixedEnabled"] as? Bool) != true && ($0["group"] as? String) != "fixed"))
+        }
+        return source.map { ($0, false) }
+    }
+    private var totalBudget: Double {
+        if isCommitments {
+            return store.loans.reduce(0) { $0 + number($1["emi"]) } + items.reduce(0) { $0 + store.budgetAmount(for: $1.0) }
+        }
+        return items.reduce(0) { $0 + store.budgetAmount(for: $1.0) }
+    }
+    private func spent(_ category: String) -> Double {
+        store.monthEntries.filter { ($0["category"] as? String) == category && ($0["type"] as? String) == "expense" }
             .reduce(0) { $0 + number($1["amount"]) }
     }
+    private var totalSpent: Double { items.reduce(0) { $0 + spent(($1.0["name"] as? String) ?? "") } }
+    private var title: String { isCommitments ? "Commitments" : "Monthly Out" }
+    private var subtitle: String { isCommitments ? "Your fixed and recurring payments" : "Your regular monthly expenses" }
 
-    private func iconTile(_ value: String) -> some View {
-        Text(value).font(.system(size: 19)).frame(width: 39, height: 39)
-            .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
+    var body: some View {
+        VStack(spacing: 0) {
+            Capsule().fill(AppPalette.muted.opacity(0.5)).frame(width: 42, height: 5).padding(.top, 10)
+            HStack(spacing: 12) {
+                Image(systemName: isCommitments ? "square.stack.3d.up.fill" : "calendar")
+                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                    .frame(width: 48, height: 48).background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 20, weight: .bold))
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Button { dismissSheet() } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppPalette.muted).frame(width: 34, height: 34).background(AppPalette.card, in: Circle())
+                }.buttonStyle(.plain)
+            }.padding(.horizontal, 18).padding(.vertical, 15)
+            ScrollView {
+                VStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(isCommitments ? "Total Commitments" : "Total Monthly Out").font(.system(size: 12, weight: .medium))
+                                Text(money(totalBudget)).font(.system(size: 27, weight: .bold, design: .rounded))
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 3) {
+                                Label(isCommitments ? "In Budget" : "Remaining", systemImage: "checkmark.circle.fill")
+                                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.green)
+                                Text(money(max(0, totalBudget - totalSpent))).font(.system(size: 16, weight: .bold)).foregroundStyle(AppPalette.green)
+                            }
+                        }
+                        ProgressView(value: totalBudget > 0 ? min(1, totalSpent / totalBudget) : 0)
+                            .tint(isCommitments ? AppPalette.purple : Color(hex: 0x43BFF0))
+                        HStack {
+                            Text("\(Int(totalBudget > 0 ? min(100, totalSpent / totalBudget * 100) : 0))% used")
+                            Spacer()
+                            Text(isCommitments ? "Fixed monthly allocation" : "Monthly expense allocation")
+                        }.font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    }.padding(15).nativeCard()
+
+                    HStack {
+                        Label(isCommitments ? "Budget for Commitments" : "Monthly Budget", systemImage: "wallet.pass")
+                        Spacer()
+                        Text(money(totalBudget)).font(.system(size: 14, weight: .bold))
+                    }.font(.system(size: 11, weight: .medium)).padding(13).nativeCard()
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { index, pair in
+                            let item = pair.0
+                            let name = (item["name"] as? String) ?? "Item"
+                            let budget = store.budgetAmount(for: item)
+                            let actual = spent(name)
+                            HStack(spacing: 10) {
+                                Text((item["icon"] as? String) ?? "•").font(.system(size: 21))
+                                    .frame(width: 40, height: 40).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(name).font(.system(size: 13, weight: .semibold))
+                                    Text("Budget: \(money(budget))").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                    ProgressView(value: budget > 0 ? min(1, actual / budget) : 0).tint(AppPalette.purple)
+                                }
+                                Spacer(minLength: 6)
+                                VStack(alignment: .trailing, spacing: 5) {
+                                    Text(money(actual)).font(.system(size: 12, weight: .bold))
+                                    Text(money(max(0, budget - actual)) + " left").font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(actual <= budget ? AppPalette.green : AppPalette.pink)
+                                }
+                            }.padding(12)
+                            if index < items.count - 1 { Divider().overlay(AppPalette.stroke) }
+                        }
+                        if isCommitments {
+                            ForEach(Array(store.loans.enumerated()), id: \.offset) { index, loan in
+                                HStack(spacing: 10) {
+                                    Image(systemName: "calendar.badge.clock").font(.system(size: 19))
+                                        .foregroundStyle(AppPalette.lavender).frame(width: 40, height: 40)
+                                        .background(AppPalette.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text((loan["name"] as? String) ?? "Loan EMI").font(.system(size: 13, weight: .semibold))
+                                        Text("Due date: \((loan["endDate"] as? String) ?? "Monthly")").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                                        ProgressView(value: number(loan["total"]) > 0 ? min(1, number(loan["paid"]) / number(loan["total"])) : 0).tint(AppPalette.purple)
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 5) {
+                                        Text(money(number(loan["emi"]))).font(.system(size: 12, weight: .bold))
+                                        Text(money(max(0, number(loan["balance"])) ) + " balance").font(.system(size: 9)).foregroundStyle(AppPalette.green)
+                                    }
+                                }.padding(12)
+                                if index < store.loans.count - 1 { Divider().overlay(AppPalette.stroke) }
+                            }
+                        }
+                    }.nativeCard()
+                }.padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .background(AppPalette.background.ignoresSafeArea())
     }
+
+    @Environment(\.dismiss) private var dismiss
+    private func dismissSheet() { dismiss() }
+}
+
+
+
+private struct BudgetGroupSummary: Identifiable {
+    let title: String
+    let icon: String
+    let tint: Color
+    let items: [[String: Any]]
+    let budget: Double
+    let spent: Double
+    var id: String { title }
 }
 
 struct BudgetScreen: View {
@@ -3934,77 +4138,70 @@ struct BudgetScreen: View {
     let onAdd: () -> Void
     let onEdit: (String) -> Void
     let onRefresh: () async -> Void
-    @State private var filter = "all"
+    @State private var selectedMode = "By Category"
+
     private var rows: [[String: Any]] {
         store.categories.filter { item in
             let kind = item["kind"] as? String ?? "expense"
-            if filter == "all" { return kind == "expense" || kind == "saving" }
-            return kind == filter
-        }.filter { item in
-            ((item["createdMonth"] as? String ?? store.monthKey) <= store.monthKey) &&
-            ((item["budgetFrequency"] as? String ?? "monthly") != "thisMonth" || (item["createdMonth"] as? String ?? store.monthKey) == store.monthKey)
+            let created = item["createdMonth"] as? String ?? store.monthKey
+            return (kind == "expense" || kind == "saving") && created <= store.monthKey &&
+                ((item["budgetFrequency"] as? String ?? "monthly") != "thisMonth" || created == store.monthKey)
+        }
+    }
+    private var totalAllocated: Double { rows.reduce(0) { $0 + store.budgetAmount(for: $1) } }
+    private var totalSpent: Double { store.expenses + store.savings }
+    private var remaining: Double { max(0, store.monthlyIncome - store.expenses) }
+
+    private func spent(for item: [String: Any]) -> Double {
+        let name = (item["name"] as? String) ?? ""
+        return store.monthEntries.filter { ($0["category"] as? String) == name && (["expense", "saving"].contains(($0["type"] as? String) ?? "")) }
+            .reduce(0) { $0 + number($1["amount"]) }
+    }
+
+    private func typeName(_ item: [String: Any]) -> String {
+        let kind = (item["kind"] as? String ?? "expense").lowercased()
+        let group = (item["group"] as? String ?? "").lowercased()
+        if (item["fixedEnabled"] as? Bool) == true || group.contains("fixed") || group.contains("commit") { return "Commitments" }
+        if kind == "saving" || group.contains("saving") { return "Savings" }
+        if group.contains("invest") { return "Investment" }
+        if group.contains("emergency") { return "Emergency" }
+        return "Monthly Out"
+    }
+
+    private var groupSummaries: [BudgetGroupSummary] {
+        let definitions: [(String, String, Color)] = [
+            ("Commitments", "square.stack.3d.up.fill", AppPalette.purple),
+            ("Monthly Out", "calendar", Color(hex: 0x44C3F2)),
+            ("Savings", "leaf.fill", AppPalette.green),
+            ("Investment", "chart.bar.fill", Color(hex: 0xE8B936)),
+            ("Emergency", "light.beacon.max.fill", AppPalette.pink)
+        ]
+        return definitions.compactMap { title, icon, tint in
+            let items = rows.filter { typeName($0) == title }
+            guard !items.isEmpty else { return nil }
+            let budget = items.reduce(0) { $0 + store.budgetAmount(for: $1) }
+            let total = items.reduce(0) { $0 + spent(for: $1) }
+            return BudgetGroupSummary(title: title, icon: icon, tint: tint, items: items, budget: budget, spent: total)
         }
     }
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
-            VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Budget").font(.system(size: 27, weight: .bold, design: .rounded))
-                        Text("Plan and manage categories").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                    }
+                    ScreenTitle(title: "Budget", subtitle: "Plan · Allocate · Track")
                     Spacer()
                     monthMenu
-                    Button(action: onAdd) {
-                        Image(systemName: "plus").font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.white).frame(width: 45, height: 45).background(AppPalette.purple, in: Circle())
-                    }
                 }
-                ShiftTabBar(titles: ["All", "Expenses", "Savings", "Income"], values: ["all", "expense", "saving", "income"], selection: $filter)
-
-                if rows.isEmpty {
-                    EmptyCard(text: "No categories yet. Add your first budget category.")
-                } else {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
-                        let name = (item["name"] as? String) ?? "Category"
-                        let budget = store.budgetAmount(for: item)
-                        let used = store.monthEntries.filter {
-                            ($0["category"] as? String) == name && ($0["type"] as? String) == "expense"
-                        }.reduce(0) { $0 + number($1["amount"]) }
-                        let percent = budget > 0 ? min(100, Int((used / budget) * 100)) : 0
-                        HStack(spacing: 13) {
-                            Text((item["icon"] as? String) ?? "•").font(.system(size: 25))
-                                .frame(width: 43, height: 43).background(AppPalette.purple.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(name).font(.system(size: 15, weight: .semibold))
-                                        Text("\((item["kind"] as? String) == "saving" ? "Savings" : (item["kind"] as? String) == "income" ? "Income" : "Expense") · \((item["budgetFrequency"] as? String ?? "monthly") == "thisMonth" ? "This month" : "Every month")\((item["carryForward"] as? Bool) == true ? " · Carry forward" : "")")
-                                            .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                                    }
-                                    Spacer(minLength: 3)
-                                    Text(money(budget)).font(.system(size: 15, weight: .bold)).foregroundStyle(AppPalette.lavender)
-                                }
-                                HStack(spacing: 8) {
-                                    GeometryReader { proxy in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(AppPalette.track)
-                                            Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(budget > 0 ? min(1, used / budget) : 0))
-                                        }
-                                    }.frame(height: 6)
-                                    Text("\(percent)%").font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text).frame(width: 28, alignment: .trailing)
-                                }
-                            }
-                            Button { onEdit((item["id"] as? String) ?? "") } label: {
-                                Image(systemName: "pencil").font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(AppPalette.lavender).frame(width: 39, height: 39)
-                                    .background(AppPalette.card, in: Circle()).overlay(Circle().stroke(AppPalette.stroke, lineWidth: 1))
-                            }.buttonStyle(.plain)
-                        }.padding(13).nativeCard()
-                    }
+                budgetSummaryCard
+                ShiftTabBar(titles: ["By Category", "By Type", "Insights"],
+                            values: ["By Category", "By Type", "Insights"], selection: $selectedMode)
+                switch selectedMode {
+                case "By Type": byTypeContent
+                case "Insights": insightsContent
+                default: byCategoryContent
                 }
-            }.padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 24)
+            }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 24)
         }
     }
 
@@ -4012,28 +4209,238 @@ struct BudgetScreen: View {
         Menu {
             ForEach(-6...6, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .month, value: offset, to: Date()) ?? Date()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.22)) { store.selectedMonth = date }
-                } label: {
-                    HStack {
-                        Text(date.formatted(.dateTime.month(.abbreviated).year()))
-                        if Calendar.current.isDate(date, equalTo: store.selectedMonth, toGranularity: .month) {
-                            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                Button { withAnimation(.smooth(duration: 0.32)) { store.selectedMonth = date } } label: {
+                    Text(date.formatted(.dateTime.month(.abbreviated).year()))
+                }
+            }
+        } label: {
+            Label(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()), systemImage: "calendar")
+                .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(AppPalette.card, in: Capsule()).glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+        }
+    }
+
+    private var budgetSummaryCard: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Monthly Budget").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
+                Text(money(store.monthlyIncome)).font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            Spacer(minLength: 0)
+            ZStack {
+                Circle().stroke(.white.opacity(0.15), lineWidth: 8)
+                Circle().trim(from: 0, to: store.monthlyIncome > 0 ? min(1, store.expenses / store.monthlyIncome) : 0)
+                    .stroke(AppPalette.green, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
+                VStack(spacing: 2) {
+                    Text("\(Int(store.monthlyIncome > 0 ? min(100, store.expenses / store.monthlyIncome * 100) : 0))%")
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    Text("Used").font(.system(size: 9)).foregroundStyle(.white.opacity(0.8))
+                }
+            }.frame(width: 72, height: 72)
+            Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 62)
+            VStack(alignment: .leading, spacing: 7) {
+                legendLine("Spent", money(store.expenses), AppPalette.lavender)
+                legendLine("Remaining", money(remaining), AppPalette.green)
+                legendLine("Allocated", money(totalAllocated), AppPalette.purple)
+            }
+        }
+        .padding(16)
+        .background(LinearGradient(colors: [Color(hex: 0x123D7C), Color(hex: 0x182F75), Color(hex: 0x7721A7)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 25).stroke(.white.opacity(0.22), lineWidth: 1))
+        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+    }
+
+    private func legendLine(_ title: String, _ value: String, _ tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(tint).frame(width: 6, height: 6)
+            Text(title).font(.system(size: 9)).foregroundStyle(.white.opacity(0.88))
+            Spacer(minLength: 2)
+            Text(value).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+        }.frame(width: 105)
+    }
+
+    private var byCategoryContent: some View {
+        VStack(spacing: 10) {
+            if rows.isEmpty { EmptyCard(text: "No budget categories yet. Add your first category to start allocating your money.") }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
+                budgetCategoryRow(item)
+            }
+            addEditRow(title: "Add / Edit Categories", subtitle: "Create or update your budget categories", action: onAdd)
+        }
+    }
+
+    private func budgetCategoryRow(_ item: [String: Any]) -> some View {
+        let name = (item["name"] as? String) ?? "Category"
+        let budget = store.budgetAmount(for: item)
+        let actual = spent(for: item)
+        let left = budget - actual
+        let percent = budget > 0 ? min(100, Int(actual / budget * 100)) : 0
+        return Button {
+            if let id = item["id"] as? String { onEdit(id) }
+        } label: {
+            HStack(spacing: 10) {
+                Text((item["icon"] as? String) ?? "•").font(.system(size: 22))
+                    .frame(width: 44, height: 44).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(name).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text).lineLimit(1)
+                    Text("Budget: \(money(budget))").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    HStack(spacing: 6) {
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(AppPalette.track)
+                                Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(budget > 0 ? min(1, actual / budget) : 0))
+                            }
+                        }.frame(height: 7)
+                        Text("\(percent)%").font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                    }
+                }
+                Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 51)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Spent").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                    Text(money(actual)).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(left < 0 ? "Over \(money(abs(left)))" : "\(money(left)) left")
+                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(left < 0 ? AppPalette.pink : AppPalette.green)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }.frame(width: 88, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
+            }.padding(12).nativeCard()
+        }.buttonStyle(.plain)
+    }
+
+    private var byTypeContent: some View {
+        VStack(spacing: 10) {
+            ForEach(groupSummaries) { group in
+                Button { withAnimation(.smooth(duration: 0.3)) { selectedMode = "By Category" } } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: group.icon).font(.system(size: 21, weight: .semibold)).foregroundStyle(group.tint)
+                            .frame(width: 48, height: 48).background(group.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(group.title).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text)
+                            Text("\(group.items.count) Categories").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            ProgressView(value: group.budget > 0 ? min(1, group.spent / group.budget) : 0).tint(group.tint)
+                        }
+                        Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 56)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Budget").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            Text(money(group.budget)).font(.system(size: 10, weight: .bold))
+                            Text("Spent \(money(group.spent))").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            Text(money(max(0, group.budget - group.spent)) + " left").font(.system(size: 9, weight: .semibold)).foregroundStyle(AppPalette.green)
+                        }.frame(width: 99, alignment: .leading)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
+                    }.padding(12).nativeCard()
+                }.buttonStyle(.plain)
+            }
+            addEditRow(title: "Add / Edit Types", subtitle: "Manage categories assigned to each type", action: onAdd)
+        }
+    }
+
+    private var insightsContent: some View {
+        VStack(spacing: 11) {
+            HStack(spacing: 8) {
+                insightMetric("Remaining", money(remaining), "chart.line.downtrend.xyaxis", AppPalette.green)
+                insightMetric("Total Spent", money(store.expenses), "wallet.pass", AppPalette.purple)
+            }
+            HStack(spacing: 8) {
+                insightMetric("Monthly Budget", money(store.monthlyIncome), "calendar", Color(hex: 0x42BFF1))
+                insightMetric("vs Last Month", previousMonthChange, "chart.line.uptrend.xyaxis", AppPalette.pink)
+            }
+            spendingByTypeCard
+            topSpendingCategoriesCard
+            HStack(spacing: 9) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Budget Health", systemImage: "scope").font(.system(size: 13, weight: .bold))
+                    Text(store.expenses <= store.monthlyIncome ? "Good" : "Over Budget")
+                        .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(store.expenses <= store.monthlyIncome ? AppPalette.green : AppPalette.pink, in: Capsule())
+                    Text(store.expenses <= store.monthlyIncome ? "Your recorded spending is within your monthly income." : "Your recorded spending is above your monthly income.")
+                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(13).nativeCard()
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("AI Insight", systemImage: "sparkles").font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.lavender)
+                    Text(topExpenses.isEmpty ? "Add transactions to receive a useful spending insight." : "Your highest recorded expense category is \(topExpenses.first?.name ?? "—"). Review it against your monthly allocation.")
+                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(13).nativeCard()
+            }
+        }
+    }
+
+    private var previousMonthChange: String {
+        guard previousMonthSpent > 0 else { return "—" }
+        let change = (store.expenses - previousMonthSpent) / previousMonthSpent * 100
+        return String(format: "%+.0f%%", change)
+    }
+
+    private func insightMetric(_ title: String, _ value: String, _ symbol: String, _ tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
+            Text(value).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(11).nativeCard()
+    }
+
+    private var spendingByTypeCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Spending by Type", systemImage: "chart.pie.fill").font(.system(size: 14, weight: .bold))
+            HStack(spacing: 8) {
+                Chart(Array(groupSummaries.enumerated()), id: \.offset) { index, group in
+                    if group.spent > 0 {
+                        SectorMark(angle: .value("Spent", group.spent), innerRadius: .ratio(0.62), angularInset: 2)
+                            .foregroundStyle(group.tint)
+                    }
+                }.frame(width: 128, height: 128)
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(groupSummaries) { group in
+                        HStack(spacing: 5) {
+                            Circle().fill(group.tint).frame(width: 7, height: 7)
+                            Text(group.title).font(.system(size: 9)).lineLimit(1)
+                            Spacer(minLength: 1)
+                            Text(money(group.spent)).font(.system(size: 9, weight: .semibold))
                         }
                     }
                 }
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "calendar")
-                Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-            }.font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                .padding(.horizontal, 11).padding(.vertical, 10).background(AppPalette.purple.opacity(0.16), in: Capsule())
-                .overlay(Capsule().stroke(AppPalette.lavender.opacity(0.7), lineWidth: 1))
-        }
+        }.padding(13).nativeCard()
+    }
+
+    private var topSpendingCategoriesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Top Spending Categories", systemImage: "chart.bar.fill").font(.system(size: 14, weight: .bold))
+            ForEach(Array(rows.sorted { spent(for: $0) > spent(for: $1) }.prefix(4).enumerated()), id: \.offset) { _, item in
+                let budget = store.budgetAmount(for: item)
+                let total = spent(for: item)
+                HStack(spacing: 7) {
+                    Text((item["icon"] as? String) ?? "•").frame(width: 26)
+                    Text((item["name"] as? String) ?? "Category").font(.system(size: 10)).lineLimit(1)
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(AppPalette.track)
+                            Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(totalAllocated > 0 ? min(1, total / max(1, budget)) : 0))
+                        }
+                    }.frame(height: 7)
+                    Text(money(total)).font(.system(size: 9, weight: .semibold)).frame(width: 57, alignment: .trailing)
+                }
+            }
+        }.padding(13).nativeCard()
+    }
+
+    private func addEditRow(title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 36, height: 36).background(AppPalette.purple, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
+                    Text(subtitle).font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(AppPalette.muted)
+            }.padding(12).nativeCard()
+        }.buttonStyle(.plain)
     }
 }
+
 
 private struct GoogleDriveRibbon: Shape {
     let points: [CGPoint]
