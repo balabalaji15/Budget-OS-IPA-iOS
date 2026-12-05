@@ -5530,10 +5530,6 @@ struct NetWorthScreen: View {
                 }
                 accountsPreview
                 boraInsight
-                HStack(spacing: 9) {
-                    Button(action: onAddAsset) { Label("Add Asset", systemImage: "plus").frame(maxWidth: .infinity).padding(12).background(AppPalette.card, in: Capsule()) }
-                    Button(action: onAddLiability) { Label("Add Liability", systemImage: "plus").frame(maxWidth: .infinity).padding(12).background(AppPalette.card, in: Capsule()) }
-                }.font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
             }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
         }
         .onAppear { store.recordNetWorthSnapshot() }
@@ -5684,33 +5680,64 @@ struct NetWorthScreen: View {
     private var accountsPreview: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Your Accounts & Holdings", systemImage: "rectangle.stack.fill").font(.system(size: 14, weight: .bold))
+                Label("Your Accounts & Holdings", systemImage: "rectangle.stack.fill")
+                    .font(.system(size: 13, weight: .bold))
                 Spacer()
                 Button(action: onManageHoldings) {
-                    Label("Manage", systemImage: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                    Label("Manage", systemImage: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(AppPalette.lavender)
                 }.buttonStyle(.plain)
-            }
-            ForEach(assetBuckets) { group in
-                HStack(spacing: 8) {
-                    Circle().fill(group.tint).frame(width: 8, height: 8)
-                    Text(group.title).font(.system(size: 10, weight: .medium))
-                    Spacer()
-                    Text(money(group.amount)).font(.system(size: 11, weight: .bold))
-                }.padding(.vertical, 3)
-            }
-            if !store.loans.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "car.side.fill").foregroundStyle(AppPalette.pink)
-                    Text("Loans & EMIs").font(.system(size: 10, weight: .medium))
-                    Spacer()
-                    Text(money(store.loans.reduce(0) { $0 + number($1["balance"]) })).font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.pink)
-                }.padding(.vertical, 3)
             }
             if assetBuckets.isEmpty && store.loans.isEmpty && store.liabilities.isEmpty {
                 Text("Add bank accounts, investments, gold, loans or other holdings.")
                     .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    .padding(.vertical, 6)
+            } else {
+                ForEach(assetBuckets) { group in
+                    let symbol: String = {
+                        switch group.title {
+                        case "Bank Accounts": return "building.columns.fill"
+                        case "Investments": return "chart.bar.fill"
+                        case "Gold": return "circle.hexagongrid.fill"
+                        default: return "house.fill"
+                        }
+                    }()
+                    holdingPreviewRow(group.title, money(group.amount), symbol, group.tint)
+                }
+                if !store.loans.isEmpty {
+                    holdingPreviewRow("Loans & EMIs",
+                                       money(store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }),
+                                       "car.side.fill", AppPalette.pink)
+                }
+                if !store.liabilities.isEmpty {
+                    holdingPreviewRow("Other Liabilities",
+                                       money(store.liabilities.reduce(0) { $0 + number($1["amount"]) }),
+                                       "creditcard.fill", Color(hex: 0xE49A45))
+                }
             }
-        }.padding(13).nativeCard()
+        }
+        .padding(12)
+        .nativeCard()
+    }
+
+    private func holdingPreviewRow(_ title: String, _ amount: String, _ symbol: String, _ tint: Color) -> some View {
+        Button(action: onManageHoldings) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 31, height: 31)
+                    .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+                Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.text)
+                Spacer(minLength: 4)
+                Text(amount).font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.text)
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(AppPalette.muted)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var boraInsight: some View {
@@ -6525,37 +6552,52 @@ private struct AddNewHoldingSheet: View {
                         .foregroundStyle(AppPalette.muted).frame(width: 34, height: 34).background(AppPalette.card, in: Circle())
                 }.buttonStyle(.plain)
             }.padding(.horizontal, 17)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
-                ForEach(actions) { action in
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        dismiss()
-                        onSelect(action.kind)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: action.symbol).font(.system(size: 19, weight: .semibold)).foregroundStyle(action.tint)
-                                .frame(width: 42, height: 42).background(action.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 13))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(action.title).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.text)
-                                Text(action.subtitle).font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(2)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 8) {
+                    ForEach(actions) { action in
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            dismiss()
+                            onSelect(action.kind)
+                        } label: {
+                            HStack(spacing: 11) {
+                                Image(systemName: action.symbol)
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(action.tint)
+                                    .frame(width: 42, height: 42)
+                                    .background(action.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(action.title).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.text)
+                                    Text(action.subtitle).font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.muted)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(AppPalette.muted)
+                            .padding(.horizontal, 11).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+                            .background(AppPalette.card.opacity(0.82), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+                            .glassEffect(.regular.tint(action.tint.opacity(0.08)), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                         }
-                        .padding(10).frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
-                        .background(AppPalette.card.opacity(0.82), in: RoundedRectangle(cornerRadius: 17))
-                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
-                        .glassEffect(.regular.tint(action.tint.opacity(0.09)), in: RoundedRectangle(cornerRadius: 17))
-                    }.buttonStyle(.plain)
+                        .buttonStyle(.plain)
+                    }
                 }
-            }.padding(.horizontal, 14)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
+            }
             Spacer(minLength: 0)
         }
         .background {
             ZStack {
                 AppPalette.background
-                RadialGradient(colors: [AppPalette.purple.opacity(0.20), .clear], center: .topLeading, startRadius: 0, endRadius: 360)
-            }.ignoresSafeArea()
+                RadialGradient(colors: [AppPalette.purple.opacity(0.22), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 360)
+                RadialGradient(colors: [Color(hex: 0x143B8D).opacity(0.12), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 280)
+            }
+            .ignoresSafeArea()
         }
     }
 }
