@@ -3555,6 +3555,11 @@ struct BudgetOSRootView: View {
                 sheet = .editEntry(id)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditLoan)) { notification in
+            if let id = notification.object as? String {
+                sheet = .editLoan(id)
+            }
+        }
         .onAppear {
             if store.themeMode == "system" {
                 UserDefaults.standard.set(systemColorScheme == .light, forKey: "budgetos.systemIsLight")
@@ -3741,6 +3746,7 @@ enum NativeDestination: String, CaseIterable, Identifiable {
 
 extension Notification.Name {
     static let budgetOSRequestEditEntry = Notification.Name("budgetOSRequestEditEntry")
+    static let budgetOSRequestEditLoan = Notification.Name("budgetOSRequestEditLoan")
     static let budgetOSNetworkAvailable = Notification.Name("budgetOSNetworkAvailable")
 }
 
@@ -3748,6 +3754,7 @@ enum NativeSheet: Identifiable, Equatable {
     case transaction, income, expense, category, loan, bill, asset, liability
     case editCategory(String)
     case editEntry(String)
+    case editLoan(String)
     case destination(NativeDestination)
     var id: String {
         switch self {
@@ -3761,6 +3768,7 @@ enum NativeSheet: Identifiable, Equatable {
         case .liability: "liability"
         case .editCategory(let id): "edit-category-\(id)"
         case .editEntry(let id): "edit-entry-\(id)"
+        case .editLoan(let id): "edit-loan-\(id)"
         case .destination(let d): d.rawValue
         }
     }
@@ -4238,7 +4246,11 @@ private struct DashboardBreakdownSheet: View {
         let isPaidThisMonth = emi > 0 && paidAmount >= emi
         let endDate = loan["endDate"] as? String ?? "Not set"
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            NotificationCenter.default.post(name: .budgetOSRequestEditLoan, object: loan["id"] as? String ?? "")
+        } label: {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
                 Image(systemName: "motorcycle").font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(AppPalette.lavender).frame(width: 42, height: 42)
@@ -4294,6 +4306,8 @@ private struct DashboardBreakdownSheet: View {
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 19, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func loanStat(_ title: String, _ value: String, _ symbol: String) -> some View {
@@ -4433,16 +4447,18 @@ private struct DashboardBreakdownSheet: View {
                                 Spacer(minLength: 6)
                                 VStack(alignment: .trailing, spacing: 5) {
                                     Text(money(actual)).font(.system(size: 12, weight: .bold))
-                                    if budget > 0 && actual >= budget {
+                                    if isCommitments && budget > 0 && actual >= budget {
                                         Label("Paid", systemImage: "checkmark.circle.fill")
                                             .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
                                             .padding(.horizontal, 9).padding(.vertical, 5)
                                             .background(AppPalette.green.opacity(0.82), in: Capsule())
                                     } else {
-                                        Text(money(max(0, budget - actual)) + " Remaining")
-                                            .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
+                                        let remaining = max(0, budget - actual)
+                                        Text(money(remaining) + " Remaining")
+                                            .font(.system(size: 8, weight: .semibold))
+                                            .foregroundStyle(!isCommitments && budget > 0 && actual >= budget ? .red : AppPalette.green)
                                             .padding(.horizontal, 8).padding(.vertical, 5)
-                                            .background(AppPalette.green.opacity(0.58), in: Capsule())
+                                            .background((!isCommitments && budget > 0 && actual >= budget ? Color.red : AppPalette.green).opacity(0.14), in: Capsule())
                                     }
                                 }
                             }.padding(12)
@@ -6504,6 +6520,7 @@ struct NativeFormSheet: View {
         case .expense: "Add Spend"
         case .category: "New Category"
         case .loan: "Add Loan / EMI"
+        case .editLoan: "Edit Loan / EMI"
         case .bill: "Add Fixed Bill"
         case .asset: "Add Asset"
         case .liability: "Add Liability"
@@ -6571,7 +6588,7 @@ struct NativeFormSheet: View {
         switch kind {
         case .category, .bill, .editCategory: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .editEntry: return (Double(amount) ?? 0) > 0
-        case .loan: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (Double(principal) ?? 0) > 0
+        case .loan, .editLoan: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (Double(principal) ?? 0) > 0
         case .asset, .liability: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (Double(amount) ?? 0) > 0
         case .transaction, .income, .expense: return (Double(amount) ?? 0) > 0
         case .destination: return false
@@ -6587,7 +6604,7 @@ struct NativeFormSheet: View {
                 categoryForm
             case .editEntry(_):
                 entryForm
-            case .loan:
+            case .loan, .editLoan(_):
                 loanForm
             case .asset, .liability:
                 simpleAmountForm
@@ -6604,6 +6621,7 @@ struct NativeFormSheet: View {
         .onAppear {
             loadExistingCategory()
             loadExistingEntry()
+            loadExistingLoan()
             if isEntryForm && category.isEmpty {
                 category = store.categories.first.flatMap { $0["name"] as? String } ?? ""
             }
@@ -7067,6 +7085,22 @@ struct NativeFormSheet: View {
         entryDate = formatter.date(from: (item["date"] as? String) ?? "") ?? Date()
     }
 
+    private func loadExistingLoan() {
+        guard case .editLoan(let id) = kind,
+              let loan = store.loans.first(where: { ($0["id"] as? String) == id }) else { return }
+        name = loan["name"] as? String ?? ""
+        principal = String(number(loan["amount"]))
+        balance = String(number(loan["balance"] ?? loan["amount"]))
+        emi = String(number(loan["emi"]))
+        paidCount = Int(number(loan["paid"]))
+        tenureMonths = max(1, Int(number(loan["total"])))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        loanStartDate = formatter.date(from: loan["startDate"] as? String ?? "") ?? Date()
+        loanEndDate = formatter.date(from: loan["endDate"] as? String ?? "") ?? (Calendar.current.date(byAdding: .month, value: tenureMonths, to: loanStartDate) ?? Date())
+    }
+
     private func loadExistingCategory() {
         guard case .editCategory(let id) = kind,
               let item = store.categories.first(where: { ($0["id"] as? String) == id }) else { return }
@@ -7151,21 +7185,36 @@ struct NativeFormSheet: View {
                 store.db["categories"] = rows
                 store.persist()
             }
-        case .loan:
+        case .loan, .editLoan:
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = "yyyy-MM-dd"
-            store.addLoan(
-                name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                principal: Double(principal) ?? 0,
-                balance: Double(balance) ?? (Double(principal) ?? 0),
-                emi: Double(emi) ?? 0,
-                paid: paidCount,
-                total: tenureMonths,
-                rate: annualInterestRate,
-                start: formatter.string(from: loanStartDate),
-                end: formatter.string(from: loanEndDate)
-            )
+            if case .editLoan(let id) = kind {
+                store.updateLoan(
+                    id,
+                    name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                    principal: Double(principal) ?? 0,
+                    balance: Double(balance) ?? (Double(principal) ?? 0),
+                    emi: Double(emi) ?? 0,
+                    paid: paidCount,
+                    total: tenureMonths,
+                    rate: annualInterestRate,
+                    start: formatter.string(from: loanStartDate),
+                    end: formatter.string(from: loanEndDate)
+                )
+            } else {
+                store.addLoan(
+                    name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                    principal: Double(principal) ?? 0,
+                    balance: Double(balance) ?? (Double(principal) ?? 0),
+                    emi: Double(emi) ?? 0,
+                    paid: paidCount,
+                    total: tenureMonths,
+                    rate: annualInterestRate,
+                    start: formatter.string(from: loanStartDate),
+                    end: formatter.string(from: loanEndDate)
+                )
+            }
             store.recordNetWorthSnapshot()
         case .asset:
             store.addAsset(name: name, amount: value, kind: assetKind)
