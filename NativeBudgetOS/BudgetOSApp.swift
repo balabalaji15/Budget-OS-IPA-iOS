@@ -2811,7 +2811,7 @@ private struct WhatsNewScreen: View {
                     )
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("What’s New in\nBudgetOS")
+                            Text("What’s New in\nBORA")
                                 .font(.system(size: 21, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                             Text("Version 1.4.0")
@@ -3010,7 +3010,7 @@ private struct BudgetOSCreditsScreen: View {
                     .frame(width: 185, height: 175)
                     .padding(.top, 7)
                 Text("Credits").font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
-                Text("People and tools that make\nBudgetOS possible.")
+                Text("People and tools that make\nBORA possible.")
                     .font(.system(size: 13)).multilineTextAlignment(.center)
                     .foregroundStyle(AppPalette.text.opacity(0.9))
                     .padding(.bottom, 7)
@@ -6219,10 +6219,13 @@ struct NativeFormSheet: View {
                 start: formatter.string(from: loanStartDate),
                 end: formatter.string(from: loanEndDate)
             )
+            store.recordNetWorthSnapshot()
         case .asset:
             store.addAsset(name: name, amount: value, kind: assetKind)
+            store.recordNetWorthSnapshot()
         case .liability:
             store.addLiability(name: name, amount: value)
+            store.recordNetWorthSnapshot()
         case .destination:
             break
         }
