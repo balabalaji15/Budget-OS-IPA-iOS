@@ -61,7 +61,7 @@ final class BudgetStore: ObservableObject {
         } else {
             db = ["income": 0.0, "categories": [], "entries": [], "loans": [],
                   "assets": [], "liabilities": [], "goals": [], "recurringPayments": [],
-                  "paymentCards": [], "bankAccounts": [], "chatHistory": [], "boraMemory": [],
+                  "paymentCards": [], "bankAccounts": [], "netWorthSnapshots": [], "chatHistory": [], "boraMemory": [],
                   "settings": ["animations": true, "glow": true, "smooth": true],
                   "profile": [:], "theme": "purple", "onboarding": ["completed": false]]
             persist()
@@ -91,7 +91,7 @@ final class BudgetStore: ObservableObject {
         }
         db["settings"] = currentSettings
         for name in ["categories", "entries", "loans", "assets", "liabilities", "goals",
-                     "recurringPayments", "paymentCards", "bankAccounts", "chatHistory", "boraMemory"] {
+                     "recurringPayments", "paymentCards", "bankAccounts", "netWorthSnapshots", "chatHistory", "boraMemory"] {
             if !(db[name] is [[String: Any]]) { db[name] = [[String: Any]]() }
         }
         if !(db["settings"] is [String: Any]) { db["settings"] = [:] }
@@ -116,6 +116,8 @@ final class BudgetStore: ObservableObject {
     var loans: [[String: Any]] { db["loans"] as? [[String: Any]] ?? [] }
     var assets: [[String: Any]] { db["assets"] as? [[String: Any]] ?? [] }
     var liabilities: [[String: Any]] { db["liabilities"] as? [[String: Any]] ?? [] }
+    var bankAccounts: [[String: Any]] { db["bankAccounts"] as? [[String: Any]] ?? [] }
+    var netWorthSnapshots: [[String: Any]] { db["netWorthSnapshots"] as? [[String: Any]] ?? [] }
     var goals: [[String: Any]] { db["goals"] as? [[String: Any]] ?? [] }
     var recurring: [[String: Any]] { db["recurringPayments"] as? [[String: Any]] ?? [] }
     var themeMode: String { (db["settings"] as? [String: Any])?["mode"] as? String ?? "dark" }
@@ -127,7 +129,7 @@ final class BudgetStore: ObservableObject {
     var preferredColorScheme: ColorScheme? {
         switch themeMode {
         case "light": .light
-        case "dark": .dark
+        case "dark", "black": .dark
         default: nil
         }
     }
@@ -189,7 +191,10 @@ final class BudgetStore: ObservableObject {
     }
     var expenses: Double { monthEntries.filter { ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) } }
     var savings: Double { monthEntries.filter { ($0["type"] as? String) == "saving" }.reduce(0) { $0 + number($1["amount"]) } }
-    var assetsTotal: Double { assets.reduce(0) { $0 + number($1["amount"]) } }
+    var assetsTotal: Double {
+        assets.reduce(0) { $0 + number($1["amount"]) } +
+        bankAccounts.filter { $0["includeInNetWorth"] as? Bool ?? true }.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
+    }
     var liabilitiesTotal: Double { liabilities.reduce(0) { $0 + number($1["amount"]) } + loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) } }
 
     func addEntry(type: String, amount: Double, category: String, date: Date, note: String, method: String) {
@@ -375,6 +380,85 @@ final class BudgetStore: ObservableObject {
         rows.append(["id": UUID().uuidString, "name": name, "amount": amount])
         db["liabilities"] = rows
         persist()
+    }
+
+    func addBankAccount(name: String, accountType: String, bank: String, last4: String, balance: Double, includeInNetWorth: Bool) {
+        guard balance.isFinite, balance >= 0 else { return }
+        var rows = bankAccounts
+        rows.append([
+            "id": UUID().uuidString, "name": name, "accountType": accountType,
+            "bank": bank, "last4": String(last4.suffix(4)), "balance": balance,
+            "includeInNetWorth": includeInNetWorth
+        ])
+        db["bankAccounts"] = rows
+        persist()
+    }
+
+    func updateBankAccount(_ id: String, name: String, accountType: String, bank: String, last4: String, balance: Double, includeInNetWorth: Bool) {
+        guard balance.isFinite, balance >= 0 else { return }
+        var rows = bankAccounts
+        guard let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
+        rows[index]["name"] = name
+        rows[index]["accountType"] = accountType
+        rows[index]["bank"] = bank
+        rows[index]["last4"] = String(last4.suffix(4))
+        rows[index]["balance"] = balance
+        rows[index]["includeInNetWorth"] = includeInNetWorth
+        db["bankAccounts"] = rows
+        persist()
+    }
+
+    func deleteBankAccount(_ id: String) {
+        db["bankAccounts"] = bankAccounts.filter { ($0["id"] as? String) != id }
+        persist()
+    }
+
+    func updateAsset(_ id: String, name: String, amount: Double, kind: String) {
+        guard amount.isFinite, amount >= 0 else { return }
+        var rows = assets
+        guard let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
+        rows[index]["name"] = name
+        rows[index]["amount"] = amount
+        rows[index]["kind"] = kind
+        db["assets"] = rows
+        persist()
+    }
+
+    func deleteAsset(_ id: String) {
+        db["assets"] = assets.filter { ($0["id"] as? String) != id }
+        persist()
+    }
+
+    func updateLiability(_ id: String, name: String, amount: Double) {
+        guard amount.isFinite, amount >= 0 else { return }
+        var rows = liabilities
+        guard let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
+        rows[index]["name"] = name
+        rows[index]["amount"] = amount
+        db["liabilities"] = rows
+        persist()
+    }
+
+    func deleteLiability(_ id: String) {
+        db["liabilities"] = liabilities.filter { ($0["id"] as? String) != id }
+        persist()
+    }
+
+    func recordNetWorthSnapshot() {
+        let key = monthKey
+        var rows = netWorthSnapshots
+        let snapshot: [String: Any] = [
+            "month": key, "assets": assetsTotal, "liabilities": liabilitiesTotal,
+            "netWorth": assetsTotal - liabilitiesTotal
+        ]
+        if let index = rows.firstIndex(where: { ($0["month"] as? String) == key }) {
+            rows[index] = snapshot
+        } else {
+            rows.append(snapshot)
+        }
+        rows.sort { (($0["month"] as? String) ?? "") < (($1["month"] as? String) ?? "") }
+        db["netWorthSnapshots"] = Array(rows.suffix(18))
+        persist(syncable: false)
     }
 
     func remember(_ text: String) {
@@ -1698,7 +1782,7 @@ struct SettingsScreen: View {
                 }
 
                 settingsGroup("ABOUT") {
-                    settingsLink("About BudgetOS", "info.circle", "App version, credits and support") {
+                    settingsLink("About BORA", "info.circle", "App version, credits and support") {
                         AboutBudgetOSScreen()
                     }
                 }
@@ -1827,64 +1911,79 @@ struct QuickAddMenuScreen: View {
     @Environment(\.dismiss) private var dismiss
     let onSelect: (NativeSheet) -> Void
 
-    private let actions: [(title: String, subtitle: String, symbol: String, kind: NativeSheet, tint: Color)] = [
-        ("Add Transaction", "Record an expense or income", "plus", .transaction, Color(hex: 0x34D77B)),
-        ("Add Income", "Record money received", "chart.line.uptrend.xyaxis", .income, Color(hex: 0x24A8F4)),
-        ("Add Expense", "Record money spent", "arrow.down.right", .expense, Color(hex: 0xEC55A6)),
-        ("Add Category", "Create a budget limit", "square.stack.3d.up", .category, Color(hex: 0xAE65FF)),
-        ("Add Loan", "Track an EMI commitment", "infinity", .loan, Color(hex: 0xF3A62D)),
-        ("Add Fixed Bill", "Schedule a monthly bill", "calendar", .bill, Color(hex: 0x398DFF))
-    ]
-
     var body: some View {
-        VStack(spacing: 15) {
-            Capsule().fill(AppPalette.muted.opacity(0.5)).frame(width: 48, height: 5).padding(.top, 10)
-            HStack(spacing: 11) {
-                Image(systemName: "bolt.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 45, height: 45).background(AppPalette.purple, in: RoundedRectangle(cornerRadius: 13))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Quick Add").font(.system(size: 19, weight: .bold))
-                    Text("Choose what you want to add to BudgetOS.")
-                        .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+        VStack(spacing: 17) {
+            Capsule().fill(AppPalette.muted.opacity(0.55)).frame(width: 42, height: 5).padding(.top, 10)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Add New").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
+                Text("Quickly add and manage your finances")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(AppPalette.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                quickCard(title: "Income", subtitle: "Add money received", symbol: "arrow.down.to.line", tint: AppPalette.green, large: true) {
+                    onSelect(.income)
                 }
-                Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AppPalette.lavender).frame(width: 38, height: 38)
-                        .background(AppPalette.card, in: Circle())
-                }.buttonStyle(.plain)
+                quickCard(title: "Expense", subtitle: "Add money spent", symbol: "arrow.up.right", tint: AppPalette.pink, large: true) {
+                    onSelect(.expense)
+                }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 9) {
-                ForEach(actions, id: \.title) { item in
-                    Button { onSelect(item.kind) } label: {
-                        VStack(spacing: 7) {
-                            Image(systemName: item.symbol).font(.system(size: 19, weight: .bold))
-                                .foregroundStyle(item.tint)
-                                .frame(width: 43, height: 43)
-                                .background(item.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-                            Text(item.title).font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
-                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                            Text(item.subtitle).font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 119)
-                        .padding(.horizontal, 5).padding(.vertical, 9)
-                        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppPalette.stroke, lineWidth: 1))
-                    }.buttonStyle(.plain)
+                quickCard(title: "Category", subtitle: "Add or edit", symbol: "square.stack.3d.up.fill", tint: AppPalette.lavender, large: false) {
+                    onSelect(.category)
+                }
+                quickCard(title: "Commitment", subtitle: "Add recurring", symbol: "calendar", tint: Color(hex: 0x48C7F2), large: false) {
+                    onSelect(.bill)
+                }
+                quickCard(title: "Asset / Loan", subtitle: "Add or update", symbol: "wallet.pass", tint: AppPalette.purple, large: false) {
+                    onSelect(.asset)
                 }
             }
             Button { dismiss() } label: {
-                Text("Close").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                Label("Close", systemImage: "xmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppPalette.text)
                     .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x6C13E8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                    .background(AppPalette.card.opacity(0.8), in: Capsule())
+                    .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.1)).interactive(), in: Capsule())
             }.buttonStyle(.plain)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16).padding(.bottom, 12)
-        .background(AppPalette.background.ignoresSafeArea())
+        .padding(.horizontal, 18).padding(.bottom, 12)
+        .background {
+            ZStack {
+                AppPalette.background
+                RadialGradient(colors: [AppPalette.purple.opacity(0.23), .clear], center: .topLeading, startRadius: 10, endRadius: 430)
+            }.ignoresSafeArea()
+        }
+    }
+
+    private func quickCard(title: String, subtitle: String, symbol: String, tint: Color, large: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            VStack(spacing: large ? 8 : 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: large ? 31 : 25, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: large ? 58 : 49, height: large ? 58 : 49)
+                    .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
+                Text(title).font(.system(size: large ? 17 : 13, weight: .bold)).foregroundStyle(AppPalette.text)
+                Text(subtitle).font(.system(size: large ? 12 : 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, minHeight: large ? 165 : 130)
+            .padding(9)
+            .background(AppPalette.card.opacity(0.76), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+            .glassEffect(.regular.tint(tint.opacity(0.12)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }.buttonStyle(.plain)
     }
 }
+
+
 
 struct ProfileSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
@@ -1904,7 +2003,7 @@ struct ProfileSettingsScreen: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name.isEmpty ? "Your profile" : name).font(.system(size: 16, weight: .bold))
-                        Text("BudgetOS User").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                        Text("BORA User").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                     }
                 }
                 .padding(14).nativeCard()
@@ -3121,6 +3220,7 @@ struct BudgetOSRootView: View {
     @State private var showingImporter = false
     @State private var showingExporter = false
     @State private var changeSyncTask: Task<Void, Never>?
+    @Namespace private var dockNamespace
 
     @EnvironmentObject private var drive: GoogleDriveService
 
@@ -3298,7 +3398,7 @@ struct BudgetOSRootView: View {
                     VStack(spacing: 14) {
                         Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
                             .clipShape(RoundedRectangle(cornerRadius: 22))
-                        Text("BudgetOS is locked").font(.system(size: 22, weight: .bold))
+                        Text("BORA is locked").font(.system(size: 22, weight: .bold))
                         Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
                         Button {
                             authenticateToUnlock()
@@ -3392,44 +3492,66 @@ struct BudgetOSRootView: View {
     }
 
     private var bottomDock: some View {
-        HStack(spacing: 0) {
-            dockButton(.home)
-            dockButton(.budget)
-            Button { showQuickAdd = true } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 25, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 56, height: 56)
-                    .background(LinearGradient(colors: [AppPalette.purple, AppPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
-                    .shadow(color: AppPalette.purple.opacity(0.4), radius: 14, y: 5)
+        HStack(spacing: 11) {
+            HStack(spacing: 2) {
+                dockButton(.home)
+                dockButton(.budget)
+                dockButton(.spending)
+                dockButton(.netWorth)
             }
-            .frame(maxWidth: .infinity)
-            dockButton(.spending)
-            dockButton(.netWorth)
+            .padding(5)
+            .background(AppPalette.card.opacity(0.55), in: Capsule())
+            .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
+            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)), in: Capsule())
+
+            Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                showQuickAdd = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 27, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 59, height: 59)
+                    .background(
+                        LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA72CFF), Color(hex: 0xE34BBE)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: Circle()
+                    )
+                    .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.2)).interactive(), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add new")
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .background(AppPalette.card, in: Capsule())
-        .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
         .padding(.horizontal, 12)
-        .padding(.top, 6)
+        .padding(.top, 7)
         .padding(.bottom, 8)
     }
 
     private func dockButton(_ value: BudgetTab) -> some View {
         Button {
             if tab != value { UISelectionFeedbackGenerator().selectionChanged() }
-            withAnimation(.easeInOut(duration: 0.30)) { tab = value }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { tab = value }
         } label: {
-            VStack(spacing: 4) {
-                Image(systemName: value.symbol).font(.system(size: 18, weight: .semibold))
+            VStack(spacing: 5) {
+                Image(systemName: value.symbol).font(.system(size: 20, weight: .semibold))
                 Text(value.rawValue).font(.system(size: 10, weight: .medium)).lineLimit(1)
             }
             .foregroundStyle(tab == value ? AppPalette.lavender : AppPalette.muted)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: 56)
+            .background {
+                if tab == value {
+                    Capsule().fill(AppPalette.purple.opacity(0.18))
+                        .overlay(Capsule().stroke(AppPalette.lavender.opacity(0.28), lineWidth: 1))
+                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.32)).interactive(), in: Capsule())
+                        .matchedGeometryEffect(id: "bora.selected.tab", in: dockNamespace)
+                }
+            }
         }
+        .buttonStyle(.plain)
     }
+
 
     private func open(_ destination: NativeDestination) {
         showMore = false
@@ -3451,7 +3573,7 @@ struct BudgetOSRootView: View {
 
 enum NativeDestination: String, CaseIterable, Identifiable {
     case home = "Home", budget = "Budget", spending = "Spending", netWorth = "Net Worth"
-    case emi = "EMI Tracker", bora = "Bora AI", insights = "Insights", settings = "Settings", notifications = "Notifications", appearance = "Appearance", goals = "Savings Goals", recurring = "Recurring Payments", cards = "Payment Cards", coach = "Budget Coach"
+    case emi = "EMI Tracker", bora = "Bora AI", insights = "Insights", settings = "Settings", notifications = "Notifications", appearance = "Appearance", goals = "Savings Goals", recurring = "Recurring Payments", cards = "Payment Cards", coach = "Budget Coach", accountsHoldings = "Accounts & Holdings"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -3469,6 +3591,7 @@ enum NativeDestination: String, CaseIterable, Identifiable {
         case .recurring: "repeat"
         case .cards: "creditcard"
         case .coach: "chart.bar.doc.horizontal"
+        case .accountsHoldings: "rectangle.stack.fill"
         }
     }
 }
@@ -3482,6 +3605,10 @@ enum NativeSheet: Identifiable, Equatable {
     case transaction, income, expense, category, loan, bill, asset, liability
     case editCategory(String)
     case editEntry(String)
+    case holding(String)
+    case editAsset(String)
+    case editLiability(String)
+    case editBankAccount(String)
     case destination(NativeDestination)
     var id: String {
         switch self {
@@ -3495,6 +3622,10 @@ enum NativeSheet: Identifiable, Equatable {
         case .liability: "liability"
         case .editCategory(let id): "edit-category-\(id)"
         case .editEntry(let id): "edit-entry-\(id)"
+        case .holding(let kind): "holding-\(kind)"
+        case .editAsset(let id): "edit-asset-\(id)"
+        case .editLiability(let id): "edit-liability-\(id)"
+        case .editBankAccount(let id): "edit-bank-account-\(id)"
         case .destination(let d): d.rawValue
         }
     }
@@ -5849,6 +5980,7 @@ struct DestinationDetailScreen: View {
                         themeModeOption(id: "system", title: "System", symbol: "circle.lefthalf.filled")
                         themeModeOption(id: "light", title: "Light", symbol: "sun.max.fill")
                         themeModeOption(id: "dark", title: "Dark", symbol: "moon.fill")
+                        themeModeOption(id: "black", title: "Pure Black", symbol: "circle.fill")
                     }.padding(10)
                 }
 
@@ -6212,7 +6344,7 @@ struct BrandMark: View {
             Image("logo").resizable().scaledToFit().frame(width: 34, height: 34)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
-                Text("BUDGET OS").font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.7)
+                Text("BORA").font(.system(size: 12, weight: .heavy, design: .rounded)).tracking(1.1)
                 Text("PLAN · TRACK · GROW").font(.system(size: 7, weight: .medium)).tracking(0.8).foregroundStyle(AppPalette.muted)
             }
         }
@@ -6224,26 +6356,56 @@ struct ShiftTabBar: View {
     let values: [String]
     @Binding var selection: String
 
+    private func symbol(for title: String) -> String {
+        switch title.lowercased() {
+        case "by category", "all", "expenses": "square.stack.3d.up"
+        case "by type", "transactions": "arrow.left.arrow.right"
+        case "insights": "chart.bar.xaxis"
+        case "overview": "list.bullet"
+        case "trends": "chart.bar"
+        case "savings": "leaf"
+        default: "circle.grid.2x2"
+        }
+    }
+
     var body: some View {
         HStack(spacing: 3) {
             ForEach(values.indices, id: \.self) { index in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { selection = values[index] }
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        selection = values[index]
+                    }
+                    UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
-                    Text(titles[index])
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(selection == values[index] ? AppPalette.text : AppPalette.muted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(selection == values[index] ? Color.white.opacity(0.23) : .clear, in: Capsule())
+                    HStack(spacing: 6) {
+                        Image(systemName: symbol(for: titles[index]))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(titles[index])
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.78)
+                    }
+                    .foregroundStyle(selection == values[index] ? .white : AppPalette.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background {
+                        if selection == values[index] {
+                            Capsule().fill(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9F35EE)],
+                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .shadow(color: AppPalette.purple.opacity(0.28), radius: 8, y: 3)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(4)
-        .background(AppPalette.card, in: Capsule())
+        .background(AppPalette.card.opacity(0.78), in: Capsule())
+        .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
+        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
     }
 }
+
+
 
 struct ScreenTitle: View {
     let title: String
@@ -6352,13 +6514,20 @@ struct EmptyCard: View {
 }
 struct NativeCardModifier: ViewModifier {
     func body(content: Content) -> some View {
-        content.background {
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+        content
+            .background {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppPalette.stroke.opacity(0.9), lineWidth: 1))
+            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.07)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
+
 extension View { func nativeCard() -> some View { modifier(NativeCardModifier()) } }
 extension Calendar {
     var startOfMonth: Date { date(from: dateComponents([.year, .month], from: Date())) ?? Date() }
@@ -6411,15 +6580,17 @@ enum AppPalette {
         return mode == "light" || (mode == "system" && UserDefaults.standard.bool(forKey: "budgetos.systemIsLight"))
     }
     static var visualTheme: String { UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? "purple" }
-    static var background: Color { isLightTheme ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611) }
-    static var card: Color { isLightTheme ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A) }
+    static var isPureBlackTheme: Bool { UserDefaults.standard.string(forKey: "budgetos.appearance.mode") == "black" }
+    static var background: Color { isPureBlackTheme ? Color.black : (isLightTheme ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611)) }
+    static var card: Color { isPureBlackTheme ? Color(hex: 0x09090D) : (isLightTheme ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A)) }
     static var cardGradient: [Color] {
         let accent = purple
+        if isPureBlackTheme { return [Color.black, Color(hex: 0x09090F), Color.black] }
         return isLightTheme
             ? [Color(hex: 0xF4EAFB), accent.opacity(0.075), Color(hex: 0xF7F0FC)]
             : [Color(hex: 0x19122A), accent.opacity(0.11), Color(hex: 0x19122A)]
     }
-    static var stroke: Color { isLightTheme ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856) }
+    static var stroke: Color { isPureBlackTheme ? Color(hex: 0x26232D) : (isLightTheme ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856)) }
     static var purple: Color {
         switch visualTheme {
         case "blue": Color(hex: 0x1558C9)
