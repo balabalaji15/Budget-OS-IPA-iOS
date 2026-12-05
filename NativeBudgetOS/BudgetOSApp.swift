@@ -3895,6 +3895,14 @@ struct DashboardScreen: View {
             VStack(spacing: 7) {
                 Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
                     .frame(width: 37, height: 37).background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(alignment: .topTrailing) {
+                        if title == "Income" {
+                            Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(AppPalette.lavender)
+                                .offset(x: 7, y: -6)
+                        }
+                    }
                 Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.text)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text(title == "Income" && hideIncomeValue ? "••••" : amount)
@@ -5268,14 +5276,19 @@ struct NetWorthScreen: View {
         guard prior != 0 else { return "New tracking" }
         return String(format: "%+.1f%%", (netWorth - prior) / abs(prior) * 100)
     }
+    private func isInvestmentKind(_ raw: String) -> Bool {
+        let kind = raw.lowercased()
+        return ["investment", "mutual", "stock", "share", "bond", "sip", "fd", "fixed deposit", "etf"]
+            .contains { kind.contains($0) }
+    }
     private var assetBuckets: [NetWorthBucket] {
-        let investments = store.assets.filter { ["investment", "mutual fund", "stocks", "bond"].contains((($0["kind"] as? String) ?? "").lowercased()) }
+        let investments = store.assets.filter { isInvestmentKind($0["kind"] as? String ?? "") }
             .reduce(0) { $0 + number($1["amount"]) }
         let gold = store.assets.filter { (($0["kind"] as? String) ?? "").lowercased().contains("gold") }.reduce(0) { $0 + number($1["amount"]) }
         let bank = store.bankAccounts.filter { $0["includeInNetWorth"] as? Bool ?? true }.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
         let other = store.assets.filter {
             let kind = (($0["kind"] as? String) ?? "").lowercased()
-            return !["investment", "mutual fund", "stocks", "bond"].contains(kind) && !kind.contains("gold")
+            return !isInvestmentKind(kind) && !kind.contains("gold")
         }.reduce(0) { $0 + number($1["amount"]) }
         return [NetWorthBucket(title: "Bank Accounts", amount: bank, tint: Color(hex: 0x28BDEB)),
                 NetWorthBucket(title: "Investments", amount: investments, tint: AppPalette.green),
@@ -5309,6 +5322,7 @@ struct NetWorthScreen: View {
             }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
         }
         .onAppear { store.recordNetWorthSnapshot() }
+        .onChange(of: store.monthKey) { _, _ in store.recordNetWorthSnapshot() }
     }
 
     private var titleHeader: some View {
@@ -6573,7 +6587,7 @@ private struct AccountsHoldingsScreen: View {
                         }
                     }
                 }
-                let assetGroups = Dictionary(grouping: filteredAssets, by: { ($0["kind"] as? String ?? "other").capitalized })
+                let assetGroups = Dictionary(grouping: filteredAssets, by: { assetGroupTitle($0["kind"] as? String ?? "other") })
                 ForEach(assetGroups.keys.sorted(), id: \.self) { group in
                     let items = assetGroups[group] ?? []
                     section(group, count: items.count, total: items.reduce(0) { $0 + number($1["amount"]) },
@@ -6646,6 +6660,14 @@ private struct AccountsHoldingsScreen: View {
         }
         .navigationTitle("Accounts & Holdings").navigationBarTitleDisplayMode(.inline)
     }
+    private func assetGroupTitle(_ raw: String) -> String {
+        let kind = raw.lowercased()
+        if kind.contains("gold") { return "Gold" }
+        if ["investment", "mutual", "stock", "share", "bond", "sip", "fd", "fixed deposit", "etf"]
+            .contains(where: { kind.contains($0) }) { return "Investments" }
+        return "Other Assets"
+    }
+
     private func matches(_ name: String, filter: String) -> Bool {
         (selectedFilter == "All" || selectedFilter == filter) &&
         (searchText.isEmpty || name.localizedCaseInsensitiveContains(searchText))
