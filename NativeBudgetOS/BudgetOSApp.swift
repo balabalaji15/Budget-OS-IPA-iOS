@@ -3745,6 +3745,10 @@ struct DashboardScreen: View {
         guard allocatedBudget > 0 else { return 100 }
         return max(0, min(100, 100 - (store.expenses / allocatedBudget * 100)))
     }
+    private var highestSpendingCategory: String? {
+        rows.sorted { spent(for: $0) > spent(for: $1) }.first?["name"] as? String
+    }
+
     private var previousMonthSpent: Double {
         guard let prior = Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth) else { return 0 }
         let parts = Calendar.current.dateComponents([.year, .month], from: prior)
@@ -4025,18 +4029,18 @@ struct DashboardScreen: View {
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
             Spacer(minLength: 0)
             ZStack {
-                Circle().trim(from: 0, to: 0.75).stroke(AppPalette.track, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(135))
-                Circle().trim(from: 0, to: 0.75 * budgetHealth / 100)
+                Circle().trim(from: 0, to: 0.5).stroke(AppPalette.track, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(180))
+                Circle().trim(from: 0, to: 0.5 * budgetHealth / 100)
                     .stroke(LinearGradient(colors: [AppPalette.purple, AppPalette.lavender], startPoint: .leading, endPoint: .trailing),
                             style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(135))
+                    .rotationEffect(.degrees(180))
                 VStack(spacing: 2) {
                     Text("\(Int(budgetHealth))%").font(.system(size: 21, weight: .bold, design: .rounded))
                     Text(budgetHealth >= 45 ? "On Track" : "Needs Care").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
                 }
             }
-            .frame(height: 92)
+            .frame(width: 130, height: 64)
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12).nativeCard()
     }
@@ -4129,23 +4133,32 @@ private struct DashboardBreakdownSheet: View {
                             VStack(alignment: .trailing, spacing: 3) {
                                 Label(isCommitments ? "In Budget" : "Remaining", systemImage: "checkmark.circle.fill")
                                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.green)
-                                Text(money(max(0, totalBudget - totalSpent))).font(.system(size: 16, weight: .bold)).foregroundStyle(AppPalette.green)
+                                Text(money(max(0, store.monthlyIncome - totalBudget))).font(.system(size: 16, weight: .bold)).foregroundStyle(AppPalette.green)
                             }
                         }
-                        ProgressView(value: totalBudget > 0 ? min(1, totalSpent / totalBudget) : 0)
+                        ProgressView(value: store.monthlyIncome > 0 ? min(1, totalBudget / store.monthlyIncome) : 0)
                             .tint(isCommitments ? AppPalette.purple : Color(hex: 0x43BFF0))
                         HStack {
-                            Text("\(Int(totalBudget > 0 ? min(100, totalSpent / totalBudget * 100) : 0))% used")
+                            Text("\(String(format: "%.1f", store.monthlyIncome > 0 ? min(100, totalBudget / store.monthlyIncome * 100) : 0))%")
                             Spacer()
-                            Text(isCommitments ? "Fixed monthly allocation" : "Monthly expense allocation")
+                            Text("of \(money(store.monthlyIncome)) budget")
                         }.font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                     }.padding(15).nativeCard()
 
-                    HStack {
-                        Label(isCommitments ? "Budget for Commitments" : "Monthly Budget", systemImage: "wallet.pass")
-                        Spacer()
-                        Text(money(totalBudget)).font(.system(size: 14, weight: .bold))
-                    }.font(.system(size: 11, weight: .medium)).padding(13).nativeCard()
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label(isCommitments ? "Budget for Commitments" : "Monthly Budget", systemImage: "wallet.pass")
+                                .font(.system(size: 10, weight: .medium))
+                            Text(money(store.monthlyIncome)).font(.system(size: 14, weight: .bold))
+                        }
+                        Spacer(minLength: 4)
+                        Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 38)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text("Remaining").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            Text(money(max(0, store.monthlyIncome - totalBudget)))
+                                .font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.green)
+                        }
+                    }.padding(13).nativeCard()
 
                     VStack(spacing: 0) {
                         ForEach(Array(items.enumerated()), id: \.offset) { index, pair in
@@ -4432,7 +4445,7 @@ struct BudgetScreen: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(group.title).font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(AppPalette.text).lineLimit(1)
-                            Text("(group.items.count) Categories")
+                            Text("\(group.items.count) Categories")
                                 .font(.system(size: 9)).foregroundStyle(AppPalette.muted)
                             GeometryReader { proxy in
                                 ZStack(alignment: .leading) {
@@ -4502,7 +4515,7 @@ struct BudgetScreen: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(13).nativeCard()
                 VStack(alignment: .leading, spacing: 8) {
                     Label("AI Insight", systemImage: "sparkles").font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.lavender)
-                    Text(topExpenses.isEmpty ? "Add transactions to receive a useful spending insight." : "Your highest recorded expense category is \(topExpenses.first?.name ?? "—"). Review it against your monthly allocation.")
+                    Text(highestSpendingCategory.map { "Your highest recorded expense category is \($0). Review it against your monthly allocation." } ?? "Add transactions to receive a useful spending insight.")
                         .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(13).nativeCard()
             }
@@ -5286,8 +5299,11 @@ struct SpendingScreen: View {
             }
             Spacer(minLength: 3)
             if !compact {
-                Text(type.capitalized).font(.system(size: 8, weight: .semibold)).foregroundStyle(AppPalette.lavender)
-                    .padding(.horizontal, 7).padding(.vertical, 5).background(AppPalette.purple.opacity(0.12), in: Capsule())
+                Text(type == "income" ? "Income" : typeName(for: category))
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(type == "income" ? AppPalette.green : filterTint(for: typeName(for: category)))
+                    .padding(.horizontal, 7).padding(.vertical, 5)
+                    .background((type == "income" ? AppPalette.green : filterTint(for: typeName(for: category))).opacity(0.13), in: Capsule())
             }
             Text((type == "income" ? "+" : "−") + money(amount))
                 .font(.system(size: 11, weight: .bold)).foregroundStyle(type == "income" ? AppPalette.green : AppPalette.text)
@@ -5557,7 +5573,7 @@ struct NetWorthScreen: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Net Worth").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                 AnimatedMoneyText(amount: netWorth, hidden: hideNetWorthValues, fontSize: 25, color: .white)
-                Text(growthLabel + " vs May")
+                Text(growthLabel + " vs " + (Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth)?.formatted(.dateTime.month(.abbreviated)) ?? "previous month"))
                     .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(.white.opacity(0.16), in: Capsule())
