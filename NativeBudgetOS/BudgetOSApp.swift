@@ -4332,7 +4332,7 @@ private struct DashboardBreakdownSheet: View {
                             HStack(spacing: 10) {
                                 Text((item["icon"] as? String) ?? "•").font(.system(size: 19))
                                     .frame(width: 38, height: 38)
-                                    .background((isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5)).opacity(0.15),
+                                    .background(commitmentAccent.opacity(0.15),
                                                 in: RoundedRectangle(cornerRadius: 11))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(name).font(.system(size: 13, weight: .semibold))
@@ -4372,11 +4372,12 @@ private struct DashboardBreakdownSheet: View {
                             }.padding(12)
                             if index < items.count - 1 { Divider().overlay(AppPalette.stroke) }
                         }
-                        if isCommitments {
-                            ForEach(Array(store.loans.enumerated()), id: \.offset) { _, loan in
-                                commitmentLoanCard(loan)
-                            }
-                        }                    }.nativeCard()
+                    }.nativeCard()
+                    if isCommitments {
+                        ForEach(Array(store.loans.enumerated()), id: \.offset) { _, loan in
+                            commitmentLoanCard(loan)
+                        }
+                    }
                 }.padding(.horizontal, 16).padding(.bottom, 24)
             }
         }
@@ -5106,8 +5107,8 @@ private struct CloudRefreshAnimation: View {
                 if pullProgress > 0.06 || isRefreshing {
                     Capsule()
                         .fill(.ultraThinMaterial)
-                        .overlay(Circle().fill(AppPalette.purple.opacity(0.24)))
-                        .overlay(Circle().stroke(.white.opacity(0.42), lineWidth: 1))
+                        .overlay(Capsule().fill(AppPalette.purple.opacity(0.24)))
+                        .overlay(Capsule().stroke(.white.opacity(0.42), lineWidth: 1))
                         .frame(width: orbWidth, height: orbHeight)
                         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.34)), in: Capsule())
                         .shadow(color: AppPalette.purple.opacity(glow ? 0.72 : 0.38),
