@@ -462,10 +462,19 @@ final class BudgetStore: ObservableObject {
 
     func recordNetWorthSnapshot() {
         let key = monthKey
+        let assetsValue = assetsTotal
+        let liabilitiesValue = liabilitiesTotal
+        let netWorthValue = assetsValue - liabilitiesValue
         var rows = netWorthSnapshots
+        if let existing = rows.first(where: { ($0["month"] as? String) == key }),
+           abs(number(existing["assets"]) - assetsValue) < 0.005,
+           abs(number(existing["liabilities"]) - liabilitiesValue) < 0.005,
+           abs(number(existing["netWorth"]) - netWorthValue) < 0.005 {
+            return
+        }
         let snapshot: [String: Any] = [
-            "month": key, "assets": assetsTotal, "liabilities": liabilitiesTotal,
-            "netWorth": assetsTotal - liabilitiesTotal
+            "month": key, "assets": assetsValue, "liabilities": liabilitiesValue,
+            "netWorth": netWorthValue
         ]
         if let index = rows.firstIndex(where: { ($0["month"] as? String) == key }) {
             rows[index] = snapshot
@@ -474,7 +483,7 @@ final class BudgetStore: ObservableObject {
         }
         rows.sort { (($0["month"] as? String) ?? "") < (($1["month"] as? String) ?? "") }
         db["netWorthSnapshots"] = Array(rows.suffix(18))
-        persist(syncable: false)
+        persist()
     }
 
     func remember(_ text: String) {
@@ -3256,6 +3265,12 @@ struct BudgetOSRootView: View {
 
     @EnvironmentObject private var drive: GoogleDriveService
 
+    private var profileDisplayName: String {
+        let profile = store.db["profile"] as? [String: Any] ?? [:]
+        let value = (profile["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? "BORA" : value
+    }
+
     var body: some View {
         Group {
             if store.onboardingComplete {
@@ -3281,7 +3296,7 @@ struct BudgetOSRootView: View {
                                     .frame(width: 27, height: 27)
                                     .clipShape(Circle())
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(((store.db["profile"] as? [String: Any])?["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? (store.db["profile"] as? [String: Any])?["name"] as? String ?? "BORA" : "BORA")
+                                        Text(profileDisplayName)
                                             .font(.system(size: 11, weight: .semibold)).lineLimit(1)
                                         Text(drive.isSignedIn ? drive.email : "PLAN · TRACK · GROW")
                                             .font(.system(size: 9, weight: .medium))
@@ -4769,6 +4784,7 @@ struct SpendingScreen: View {
     let onRefresh: () async -> Void
     @State private var selectedMode = "Overview"
     @State private var selectedTrend = "Spending Trend"
+    @State private var trendWindow = "Last 6 Months"
     @State private var searchText = ""
     @State private var categoryFilter = "All"
     @State private var ascending = false
@@ -4798,7 +4814,8 @@ struct SpendingScreen: View {
         }.sorted { $0.amount > $1.amount }
     }
     private var trendMonths: [MonthlySpendBar] {
-        (0..<6).reversed().compactMap { offset in
+        let count = trendWindow == "Last 12 Months" ? 12 : 6
+        return (0..<count).reversed().compactMap { offset in
             guard let date = Calendar.current.date(byAdding: .month, value: -offset, to: store.selectedMonth) else { return nil }
             let parts = Calendar.current.dateComponents([.year, .month], from: date)
             let key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
@@ -5112,11 +5129,11 @@ struct SpendingScreen: View {
                     .font(.system(size: 14, weight: .bold))
                 Spacer()
                 Menu {
-                    Button("Monthly") {}
-                    Button("Last 6 Months") {}
-                    Button("Last 12 Months") {}
+                    ForEach(["Last 6 Months", "Last 12 Months"], id: \.self) { option in
+                        Button(option) { withAnimation(.smooth(duration: 0.3)) { trendWindow = option } }
+                    }
                 } label: {
-                    Label("Monthly", systemImage: "chevron.down").font(.system(size: 10, weight: .semibold))
+                    Label(trendWindow, systemImage: "chevron.down").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(AppPalette.muted)
                 }
             }.padding(.horizontal, 3)
