@@ -4458,6 +4458,16 @@ struct BudgetScreen: View {
         }
     }
 
+    private var previousMonthSpent: Double {
+        guard let prior = Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth) else { return 0 }
+        let parts = Calendar.current.dateComponents([.year, .month], from: prior)
+        let key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+        return store.entries.filter {
+            (($0["date"] as? String) ?? "").hasPrefix(key) &&
+            ($0["type"] as? String) == "expense"
+        }.reduce(0) { $0 + number($1["amount"]) }
+    }
+
     private var previousMonthChange: String {
         guard previousMonthSpent > 0 else { return "—" }
         let change = (store.expenses - previousMonthSpent) / previousMonthSpent * 100
