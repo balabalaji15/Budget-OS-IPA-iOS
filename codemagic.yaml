@@ -26,6 +26,17 @@ workflows:
             -project "$XCODE_PROJECT" \
             -scheme "$XCODE_SCHEME"
 
+      - name: Temporarily skip app icon for this build
+        script: |
+          set -euo pipefail
+          ICON_SET="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset"
+          if [ -d "$ICON_SET" ]; then
+            mv "$ICON_SET" /tmp/BORA-AppIcon.appiconset.skipped
+            echo "Skipping AppIcon asset for this build only; repository source remains unchanged."
+          else
+            echo "No AppIcon asset set found; continuing without an app icon."
+          fi
+
       - name: Build iPhone Simulator app
         script: |
           set -euo pipefail
