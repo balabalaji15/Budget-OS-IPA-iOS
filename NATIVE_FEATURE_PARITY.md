@@ -1,6 +1,10 @@
 # BORA Native iOS — Screenshot Parity & Feature Inventory
 
-This checklist is based on the ten screenshot references supplied for the BORA iOS redesign. The screenshots define the visual hierarchy and interaction model; app data remains driven by the user's existing local records.
+This checklist is based on the ten screenshot references supplied for the BORA iOS redesign. The screenshots define the visual hierarchy and interaction model; app data remains driven by the user's existing local records. A checked screen item means the corresponding native SwiftUI source path is present; it does not mean the IPA or every runtime interaction has been tested on a physical iPhone.
+
+**Active branch:** `new-bora` (fast-forwarded to the latest native SwiftUI implementation from `experiment/swift-native-ios`).
+
+**Verification state:** source-level screen inventory completed; Codemagic archive, unsigned IPA packaging, install, physical-device visual comparison, and end-to-end interaction tests are still pending.
 
 ## Architecture and preservation requirements
 
@@ -11,7 +15,9 @@ This checklist is based on the ten screenshot references supplied for the BORA i
 - [x] Existing Google account / Keychain / Google Drive backup and restore services left in place.
 - [x] Existing Bora AI and Gemini assistant layer left in place.
 - [x] BORA visible branding retained while legacy internal persistence and project identifiers are preserved.
-- [ ] Xcode archive and physical-device interaction/visual comparison completed after these source changes.
+- [ ] Codemagic Xcode archive and unsigned IPA packaging completed successfully.
+- [ ] Install the unsigned IPA using the intended signing/installation method and launch it on a physical iPhone.
+- [ ] Complete physical-device interaction tests and screenshot-by-screenshot visual comparison.
 
 ## Screen-by-screen checklist
 
@@ -92,8 +98,10 @@ This checklist is based on the ten screenshot references supplied for the BORA i
 - [x] Compact, slow/eased pull-to-refresh with a short reveal distance.
 - [x] Compact syncing indicator and BORA sync status.
 - [ ] Verify Light theme contrast on each screen using an iPhone build.
-- [ ] Compare layout, spacing, type scale, icon placement and all sheet states against supplied screenshots on-device.
-- [ ] Confirm all flows with live local data and Google Drive account sync.
+- [ ] Compare layout, spacing, type scale, icon placement and all sheet states against all ten supplied screenshots on-device.
+- [ ] Test create, edit, delete, filtering, sorting, month switching, detail sheets, charts, and quick-add flows with live local data.
+- [ ] Confirm local data preservation across app updates, and Google sign-in / Drive backup / restore / sync with an authorized account.
+- [ ] Test Bora AI text, voice permissions, speech recognition, saved memory, local model download, offline response, and fallback response paths.
 
 ## Data rules
 
