@@ -3305,7 +3305,7 @@ struct BudgetOSRootView: View {
                             case .home: DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
                             case .budget: BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
                             case .spending: SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
-                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onRefresh: { await syncFromCloudIfEnabled() })
+                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
                             }
                         }
                         .id(tab)
@@ -3605,10 +3605,6 @@ enum NativeSheet: Identifiable, Equatable {
     case transaction, income, expense, category, loan, bill, asset, liability
     case editCategory(String)
     case editEntry(String)
-    case holding(String)
-    case editAsset(String)
-    case editLiability(String)
-    case editBankAccount(String)
     case destination(NativeDestination)
     var id: String {
         switch self {
@@ -3622,10 +3618,6 @@ enum NativeSheet: Identifiable, Equatable {
         case .liability: "liability"
         case .editCategory(let id): "edit-category-\(id)"
         case .editEntry(let id): "edit-entry-\(id)"
-        case .holding(let kind): "holding-\(kind)"
-        case .editAsset(let id): "edit-asset-\(id)"
-        case .editLiability(let id): "edit-liability-\(id)"
-        case .editBankAccount(let id): "edit-bank-account-\(id)"
         case .destination(let d): d.rawValue
         }
     }
@@ -5195,7 +5187,6 @@ struct NetWorthScreen: View {
     @AppStorage("budgetos.hideNetWorthValues") private var hideNetWorthValues = false
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
-    let onAddHolding: (String) -> Void
     let onManageHoldings: () -> Void
     let onRefresh: () async -> Void
 
@@ -6146,6 +6137,405 @@ struct NativeFormSheet: View {
         return "📁"
     }
 }
+
+private enum HoldingFormKind: Equatable {
+    case bankAccount, asset(String), liability, loan
+
+    var title: String {
+        switch self {
+        case .bankAccount: "Bank Account"
+        case .asset(let kind): kind == "gold" ? "Gold" : kind == "investment" ? "Investment" : "Other Asset"
+        case .liability: "Other Liability"
+        case .loan: "Loan / EMI"
+        }
+    }
+}
+private struct HoldingEditTarget: Identifiable, Equatable {
+    let kind: HoldingFormKind
+    let recordID: String?
+    var id: String { "\(kind.title)-\(recordID ?? "new")" }
+}
+private struct HoldingMenuAction: Identifiable {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let tint: Color
+    let kind: HoldingFormKind
+    var id: String { title }
+}
+private struct AddNewHoldingSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let onSelect: (HoldingFormKind) -> Void
+    private let actions: [HoldingMenuAction] = [
+        .init(title: "Bank Account", subtitle: "Savings, current or other bank accounts", symbol: "building.columns.fill", tint: Color(hex: 0x42C7F5), kind: .bankAccount),
+        .init(title: "Investment", subtitle: "Mutual funds, stocks, bonds, FD", symbol: "chart.bar.fill", tint: AppPalette.green, kind: .asset("investment")),
+        .init(title: "Gold", subtitle: "Physical gold or digital holdings", symbol: "dollarsign.circle.fill", tint: Color(hex: 0xE9C34F), kind: .asset("gold")),
+        .init(title: "Loan / EMI", subtitle: "Add or track a loan and EMI", symbol: "car.side.fill", tint: AppPalette.pink, kind: .loan),
+        .init(title: "Other Asset", subtitle: "Property, vehicle and more", symbol: "square.stack.3d.up.fill", tint: AppPalette.lavender, kind: .asset("other")),
+        .init(title: "Other Liability", subtitle: "Credit card dues and other debts", symbol: "creditcard.fill", tint: Color(hex: 0xE49A45), kind: .liability)
+    ]
+    var body: some View {
+        VStack(spacing: 13) {
+            Capsule().fill(AppPalette.muted.opacity(0.5)).frame(width: 42, height: 5).padding(.top, 10)
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Add New").font(.system(size: 22, weight: .bold))
+                    Text("Choose an account, asset or liability").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppPalette.muted).frame(width: 34, height: 34).background(AppPalette.card, in: Circle())
+                }.buttonStyle(.plain)
+            }.padding(.horizontal, 17)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
+                ForEach(actions) { action in
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        dismiss()
+                        onSelect(action.kind)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: action.symbol).font(.system(size: 19, weight: .semibold)).foregroundStyle(action.tint)
+                                .frame(width: 42, height: 42).background(action.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 13))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(action.title).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.text)
+                                Text(action.subtitle).font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(2)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(AppPalette.muted)
+                        }
+                        .padding(10).frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+                        .background(AppPalette.card.opacity(0.82), in: RoundedRectangle(cornerRadius: 17))
+                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(AppPalette.stroke, lineWidth: 1))
+                        .glassEffect(.regular.tint(action.tint.opacity(0.09)), in: RoundedRectangle(cornerRadius: 17))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, 14)
+            Spacer(minLength: 0)
+        }
+        .background {
+            ZStack {
+                AppPalette.background
+                RadialGradient(colors: [AppPalette.purple.opacity(0.20), .clear], center: .topLeading, startRadius: 0, endRadius: 360)
+            }.ignoresSafeArea()
+        }
+    }
+}
+private struct HoldingEditorSheet: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.dismiss) private var dismiss
+    let target: HoldingEditTarget
+    @State private var name = ""
+    @State private var accountType = "Savings Account"
+    @State private var bankName = ""
+    @State private var last4 = ""
+    @State private var amount = ""
+    @State private var assetKind = "investment"
+    @State private var includeInNetWorth = true
+    @State private var showDeleteConfirmation = false
+    private var isEditing: Bool { target.recordID != nil }
+    private var title: String { isEditing ? "Update \(target.kind.title)" : "Add \(target.kind.title)" }
+    private var valid: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        (Double(amount) ?? -1) >= 0 && (target.kind != .bankAccount || last4.count <= 4)
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancel") { dismiss() }.font(.system(size: 13, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                Spacer()
+                Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(AppPalette.text)
+                Spacer()
+                Button("Save") { save() }
+                    .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 17).padding(.vertical, 9).background(AppPalette.purple, in: Capsule())
+                    .disabled(!valid).opacity(valid ? 1 : 0.45)
+            }.padding(.horizontal, 16).padding(.top, 17).padding(.bottom, 13)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    row("Name", "doc.text") {
+                        TextField(target.kind == .bankAccount ? "Account name" : "Name", text: $name)
+                            .textInputAutocapitalization(.words).textFieldStyle(.plain)
+                    }
+                    Divider().overlay(AppPalette.stroke)
+                    if target.kind == .bankAccount {
+                        row("Account Type", "rectangle.stack") {
+                            Picker("Account Type", selection: $accountType) {
+                                Text("Savings Account").tag("Savings Account")
+                                Text("Current Account").tag("Current Account")
+                                Text("Other").tag("Other")
+                            }.pickerStyle(.menu).tint(AppPalette.text)
+                        }
+                        Divider().overlay(AppPalette.stroke)
+                        row("Bank", "building.columns") { TextField("Bank name", text: $bankName).textFieldStyle(.plain) }
+                        Divider().overlay(AppPalette.stroke)
+                        row("Account Number (Last 4 digits)", "number") {
+                            TextField("Last 4 digits", text: $last4).keyboardType(.numberPad).textFieldStyle(.plain)
+                                .onChange(of: last4) { _, value in last4 = String(value.filter(\.isNumber).suffix(4)) }
+                        }
+                    } else if case .asset = target.kind {
+                        Divider().overlay(AppPalette.stroke)
+                        row("Category", "square.stack.3d.up") {
+                            Picker("Category", selection: $assetKind) {
+                                Text("Investment").tag("investment")
+                                Text("Gold").tag("gold")
+                                Text("Other Asset").tag("other")
+                                Text("Property").tag("property")
+                                Text("Vehicle").tag("vehicle")
+                            }.pickerStyle(.menu).tint(AppPalette.text)
+                        }
+                    }
+                    Divider().overlay(AppPalette.stroke)
+                    row("Current Value (₹)", "indianrupeesign.circle") {
+                        TextField("Enter current value", text: $amount).keyboardType(.decimalPad).textFieldStyle(.plain)
+                    }
+                    if target.kind == .bankAccount {
+                        Divider().overlay(AppPalette.stroke)
+                        Toggle(isOn: $includeInNetWorth) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Include in Net Worth").font(.system(size: 12, weight: .semibold))
+                                Text("Add this balance to total assets").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            }
+                        }.tint(AppPalette.purple).padding(.vertical, 13)
+                    }
+                }
+                .padding(14).background(AppPalette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppPalette.stroke, lineWidth: 1)).padding(14)
+                if isEditing {
+                    Button(role: .destructive) { showDeleteConfirmation = true } label: {
+                        Label("Delete \(target.kind.title)", systemImage: "trash")
+                            .font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity).padding(13)
+                            .background(AppPalette.pink.opacity(0.12), in: Capsule())
+                    }.padding(.horizontal, 14).padding(.bottom, 20)
+                }
+            }
+        }
+        .background(AppPalette.background.ignoresSafeArea())
+        .onAppear { load() }
+        .confirmationDialog("Delete this holding?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { delete() }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+    private func row<Content: View>(_ title: String, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(AppPalette.lavender).frame(width: 27)
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text).frame(width: 122, alignment: .leading)
+            Spacer(minLength: 5)
+            content().font(.system(size: 12)).foregroundStyle(AppPalette.text).frame(maxWidth: .infinity, alignment: .trailing)
+        }.padding(.vertical, 13)
+    }
+    private func load() {
+        guard let id = target.recordID else {
+            if case .asset(let kind) = target.kind { assetKind = kind }
+            return
+        }
+        switch target.kind {
+        case .bankAccount:
+            guard let item = store.bankAccounts.first(where: { ($0["id"] as? String) == id }) else { return }
+            name = item["name"] as? String ?? ""
+            accountType = item["accountType"] as? String ?? "Savings Account"
+            bankName = item["bank"] as? String ?? ""
+            last4 = item["last4"] as? String ?? ""
+            amount = String(number(item["balance"] ?? item["amount"]))
+            includeInNetWorth = item["includeInNetWorth"] as? Bool ?? true
+        case .asset:
+            guard let item = store.assets.first(where: { ($0["id"] as? String) == id }) else { return }
+            name = item["name"] as? String ?? ""
+            assetKind = item["kind"] as? String ?? "other"
+            amount = String(number(item["amount"]))
+        case .liability:
+            guard let item = store.liabilities.first(where: { ($0["id"] as? String) == id }) else { return }
+            name = item["name"] as? String ?? ""
+            amount = String(number(item["amount"]))
+        case .loan: break
+        }
+    }
+    private func save() {
+        let value = Double(amount) ?? 0
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch target.kind {
+        case .bankAccount:
+            if let id = target.recordID {
+                store.updateBankAccount(id, name: cleanName, accountType: accountType, bank: bankName, last4: last4, balance: value, includeInNetWorth: includeInNetWorth)
+            } else {
+                store.addBankAccount(name: cleanName, accountType: accountType, bank: bankName, last4: last4, balance: value, includeInNetWorth: includeInNetWorth)
+            }
+        case .asset:
+            if let id = target.recordID { store.updateAsset(id, name: cleanName, amount: value, kind: assetKind) }
+            else { store.addAsset(name: cleanName, amount: value, kind: assetKind) }
+        case .liability:
+            if let id = target.recordID { store.updateLiability(id, name: cleanName, amount: value) }
+            else { store.addLiability(name: cleanName, amount: value) }
+        case .loan: break
+        }
+        store.recordNetWorthSnapshot()
+        dismiss()
+    }
+    private func delete() {
+        guard let id = target.recordID else { return }
+        switch target.kind {
+        case .bankAccount: store.deleteBankAccount(id)
+        case .asset: store.deleteAsset(id)
+        case .liability: store.deleteLiability(id)
+        case .loan: break
+        }
+        store.recordNetWorthSnapshot()
+        dismiss()
+    }
+}
+private struct AccountsHoldingsScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @EnvironmentObject private var drive: GoogleDriveService
+    @State private var selectedFilter = "All"
+    @State private var searchText = ""
+    @State private var showAddMenu = false
+    @State private var editorTarget: HoldingEditTarget?
+    @State private var showLoanForm = false
+    private var filteredBankAccounts: [[String: Any]] { store.bankAccounts.filter { matches($0["name"] as? String ?? "", filter: "Assets") } }
+    private var filteredAssets: [[String: Any]] { store.assets.filter { matches($0["name"] as? String ?? "", filter: "Assets") } }
+    private var filteredLiabilities: [[String: Any]] { store.liabilities.filter { matches($0["name"] as? String ?? "", filter: "Liabilities") } }
+    private var filteredLoans: [[String: Any]] { store.loans.filter { matches($0["name"] as? String ?? "", filter: "Liabilities") } }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 13) {
+                ShiftTabBar(titles: ["All", "Assets", "Liabilities"], values: ["All", "Assets", "Liabilities"], selection: $selectedFilter)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(AppPalette.muted)
+                    TextField("Search accounts, holdings...", text: $searchText).font(.system(size: 11)).textFieldStyle(.plain)
+                    Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AppPalette.muted) }.opacity(searchText.isEmpty ? 0 : 1)
+                }.padding(11).background(AppPalette.card, in: Capsule()).overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                if !filteredBankAccounts.isEmpty {
+                    section("Bank Accounts", count: filteredBankAccounts.count, total: filteredBankAccounts.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }, symbol: "building.columns.fill", tint: Color(hex: 0x42C7F5)) {
+                        ForEach(Array(filteredBankAccounts.enumerated()), id: \.offset) { _, item in
+                            holdingRow(name: item["name"] as? String ?? "Bank Account",
+                                       subtitle: "\(item["accountType"] as? String ?? "Account") · \(item["bank"] as? String ?? "Bank") · ••\(item["last4"] as? String ?? "")",
+                                       amount: number(item["balance"] ?? item["amount"]), symbol: "building.columns.fill", tint: Color(hex: 0x42C7F5)) {
+                                editorTarget = HoldingEditTarget(kind: .bankAccount, recordID: item["id"] as? String)
+                            }
+                        }
+                    }
+                }
+                let assetGroups = Dictionary(grouping: filteredAssets, by: { ($0["kind"] as? String ?? "other").capitalized })
+                ForEach(assetGroups.keys.sorted(), id: \.self) { group in
+                    let items = assetGroups[group] ?? []
+                    section(group, count: items.count, total: items.reduce(0) { $0 + number($1["amount"]) },
+                            symbol: group.localizedCaseInsensitiveContains("gold") ? "circle.hexagongrid.fill" : "chart.line.uptrend.xyaxis",
+                            tint: group.localizedCaseInsensitiveContains("gold") ? Color(hex: 0xE9C34F) : AppPalette.green) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                            holdingRow(name: item["name"] as? String ?? group, subtitle: group, amount: number(item["amount"]),
+                                       symbol: group.localizedCaseInsensitiveContains("gold") ? "circle.hexagongrid.fill" : "chart.line.uptrend.xyaxis",
+                                       tint: group.localizedCaseInsensitiveContains("gold") ? Color(hex: 0xE9C34F) : AppPalette.green) {
+                                editorTarget = HoldingEditTarget(kind: .asset(item["kind"] as? String ?? "other"), recordID: item["id"] as? String)
+                            }
+                        }
+                    }
+                }
+                if !filteredLoans.isEmpty {
+                    section("Loans & EMIs", count: filteredLoans.count, total: filteredLoans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }, symbol: "car.side.fill", tint: AppPalette.pink) {
+                        ForEach(Array(filteredLoans.enumerated()), id: \.offset) { _, item in
+                            holdingRow(name: item["name"] as? String ?? "Loan", subtitle: "EMI · \(Int(number(item["total"]) - number(item["paid"]))) months left",
+                                       amount: number(item["balance"] ?? item["amount"]), symbol: "car.side.fill", tint: AppPalette.pink) { showLoanForm = true }
+                        }
+                    }
+                }
+                if !filteredLiabilities.isEmpty {
+                    section("Other Liabilities", count: filteredLiabilities.count, total: filteredLiabilities.reduce(0) { $0 + number($1["amount"]) }, symbol: "creditcard.fill", tint: Color(hex: 0xE49A45)) {
+                        ForEach(Array(filteredLiabilities.enumerated()), id: \.offset) { _, item in
+                            holdingRow(name: item["name"] as? String ?? "Liability", subtitle: "Liability", amount: number(item["amount"]),
+                                       symbol: "creditcard.fill", tint: Color(hex: 0xE49A45)) {
+                                editorTarget = HoldingEditTarget(kind: .liability, recordID: item["id"] as? String)
+                            }
+                        }
+                    }
+                }
+                if filteredBankAccounts.isEmpty && filteredAssets.isEmpty && filteredLoans.isEmpty && filteredLiabilities.isEmpty {
+                    EmptyCard(text: "No accounts or holdings match this filter. Add your first item to track your net worth.")
+                }
+                Button { showAddMenu = true } label: {
+                    Label("Add New", systemImage: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                        .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA334E3)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)).interactive(), in: Capsule())
+                }.buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Manage – Key Features", systemImage: "gearshape.fill").font(.system(size: 13, weight: .bold))
+                    HStack(spacing: 0) {
+                        feature("plus.circle", "Add / Edit / Delete", "Accounts & Holdings")
+                        feature("square.stack.3d.up", "Categorize as", "Asset or Liability")
+                        feature("arrow.up.arrow.down", "Update", "Current Value")
+                        feature("calendar", "Track EMI /", "Loan Progress")
+                        feature("clock.arrow.circlepath", "Auto Update", "Net Worth")
+                    }
+                }.padding(13).nativeCard()
+            }.padding(14)
+        }
+        .background(AppPalette.background)
+        .sheet(isPresented: $showAddMenu) {
+            AddNewHoldingSheet { selected in
+                switch selected {
+                case .loan: showLoanForm = true
+                default: editorTarget = HoldingEditTarget(kind: selected, recordID: nil)
+                }
+            }
+            .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            .presentationCornerRadius(28).presentationBackground(AppPalette.background)
+        }
+        .sheet(item: $editorTarget) { target in
+            HoldingEditorSheet(target: target).environmentObject(store)
+                .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                .presentationCornerRadius(28).presentationBackground(AppPalette.background)
+        }
+        .sheet(isPresented: $showLoanForm) {
+            NativeFormSheet(kind: .loan).environmentObject(store).environmentObject(drive)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
+                .presentationCornerRadius(28).presentationBackground(AppPalette.background)
+        }
+        .navigationTitle("Accounts & Holdings").navigationBarTitleDisplayMode(.inline)
+    }
+    private func matches(_ name: String, filter: String) -> Bool {
+        (selectedFilter == "All" || selectedFilter == filter) &&
+        (searchText.isEmpty || name.localizedCaseInsensitiveContains(searchText))
+    }
+    private func section<Content: View>(_ title: String, count: Int, total: Double, symbol: String, tint: Color,
+                                        @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(tint).frame(width: 24)
+                Text("\(title) (\(count))").font(.system(size: 13, weight: .bold))
+                Spacer()
+                Text(money(total)).font(.system(size: 12, weight: .bold))
+            }.padding(.horizontal, 11).padding(.vertical, 9)
+            VStack(spacing: 0, content: content).padding(.horizontal, 9).padding(.bottom, 7)
+        }.nativeCard()
+    }
+    private func holdingRow(name: String, subtitle: String, amount: Double, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
+                    .frame(width: 38, height: 38).background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+                    Text(subtitle).font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
+                }
+                Spacer(minLength: 5)
+                Text(money(amount)).font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.muted)
+            }.padding(.vertical, 9)
+        }.buttonStyle(.plain)
+    }
+    private func feature(_ icon: String, _ title: String, _ subtitle: String) -> some View {
+        VStack(spacing: 7) {
+            Image(systemName: icon).font(.system(size: 17, weight: .medium)).foregroundStyle(AppPalette.lavender)
+            Text(title).font(.system(size: 8, weight: .semibold)).multilineTextAlignment(.center).foregroundStyle(AppPalette.text)
+            Text(subtitle).font(.system(size: 8)).multilineTextAlignment(.center).foregroundStyle(AppPalette.muted)
+        }.frame(maxWidth: .infinity)
+    }
+}
+
+
 struct DestinationDetailScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @EnvironmentObject private var drive: GoogleDriveService
@@ -6174,6 +6564,7 @@ struct DestinationDetailScreen: View {
         Group {
             switch destination {
             case .home, .budget, .spending, .netWorth: Text("Open this section from the main navigation.")
+            case .accountsHoldings: AccountsHoldingsScreen()
             case .emi: emiView
             case .bora: BoraAIChatScreen()
             case .insights: insightsView
