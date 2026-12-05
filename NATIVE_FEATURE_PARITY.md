@@ -85,7 +85,7 @@ This checklist is based on the ten screenshot references supplied for the BORA i
 
 ## Theme and native interaction checklist
 - [x] Light mode, Dark mode and Pure Black mode option.
-- [x] Existing accent styles preserved.
+- [x] Purple, Blue, Pink, Green, Orange and Black accent styles, separate from System, Light, Dark and Pure Black appearance modes.
 - [x] Native Liquid Glass floating dock: Home, Budget, Spending and Net Worth.
 - [x] Separate purple Add button.
 - [x] Native selected-tab animation and touch feedback.
