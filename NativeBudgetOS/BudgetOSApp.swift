@@ -5101,7 +5101,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     pullDistance = dampedPull
                     // Expand the header with the finger so the glowing point/capsule
                     // and the first content row remain fully visible during the pull.
-                    refreshHeaderHeight = dampedPull > 0 ? max(18, dampedPull) : 0
+                    refreshHeaderHeight = dampedPull > 0 ? max(26, dampedPull) : 0
 
                     if raw >= triggerDistance && !didTriggerPullHaptic {
                         didTriggerPullHaptic = true
