@@ -1961,7 +1961,7 @@ struct QuickAddMenuScreen: View {
                     onSelect(.bill)
                 }
                 quickCard(title: "Asset / Loan", subtitle: "Add or update", symbol: "wallet.pass", tint: AppPalette.purple, large: false) {
-                    onSelect(.asset)
+                    onSelect(.destination(.accountsHoldings))
                 }
             }
             Button { dismiss() } label: {
@@ -5854,14 +5854,16 @@ struct NativeFormSheet: View {
                     rowDivider
                     detailRow(icon: "square.stack.3d.up", title: "Group", subtitle: "Assign to a group") {
                         Picker("Group", selection: $group) {
-                            Text("Living").tag("living")
-                            Text("Fixed").tag("fixed")
+                            Text("Living / Monthly Out").tag("living")
+                            Text("Fixed / Commitments").tag("fixed")
                             Text("Savings").tag("savings")
-                        Text("Income").tag("income")
+                            Text("Investment").tag("investment")
+                            Text("Emergency").tag("emergency")
+                            Text("Income").tag("income")
                         }.pickerStyle(.menu).tint(AppPalette.text)
                     }
                     rowDivider
-                    if group != "income" && group != "savings" {
+                    if group == "living" || group == "fixed" {
                         HStack(spacing: 12) {
                             iconTile("calendar.badge.checkmark")
                             VStack(alignment: .leading, spacing: 3) {
@@ -5873,7 +5875,7 @@ struct NativeFormSheet: View {
                         }.padding(.vertical, 13)
                     }
 
-                    if fixed && group != "income" && group != "savings" {
+                    if fixed && (group == "living" || group == "fixed") {
                         HStack(spacing: 11) {
                             iconTile("calendar")
                             VStack(alignment: .leading, spacing: 3) {
