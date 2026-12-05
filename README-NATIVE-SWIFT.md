@@ -52,6 +52,8 @@ Financial values are calculated from the user's existing local records. Values s
 
 The Codemagic workflow remains manual-only and packages an unsigned IPA. This source update has not itself been built or installed on a physical iPhone. A successful Swift parse/archive and a physical-device visual/interaction review are still required before calling screenshot parity verified.
 
-## Branch isolation
+## Branch and build status
 
-The UI and feature work in this task is committed to `experiment/swift-native-ios`. The separate `new-bora` branch is left untouched. GitHub Actions are not triggered by this change.
+`new-bora` is the active working branch for this BORA iOS implementation. It has been fast-forwarded to the native SwiftUI implementation previously developed on `experiment/swift-native-ios`, preserving commit history and avoiding a force push. Keep future BORA iOS UI and feature work on `new-bora`.
+
+Codemagic remains the intended manual-only build path for the unsigned IPA. This source branch update does not trigger GitHub Actions. The current source has not been verified by a successful Codemagic archive, IPA installation, or physical-iPhone interaction test; those checks remain required before release.
