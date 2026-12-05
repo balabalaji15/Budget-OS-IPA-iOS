@@ -33,6 +33,7 @@ Financial values are calculated from the user's existing local records. Values s
 ## Appearance and motion
 
 - System, Light, Dark and Pure Black appearance modes.
+- Purple, Blue, Pink, Green, Orange and monochrome Black accent styles; Black accent and Pure Black appearance are independent settings.
 - Purple, blue, pink, green and orange accent styles.
 - Native Liquid Glass bottom navigation with four tabs and a separate central Add button.
 - Compact pull-to-refresh header with a deliberately short visual travel distance and eased pull response.
