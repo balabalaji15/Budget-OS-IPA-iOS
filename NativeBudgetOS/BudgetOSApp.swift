@@ -450,6 +450,7 @@ private struct GoogleDriveTokens: Codable {
 @MainActor
 final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published private(set) var email = ""
+    @Published private(set) var photoURL: URL?
     @Published private(set) var isSignedIn = false
     @Published private(set) var isBusy = false
     @Published private(set) var isWiFiAvailable = false
@@ -514,7 +515,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 // Shared Drive scope: Android and iOS must see the same canonical BORA file.
             URLQueryItem(name: "scope", value: "openid email https://www.googleapis.com/auth/drive"),
                 URLQueryItem(name: "access_type", value: "offline"),
-                URLQueryItem(name: "prompt", value: "consent"),
+                URLQueryItem(name: "prompt", value: "select_account consent"),
                 URLQueryItem(name: "include_granted_scopes", value: "true"),
                 URLQueryItem(name: "state", value: state),
                 URLQueryItem(name: "code_challenge", value: challenge),
@@ -530,6 +531,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             saveTokens(tokens)
             let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
             email = user["email"] as? String ?? "Google account"
+            photoURL = (user["picture"] as? String).flatMap(URL.init(string:))
             UserDefaults.standard.set(true, forKey: explicitConnectionKey)
             isSignedIn = true
             statusMessage = "Connected as \(email). Backups are saved only when you choose Back up."
@@ -853,6 +855,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         UserDefaults.standard.set(false, forKey: explicitConnectionKey)
         isSignedIn = false
         email = ""
+        photoURL = nil
         store.db["auth"] = ["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())]
         store.persist(syncable: false)
         statusMessage = "Google Drive disconnected. Local data and existing Drive backup were not deleted."
@@ -865,12 +868,14 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             deleteSavedTokens()
             isSignedIn = false
             email = ""
+            photoURL = nil
             statusMessage = "Google Drive is not connected. Sign in when you are ready to sync."
             return
         }
         guard let saved = readTokens() else {
             isSignedIn = false
             email = ""
+            photoURL = nil
             UserDefaults.standard.set(false, forKey: explicitConnectionKey)
             statusMessage = "Google Drive is not connected. Sign in again to use backup and sync."
             return
@@ -884,6 +889,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         } catch {
             isSignedIn = false
             email = ""
+            photoURL = nil
             statusMessage = "Google session expired. Sign in again to use Drive."
         }
     }
@@ -3039,9 +3045,12 @@ struct BudgetOSRootView: View {
                     VStack(spacing: 0) {
                         HStack(spacing: 13) {
                             Button { showAccountSheet = true } label: {
-                                Image(systemName: "person.crop.circle.fill")
-                                    .font(.system(size: 23, weight: .medium))
-                                    .foregroundStyle(AppPalette.lavender)
+                                HStack(spacing: 6) {
+                                    Image(systemName: "person.crop.circle.fill")
+                                        .font(.system(size: 20, weight: .medium))
+                                    Text("Account").font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundStyle(AppPalette.lavender)
                             }
                             .buttonStyle(.plain)
                             .sheet(isPresented: $showAccountSheet) {
@@ -3093,7 +3102,7 @@ struct BudgetOSRootView: View {
                             }
                         }
                         .id(tab)
-                        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
+                        .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .move(edge: .trailing).combined(with: .opacity)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
@@ -3303,7 +3312,7 @@ struct BudgetOSRootView: View {
     private func dockButton(_ value: BudgetTab) -> some View {
         Button {
             if tab != value { UISelectionFeedbackGenerator().selectionChanged() }
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { tab = value }
+            withAnimation(.easeInOut(duration: 0.30)) { tab = value }
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: value.symbol).font(.system(size: 18, weight: .semibold))
@@ -3318,10 +3327,16 @@ struct BudgetOSRootView: View {
     private func open(_ destination: NativeDestination) {
         showMore = false
         switch destination {
-        case .home: tab = .home
-        case .budget: tab = .budget
-        case .spending: tab = .spending
-        case .netWorth: tab = .netWorth
+        case .home, .budget, .spending, .netWorth:
+            withAnimation(.easeInOut(duration: 0.30)) {
+                switch destination {
+                case .home: tab = .home
+                case .budget: tab = .budget
+                case .spending: tab = .spending
+                case .netWorth: tab = .netWorth
+                default: break
+                }
+            }
         default: sheet = .destination(destination)
         }
     }
