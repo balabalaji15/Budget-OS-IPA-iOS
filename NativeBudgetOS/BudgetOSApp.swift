@@ -5098,7 +5098,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     // Resistance keeps the liquid surface moving smoothly even with a fast finger drag.
                     let dampedPull = min(headerHeight, raw * pullResistance)
                     pullDistance = dampedPull
-                    refreshHeaderHeight = dampedPull
+                    // Expand the header with the finger so the glowing point/capsule
+                    // and the first content row remain fully visible during the pull.
+                    refreshHeaderHeight = dampedPull > 0 ? max(18, dampedPull) : 0
 
                     if raw >= triggerDistance && !didTriggerPullHaptic {
                         didTriggerPullHaptic = true
@@ -5158,62 +5160,37 @@ private struct CloudRefreshAnimation: View {
     let isArmed: Bool
     let isRefreshing: Bool
     let pullProgress: CGFloat
-    @State private var rotation = 0.0
     @State private var glow = false
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let orbWidth: CGFloat = isRefreshing ? 58 : 38 - pullProgress * 5
-            let orbHeight: CGFloat = isRefreshing ? 58 : 38 + pullProgress * 58
-            let orbCenterY = isRefreshing ? size.height * 0.36 : size.height * 0.70
+            let progress = max(0, min(1, pullProgress))
+            // Start as a tiny point, then stretch vertically with the user's finger.
+            let capsuleWidth: CGFloat = isRefreshing ? 22 : 13 - progress * 1.5
+            let capsuleHeight: CGFloat = isRefreshing ? 88 : 13 + progress * 76
+            let capsuleY = max(capsuleHeight / 2 + 5, min(size.height * 0.46, size.height - capsuleHeight / 2 - 4))
 
-            ZStack(alignment: .top) {
-                CloudLiquidPullShape(stretch: isRefreshing ? 1 : pullProgress)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(hex: 0x22104C).opacity(0.98),
-                                Color(hex: 0x5123A1).opacity(0.94),
-                                Color(hex: 0x152D73).opacity(0.92)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+            ZStack {
+                Capsule()
+                    .fill(Color(hex: 0x160B2B).opacity(0.72))
                     .overlay {
-                        CloudLiquidPullShape(stretch: isRefreshing ? 1 : pullProgress)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color(hex: 0xD878FF).opacity(0.8),
-                                             Color(hex: 0x43BDF5).opacity(0.56),
-                                             Color(hex: 0xD878FF).opacity(0.34)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                ),
-                                lineWidth: 1.3
-                            )
+                        Capsule().strokeBorder(
+                            LinearGradient(
+                                colors: [Color(hex: 0xE2A1FF), Color(hex: 0x8B35FF),
+                                         Color(hex: 0xC65CFF), Color(hex: 0x6A35E8)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing
+                            ),
+                            lineWidth: isRefreshing ? 2.2 : 1.5
+                        )
                     }
-                    .shadow(color: AppPalette.purple.opacity(0.32), radius: 20, y: 8)
-
-                if pullProgress > 0.06 || isRefreshing {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(AppPalette.purple.opacity(0.24)))
-                        .overlay(Capsule().stroke(.white.opacity(0.42), lineWidth: 1))
-                        .frame(width: orbWidth, height: orbHeight)
-                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.34)), in: Capsule())
-                        .shadow(color: AppPalette.purple.opacity(glow ? 0.72 : 0.38),
-                                radius: glow ? 22 : 12, y: 0)
-                        .overlay {
-                            Image(systemName: isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down")
-                                .font(.system(size: isRefreshing ? 24 : 21, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .rotationEffect(.degrees(isRefreshing ? rotation : 0))
-                        }
-                        .position(x: size.width / 2, y: orbCenterY)
-                        .transition(.scale(scale: 0.72).combined(with: .opacity))
-                }
+                    .frame(width: capsuleWidth, height: capsuleHeight)
+                    .shadow(color: AppPalette.purple.opacity(glow ? 0.88 : 0.46),
+                            radius: glow ? 18 : 9, y: 0)
+                    .shadow(color: Color(hex: 0xA84DFF).opacity(0.42), radius: 4, y: 0)
+                    .position(x: size.width / 2, y: capsuleY)
+                    .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.62), value: pullProgress)
+                    .animation(.spring(response: 0.46, dampingFraction: 0.72), value: isRefreshing)
 
                 if isRefreshing {
                     VStack(spacing: 3) {
@@ -5222,80 +5199,22 @@ private struct CloudRefreshAnimation: View {
                             .foregroundStyle(.white)
                         Text("Updating your data securely")
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.76))
-                        ProgressView()
-                            .tint(.white)
-                            .scaleEffect(0.75)
-                            .padding(.top, 2)
+                            .foregroundStyle(.white.opacity(0.78))
                     }
-                    .position(x: size.width / 2, y: size.height * 0.80)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .position(x: size.width / 2,
+                              y: min(size.height - 25, capsuleY + capsuleHeight / 2 + 34))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            .animation(.spring(response: 0.42, dampingFraction: 0.82), value: isArmed)
-            .animation(.spring(response: 0.48, dampingFraction: 0.84), value: isRefreshing)
             .onAppear {
-                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+                withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
                     glow = true
-                }
-                if isRefreshing {
-                    withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
-                        rotation = 360
-                    }
-                }
-            }
-            .onChange(of: isRefreshing) { _, active in
-                if active {
-                    rotation = 0
-                    withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
-                        rotation = 360
-                    }
-                } else {
-                    rotation = 0
                 }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isRefreshing ? "Syncing BORA" : (isArmed ? "Release to sync" : "Pull to refresh"))
-    }
-}
-
-private struct CloudLiquidPullShape: Shape {
-    var stretch: CGFloat = 0
-    var animatableData: CGFloat {
-        get { stretch }
-        set { stretch = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let progress = max(0, min(1, stretch))
-        let center = rect.midX
-        let neck: CGFloat = min(34, rect.width * (0.055 + progress * 0.025))
-        let bulbWidth: CGFloat = min(78, rect.width * (0.105 - progress * 0.045))
-        let bottomY = rect.height * (0.82 + progress * 0.08)
-
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: center - neck, y: rect.minY))
-        path.addCurve(
-            to: CGPoint(x: center - bulbWidth / 2, y: bottomY),
-            control1: CGPoint(x: center - neck * 0.82, y: rect.height * (0.30 + progress * 0.10)),
-            control2: CGPoint(x: center - bulbWidth / 2, y: rect.height * (0.56 + progress * 0.08))
-        )
-        path.addQuadCurve(
-            to: CGPoint(x: center + bulbWidth / 2, y: bottomY),
-            control: CGPoint(x: center, y: rect.height * (1.02 + progress * 0.10))
-        )
-        path.addCurve(
-            to: CGPoint(x: center + neck, y: rect.minY),
-            control1: CGPoint(x: center + bulbWidth / 2, y: rect.height * (0.56 + progress * 0.08)),
-            control2: CGPoint(x: center + neck * 0.82, y: rect.height * (0.30 + progress * 0.10))
-        )
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        path.closeSubpath()
-        return path
     }
 }
 
