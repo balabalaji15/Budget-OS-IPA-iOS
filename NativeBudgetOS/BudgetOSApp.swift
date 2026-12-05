@@ -3201,6 +3201,22 @@ private struct BudgetOSSplashScreen: View {
     }
 }
 
+private struct BoraAmbientBackdrop: View {
+    var body: some View {
+        ZStack {
+            AppPalette.background
+            if !AppPalette.isLightTheme && !AppPalette.isPureBlackTheme {
+                RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.32), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.27), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 360)
+                RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.14), .clear],
+                               center: .bottomTrailing, startRadius: 0, endRadius: 410)
+            }
+        }
+    }
+}
+
 struct BudgetOSRootView: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.colorScheme) private var systemColorScheme
@@ -3228,7 +3244,7 @@ struct BudgetOSRootView: View {
         Group {
             if store.onboardingComplete {
                 ZStack {
-                    AppPalette.background.ignoresSafeArea()
+                    BoraAmbientBackdrop().ignoresSafeArea()
                     VStack(spacing: 0) {
                         HStack(spacing: 13) {
                             Button { showAccountSheet = true } label: {
@@ -3249,8 +3265,9 @@ struct BudgetOSRootView: View {
                                     .frame(width: 27, height: 27)
                                     .clipShape(Circle())
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Account").font(.system(size: 11, weight: .semibold))
-                                        Text(drive.isSignedIn ? drive.email : "Sign in")
+                                        Text(((store.db["profile"] as? [String: Any])?["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? (store.db["profile"] as? [String: Any])?["name"] as? String ?? "BORA" : "BORA")
+                                            .font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                                        Text(drive.isSignedIn ? drive.email : "PLAN · TRACK · GROW")
                                             .font(.system(size: 9, weight: .medium))
                                             .lineLimit(1)
                                             .truncationMode(.middle)
@@ -3492,41 +3509,45 @@ struct BudgetOSRootView: View {
     }
 
     private var bottomDock: some View {
-        HStack(spacing: 11) {
-            HStack(spacing: 2) {
-                dockButton(.home)
-                dockButton(.budget)
-                dockButton(.spending)
-                dockButton(.netWorth)
-            }
-            .padding(5)
-            .background(AppPalette.card.opacity(0.55), in: Capsule())
-            .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
-            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)), in: Capsule())
+        GlassEffectContainer(spacing: 18) {
+            HStack(spacing: 11) {
+                HStack(spacing: 2) {
+                    dockButton(.home)
+                    dockButton(.budget)
+                    dockButton(.spending)
+                    dockButton(.netWorth)
+                }
+                .padding(5)
+                .background(AppPalette.card.opacity(0.55), in: Capsule())
+                .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
+                .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)), in: Capsule())
 
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                showQuickAdd = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 27, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 59, height: 59)
-                    .background(
-                        LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA72CFF), Color(hex: 0xE34BBE)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: Circle()
-                    )
-                    .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.2)).interactive(), in: Circle())
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    showQuickAdd = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 27, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 59, height: 59)
+                        .background(
+                            LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA72CFF), Color(hex: 0xE34BBE)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: Circle()
+                        )
+                        .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
+                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.2)).interactive(), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add new")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Add new")
+            .padding(.horizontal, 12)
+            .padding(.top, 7)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 7)
-        .padding(.bottom, 8)
     }
+
+
 
     private func dockButton(_ value: BudgetTab) -> some View {
         Button {
@@ -4805,8 +4826,11 @@ struct SpendingScreen: View {
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
             VStack(alignment: .leading, spacing: 13) {
-                ScreenTitle(title: "Spending", subtitle: "Track · Analyze · Manage")
-                monthMenu
+                HStack(alignment: .center) {
+                    ScreenTitle(title: "Spending", subtitle: "Track · Analyze · Manage")
+                    Spacer(minLength: 4)
+                    monthMenu
+                }
                 spendingSummary
                 ShiftTabBar(titles: ["Overview", "Transactions", "Trends"],
                             values: ["Overview", "Transactions", "Trends"], selection: $selectedMode)
@@ -6805,11 +6829,11 @@ struct DestinationDetailScreen: View {
                 }
 
                 SettingsSectionCard("Visual Options") {
-                    SettingsActionRow(title: "App Icon", subtitle: "BudgetOS app icon", symbol: "app") {
+                    SettingsActionRow(title: "App Icon", subtitle: "BORA app icon", symbol: "app") {
                         showAppIconInfo = true
                     }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
-                    SettingsActionRow(title: "Accent Color", subtitle: "Choose the colour accents used across BudgetOS", symbol: "paintpalette") {
+                    SettingsActionRow(title: "Accent Color", subtitle: "Choose the colour accents used across BORA", symbol: "paintpalette") {
                         showAccentColorOptions = true
                     }
                 }
@@ -7318,7 +7342,6 @@ struct NativeCardModifier: ViewModifier {
                     }
             }
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppPalette.stroke.opacity(0.9), lineWidth: 1))
-            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.07)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
