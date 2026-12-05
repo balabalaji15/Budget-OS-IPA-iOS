@@ -4207,6 +4207,13 @@ private struct DashboardBreakdownSheet: View {
             .reduce(0) { $0 + number($1["amount"]) }
     }
     private var totalSpent: Double { items.reduce(0) { $0 + spent(($1.0["name"] as? String) ?? "") } }
+    // Commitments include both fixed-category spend and loan/EMI payments made this month.
+    // Monthly Out includes only its own non-fixed categories.
+    private var totalUsed: Double { totalSpent + (isCommitments ? totalLoanPaidThisMonth : 0) }
+    private var remainingAmount: Double { max(0, totalBudget - totalUsed) }
+    private var usageProgress: Double {
+        totalBudget > 0 ? min(1, totalUsed / totalBudget) : 0
+    }
     private var title: String { isCommitments ? "Commitments" : "Monthly Out" }
     private var subtitle: String { isCommitments ? "Your fixed and recurring payments" : "Your regular monthly expenses" }
     private var commitmentAccent: Color { isCommitments ? Color(hex: 0xF0A13A) : Color(hex: 0x42C7F5) }
@@ -4348,22 +4355,19 @@ private struct DashboardBreakdownSheet: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 3) {
-                                Label(isCommitments ? "In Budget" : "Remaining", systemImage: "checkmark.circle.fill")
-                                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.green)
-                                Text(isCommitments
-                                     ? "of \(money(store.monthlyIncome))"
-                                     : money(max(0, store.monthlyIncome - totalSpent)))
+                                Label("Remaining", systemImage: "arrow.uturn.backward.circle.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(remainingAmount <= 0 ? .red : AppPalette.green)
+                                Text(money(remainingAmount))
                                     .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(AppPalette.green)
+                                    .foregroundStyle(remainingAmount <= 0 ? .red : AppPalette.green)
                             }
                         }
-                        ProgressView(value: store.monthlyIncome > 0
-                                     ? min(1, (isCommitments ? totalBudget : totalSpent) / store.monthlyIncome)
-                                     : 0)
-                            .tint(isCommitments ? commitmentAccent : Color(hex: 0x43BFF0))
+                        ProgressView(value: usageProgress)
+                            .tint(remainingAmount <= 0 ? .red : (isCommitments ? commitmentAccent : Color(hex: 0x43BFF0)))
                         HStack {
                             Spacer()
-                            Text("\(String(format: "%.1f", store.monthlyIncome > 0 ? min(100, (isCommitments ? totalBudget : totalSpent) / store.monthlyIncome * 100) : 0))%")
+                            Text("\(String(format: "%.1f", usageProgress * 100))% used")
                         }.font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
                     }
                     .padding(15)
