@@ -3322,6 +3322,7 @@ struct BudgetOSRootView: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.colorScheme) private var systemColorScheme
     @State private var tab: BudgetTab = .home
+    @State private var tabTransitionEdge: Edge = .trailing
     @State private var sheet: NativeSheet?
     @State private var showMore = false
     @State private var showDashboardEditor = false
@@ -3447,7 +3448,10 @@ struct BudgetOSRootView: View {
                             }
                         }
                         .id(tab)
-                        .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .move(edge: .trailing).combined(with: .opacity)))
+                        .transition(.asymmetric(
+                            insertion: .move(edge: tabTransitionEdge).combined(with: .opacity),
+                            removal: .move(edge: tabTransitionEdge == .leading ? .trailing : .leading).combined(with: .opacity)
+                        ))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
@@ -3678,8 +3682,11 @@ struct BudgetOSRootView: View {
 
     private func dockButton(_ value: BudgetTab) -> some View {
         Button {
-            if tab != value { UISelectionFeedbackGenerator().selectionChanged() }
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { tab = value }
+            if tab != value {
+                UISelectionFeedbackGenerator().selectionChanged()
+                tabTransitionEdge = tabOrder(value) > tabOrder(tab) ? .trailing : .leading
+            }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { tab = value }
         } label: {
             VStack(spacing: 5) {
                 Image(systemName: value.symbol).font(.system(size: 20, weight: .semibold))
@@ -3701,8 +3708,29 @@ struct BudgetOSRootView: View {
     }
 
 
+    private func tabOrder(_ value: BudgetTab) -> Int {
+        switch value {
+        case .home: 0
+        case .budget: 1
+        case .spending: 2
+        case .netWorth: 3
+        }
+    }
+
     private func open(_ destination: NativeDestination) {
         showMore = false
+        let destinationTab: BudgetTab? = {
+            switch destination {
+            case .home: .home
+            case .budget: .budget
+            case .spending: .spending
+            case .netWorth: .netWorth
+            default: nil
+            }
+        }()
+        if let destinationTab, destinationTab != tab {
+            tabTransitionEdge = tabOrder(destinationTab) > tabOrder(tab) ? .trailing : .leading
+        }
         switch destination {
         case .home, .budget, .spending, .netWorth:
             withAnimation(.easeInOut(duration: 0.30)) {
@@ -4608,7 +4636,7 @@ struct BudgetScreen: View {
     private var budgetSummaryCard: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Monthly Budget").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
+                Text("Monthly Income").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
                 Text(money(store.monthlyIncome)).font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
             }
             Spacer(minLength: 0)
@@ -4623,11 +4651,13 @@ struct BudgetScreen: View {
                 }
             }.frame(width: 72, height: 72)
             Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 62)
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 legendLine("Spent", money(store.expenses), AppPalette.lavender)
                 legendLine("Remaining", money(remaining), AppPalette.green)
                 legendLine("Allocated", money(totalAllocated), AppPalette.purple)
             }
+            .frame(width: 112, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .center)
         }
         .padding(16)
         .background {
@@ -4655,7 +4685,9 @@ struct BudgetScreen: View {
             Text(title).font(.system(size: 9)).foregroundStyle(.white.opacity(0.88))
             Spacer(minLength: 2)
             Text(value).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-        }.frame(width: 105)
+        }
+        .frame(width: 112, alignment: .leading)
+        .frame(minHeight: 66, alignment: .center)
     }
 
     private var byCategoryContent: some View {
@@ -5545,7 +5577,9 @@ struct SpendingScreen: View {
                                 Spacer(minLength: 1)
                                 Text(money(item.amount)).font(.system(size: 10, weight: .bold)).lineLimit(1)
                                 Text(String(format: "%.0f%%", store.expenses > 0 ? item.amount / store.expenses * 100 : 0))
-                                    .font(.system(size: 9)).foregroundStyle(AppPalette.muted).frame(width: 35, alignment: .trailing)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(chartColors[index % chartColors.count])
+                                    .frame(width: 35, alignment: .trailing)
                             }
                         }
                     }
