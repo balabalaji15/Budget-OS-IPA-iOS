@@ -4144,7 +4144,15 @@ private struct DashboardBreakdownSheet: View {
             if !loanID.isEmpty && (entry["loanID"] as? String) == loanID { return true }
             let category = (entry["category"] as? String ?? "").lowercased()
             let note = (entry["note"] as? String ?? "").lowercased()
-            return !loanName.isEmpty && (category == loanName || note.contains(loanName))
+            let paymentCategory = (loan["paymentCategory"] as? String ?? loan["category"] as? String ?? "").lowercased()
+            if !paymentCategory.isEmpty && category == paymentCategory { return true }
+            if !loanName.isEmpty && (category == loanName || note.contains(loanName)) { return true }
+            let matchText = category + " " + note
+            let meaningfulTokens = loanName
+                .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+                .map(String.init)
+                .filter { $0.count >= 5 && !["monthly", "finance"].contains($0) }
+            return meaningfulTokens.contains { matchText.contains($0) }
         }.reduce(0) { $0 + number($1["amount"]) }
     }
     private var totalLoanPaidThisMonth: Double {
@@ -4164,7 +4172,7 @@ private struct DashboardBreakdownSheet: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
-                Image(systemName: "bicycle").font(.system(size: 20, weight: .semibold))
+                Image(systemName: "motorcycle").font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(AppPalette.lavender).frame(width: 42, height: 42)
                     .background(AppPalette.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 3) {
@@ -4234,9 +4242,9 @@ private struct DashboardBreakdownSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: isCommitments ? "square.stack.3d.up.fill" : "calendar")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(isCommitments ? AppPalette.lavender : Color(hex: 0x57C9F4))
+                    .foregroundStyle(isCommitments ? commitmentAccent : Color(hex: 0x57C9F4))
                     .frame(width: 48, height: 48)
-                    .background((isCommitments ? AppPalette.purple : Color(hex: 0x42C7F5)).opacity(0.16),
+                    .background(commitmentAccent.opacity(0.16),
                                 in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 20, weight: .bold))
@@ -4270,7 +4278,7 @@ private struct DashboardBreakdownSheet: View {
                         ProgressView(value: store.monthlyIncome > 0
                                      ? min(1, (isCommitments ? totalBudget : totalSpent) / store.monthlyIncome)
                                      : 0)
-                            .tint(isCommitments ? AppPalette.purple : Color(hex: 0x43BFF0))
+                            .tint(isCommitments ? commitmentAccent : Color(hex: 0x43BFF0))
                         HStack {
                             Spacer()
                             Text("\(String(format: "%.1f", store.monthlyIncome > 0 ? min(100, (isCommitments ? totalBudget : totalSpent) / store.monthlyIncome * 100) : 0))%")
@@ -5090,7 +5098,7 @@ private struct CloudRefreshAnimation: View {
                         )
                     )
                     .overlay {
-                        CloudLiquidPullShape()
+                        CloudLiquidPullShape(stretch: isRefreshing ? 1 : pullProgress)
                             .stroke(
                                 LinearGradient(
                                     colors: [Color(hex: 0xD878FF).opacity(0.8),
