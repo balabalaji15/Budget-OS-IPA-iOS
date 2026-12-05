@@ -5162,8 +5162,10 @@ struct SpendingScreen: View {
     @State private var searchText = ""
     @State private var categoryFilter = "All"
     @State private var ascending = false
-    @State private var visibleCount = 6
+    @State private var visibleCount = 12
     @State private var showFilterOptions = false
+    @State private var swipedEntryID: String? = nil
+    @State private var didSwipeHaptic = false
 
     private let chartColors: [Color] = [
         Color(hex: 0xA64CFF), Color(hex: 0x269FE8), Color(hex: 0x19C99A),
@@ -5291,21 +5293,27 @@ struct SpendingScreen: View {
 
     var body: some View {
         CloudRefreshableScrollView(onRefresh: onRefresh) {
-            VStack(alignment: .leading, spacing: 13) {
-                HStack(alignment: .center) {
-                    ScreenTitle(title: "Spending", subtitle: "Track · Analyze · Manage")
-                    Spacer(minLength: 4)
-                    monthMenu
+            if selectedMode == "Transactions" {
+                transactionsContent
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 25)
+            } else {
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack(alignment: .center) {
+                        ScreenTitle(title: "Spending", subtitle: "Track · Analyze · Manage")
+                        Spacer(minLength: 4)
+                        monthMenu
+                    }
+                    spendingSummary
+                    ShiftTabBar(titles: ["Overview", "Transactions", "Trends"],
+                                values: ["Overview", "Transactions", "Trends"], selection: $selectedMode)
+                    if selectedMode == "Trends" { trendsContent } else { overviewContent }
                 }
-                spendingSummary
-                ShiftTabBar(titles: ["Overview", "Transactions", "Trends"],
-                            values: ["Overview", "Transactions", "Trends"], selection: $selectedMode)
-                switch selectedMode {
-                case "Transactions": transactionsContent
-                case "Trends": trendsContent
-                default: overviewContent
-                }
-            }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 25)
+                .padding(.horizontal, 16)
+                .padding(.top, 15)
+                .padding(.bottom, 25)
+            }
         }
         .confirmationDialog("Filter Transactions", isPresented: $showFilterOptions, titleVisibility: .visible) {
             ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"], id: \.self) { value in
@@ -5460,60 +5468,89 @@ struct SpendingScreen: View {
         .frame(width: 116, height: 116)
     }
 
+    private var transactionIncomeTotal: Double {
+        filteredEntries.filter { ($0["type"] as? String) == "income" }
+            .reduce(0) { $0 + number($1["amount"]) }
+    }
+
+    private var transactionOutflowTotal: Double {
+        filteredEntries.filter { ($0["type"] as? String) != "income" }
+            .reduce(0) { $0 + number($1["amount"]) }
+    }
+
     private var transactionsContent: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(AppPalette.muted)
-                    TextField("Search transactions...", text: $searchText)
-                        .font(.system(size: 12)).foregroundStyle(AppPalette.text)
-                        .onChange(of: searchText) { _, _ in visibleCount = 6 }
-                }.padding(11).background(AppPalette.card, in: Capsule()).overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
-                Button { showFilterOptions = true } label: {
-                    Image(systemName: "line.3.horizontal.decrease").foregroundStyle(AppPalette.lavender)
-                        .frame(width: 42, height: 42).background(AppPalette.card, in: Circle())
-                }.buttonStyle(.plain)
-                Button { ascending.toggle() } label: {
-                    Image(systemName: ascending ? "arrow.up" : "arrow.down").foregroundStyle(AppPalette.lavender)
-                        .frame(width: 42, height: 42).background(AppPalette.card, in: Circle())
-                }.buttonStyle(.plain)
-            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"], id: \.self) { item in
-                        Button { categoryFilter = item; visibleCount = 6 } label: {
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                categoryFilter = item
+                                visibleCount = 12
+                                swipedEntryID = nil
+                            }
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: filterSymbol(for: item))
                                     .font(.system(size: 9, weight: .semibold))
                                 Text(item).font(.system(size: 10, weight: .semibold))
                             }
                             .foregroundStyle(categoryFilter == item ? .white : filterTint(for: item))
-                            .padding(.horizontal, 11).padding(.vertical, 7)
-                            .background(categoryFilter == item ? AppPalette.purple : AppPalette.card, in: Capsule())
-                                .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                            .padding(.horizontal, 11).padding(.vertical, 8)
+                            .background {
+                                if categoryFilter == item {
+                                    LinearGradient(colors: [Color(hex: 0xF0A13A), AppPalette.purple],
+                                                   startPoint: .leading, endPoint: .trailing)
+                                } else {
+                                    AppPalette.card
+                                }
+                            }
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
                         }.buttonStyle(.plain)
                     }
                 }
+                .padding(.vertical, 1)
             }
+
             VStack(spacing: 0) {
-                HStack {
-                    Text("Transactions (\(filteredEntries.count))").font(.system(size: 13, weight: .bold))
-                    Spacer()
-                    Text(money(filteredEntries.reduce(0) { $0 + number($1["amount"]) }))
+                HStack(alignment: .center, spacing: 8) {
+                    Text("Transactions (\(filteredEntries.count))")
                         .font(.system(size: 13, weight: .bold))
-                }.padding(13)
+                    Spacer(minLength: 4)
+                    HStack(spacing: 10) {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("Income").font(.system(size: 8, weight: .medium)).foregroundStyle(AppPalette.muted)
+                            Text("+\(money(transactionIncomeTotal))")
+                                .font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.green)
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                        }
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("Expense").font(.system(size: 8, weight: .medium)).foregroundStyle(AppPalette.muted)
+                            Text("−\(money(transactionOutflowTotal))")
+                                .font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.text)
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                        }
+                    }
+                }.padding(.horizontal, 13).padding(.vertical, 12)
                 Divider().overlay(AppPalette.stroke)
                 if visibleEntries.isEmpty {
                     Text("No transactions match this filter.")
                         .font(.system(size: 11)).foregroundStyle(AppPalette.muted).padding(18)
                 } else {
-                    ForEach(Array(visibleEntries.enumerated()), id: \.offset) { _, entry in
-                        transactionRow(entry, compact: false)
-                        Divider().overlay(AppPalette.stroke).padding(.leading, 56)
+                    VStack(spacing: 7) {
+                        ForEach(Array(visibleEntries.enumerated()), id: \.offset) { _, entry in
+                            transactionRow(entry, compact: false)
+                        }
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
                 }
                 if filteredEntries.count > visibleCount {
-                    Button { withAnimation(.smooth(duration: 0.3)) { visibleCount += 6 } } label: {
+                    Button {
+                        withAnimation(.smooth(duration: 0.3)) { visibleCount += 6 }
+                    } label: {
                         Label("Load More", systemImage: "chevron.down")
                             .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
                             .padding(.horizontal, 18).padding(.vertical, 9)
@@ -5521,14 +5558,6 @@ struct SpendingScreen: View {
                     }.padding(12)
                 }
             }.nativeCard()
-
-            HStack(spacing: 0) {
-                footerMetric("Income", money(store.recordedIncome), AppPalette.green)
-                Divider().overlay(AppPalette.stroke).frame(height: 38)
-                footerMetric("Expense", money(store.expenses), AppPalette.pink)
-                Divider().overlay(AppPalette.stroke).frame(height: 38)
-                footerMetric("Net", money(store.recordedIncome - store.expenses), AppPalette.lavender)
-            }.padding(12).nativeCard()
         }
     }
 
@@ -5561,33 +5590,115 @@ struct SpendingScreen: View {
         let type = (entry["type"] as? String) ?? "expense"
         let amount = number(entry["amount"])
         let icon = store.categories.first(where: { ($0["name"] as? String) == category }).flatMap { $0["icon"] as? String } ?? "💸"
-        return HStack(spacing: 9) {
-            Text(icon).font(.system(size: compact ? 17 : 19))
-                .frame(width: compact ? 32 : 34, height: compact ? 32 : 34)
-                .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(category).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
-                Text("\((entry["date"] as? String) ?? "") · \((entry["note"] as? String) ?? type.capitalized)")
-                    .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
+        let entryID = entry["id"] as? String ?? ""
+        let isSwiped = !compact && !entryID.isEmpty && swipedEntryID == entryID
+
+        return ZStack(alignment: .trailing) {
+            if !compact && !entryID.isEmpty {
+                HStack(spacing: 7) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        swipedEntryID = nil
+                        NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: entryID)
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "pencil").font(.system(size: 15, weight: .semibold))
+                            Text("Edit").font(.system(size: 9, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: 55, height: 62)
+                        .background(LinearGradient(colors: [Color(hex: 0x8A38F4), Color(hex: 0x5421B9)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(.plain)
+
+                    Button(role: .destructive) {
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                        store.deleteEntry(entryID)
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            swipedEntryID = nil
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "trash").font(.system(size: 15, weight: .semibold))
+                            Text("Delete").font(.system(size: 9, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: 55, height: 62)
+                        .background(Color(hex: 0xD92F49), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(.plain)
+                }
+                .padding(.trailing, 5)
             }
-            Spacer(minLength: 3)
-            if !compact {
-                Text(type == "income" ? "Income" : typeName(for: category))
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(type == "income" ? AppPalette.green : filterTint(for: typeName(for: category)))
-                    .padding(.horizontal, 7).padding(.vertical, 5)
-                    .background((type == "income" ? AppPalette.green : filterTint(for: typeName(for: category))).opacity(0.13), in: Capsule())
+
+            HStack(spacing: 9) {
+                Text(icon).font(.system(size: compact ? 17 : 19))
+                    .frame(width: compact ? 32 : 40, height: compact ? 32 : 40)
+                    .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(category).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text).lineLimit(1)
+                    Text("\((entry["date"] as? String) ?? "") · \((entry["note"] as? String) ?? type.capitalized)")
+                        .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
+                }
+                Spacer(minLength: 3)
+                if !compact {
+                    Text(type == "income" ? "Income" : typeName(for: category))
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(type == "income" ? AppPalette.green : filterTint(for: typeName(for: category)))
+                        .padding(.horizontal, 7).padding(.vertical, 5)
+                        .background((type == "income" ? AppPalette.green : filterTint(for: typeName(for: category))).opacity(0.13), in: Capsule())
+                        .lineLimit(1)
+                }
+                Text((type == "income" ? "+" : "−") + money(amount))
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(type == "income" ? AppPalette.green : AppPalette.text)
+                    .lineLimit(1).minimumScaleFactor(0.72)
             }
-            Text((type == "income" ? "+" : "−") + money(amount))
-                .font(.system(size: 11, weight: .bold)).foregroundStyle(type == "income" ? AppPalette.green : AppPalette.text)
-                .lineLimit(1).minimumScaleFactor(0.72)
+            .padding(.horizontal, compact ? 0 : 10)
+            .padding(.vertical, compact ? 6 : 9)
+            .frame(maxWidth: .infinity)
+            .background(compact ? Color.clear : AppPalette.card.opacity(0.92),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                if !compact {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(AppPalette.stroke.opacity(0.75), lineWidth: 1)
+                }
+            }
+            .offset(x: isSwiped ? -124 : 0)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if isSwiped {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) { swipedEntryID = nil }
+                } else if let id = entry["id"] as? String {
+                    NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
+                }
+            }
+            .gesture(
+                DragGesture(minimumDistance: compact ? 30 : 12)
+                    .onChanged { gesture in
+                        guard !compact, !entryID.isEmpty, gesture.translation.width < -32 else { return }
+                        if swipedEntryID != entryID {
+                            swipedEntryID = entryID
+                            if !didSwipeHaptic {
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                didSwipeHaptic = true
+                            }
+                        }
+                    }
+                    .onEnded { gesture in
+                        if compact { return }
+                        if gesture.translation.width > 26 {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
+                                swipedEntryID = nil
+                            }
+                        }
+                        didSwipeHaptic = false
+                    }
+            )
         }
-        .padding(.vertical, compact ? 6 : 5).contentShape(Rectangle())
-        .onTapGesture {
-            if let id = entry["id"] as? String {
-                NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
-            }
-        }
+        .frame(minHeight: compact ? 42 : 62)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func footerMetric(_ title: String, _ amount: String, _ color: Color) -> some View {
