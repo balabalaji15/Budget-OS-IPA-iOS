@@ -6903,7 +6903,8 @@ struct DestinationDetailScreen: View {
         ("blue", "Blue", [Color(hex: 0x1558C9), Color(hex: 0x38C8F4), Color(hex: 0x0A3A94)]),
         ("pink", "Pink", [Color(hex: 0xD94BCB), Color(hex: 0xF4A3E8), Color(hex: 0x8C267F)]),
         ("green", "Green", [Color(hex: 0x18A878), Color(hex: 0x97F1C7), Color(hex: 0x0B684A)]),
-        ("orange", "Orange", [Color(hex: 0xE98A35), Color(hex: 0xFFD09C), Color(hex: 0xA84F1D)])
+        ("orange", "Orange", [Color(hex: 0xE98A35), Color(hex: 0xFFD09C), Color(hex: 0xA84F1D)]),
+        ("black", "Black", [Color(hex: 0x08080B), Color(hex: 0xBFC0CA), Color(hex: 0x4A4B54)])
     ]
 
     private var appearanceView: some View {
@@ -7530,6 +7531,7 @@ enum AppPalette {
         case "pink": Color(hex: 0xD94BCB)
         case "green": Color(hex: 0x18A878)
         case "orange": Color(hex: 0xE98A35)
+        case "black": isLightTheme ? Color(hex: 0x08080B) : Color(hex: 0x858590)
         default: Color(hex: 0x823CFF)
         }
     }
@@ -7539,6 +7541,7 @@ enum AppPalette {
         case "pink": Color(hex: 0xF4A3E8)
         case "green": Color(hex: 0x97F1C7)
         case "orange": Color(hex: 0xFFD09C)
+        case "black": isLightTheme ? Color(hex: 0x3A3A43) : Color(hex: 0xE0E0E8)
         default: isLightTheme ? Color(hex: 0xA52ACB) : Color(hex: 0xD7B9FF)
         }
     }
