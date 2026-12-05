@@ -1941,7 +1941,7 @@ struct QuickAddMenuScreen: View {
         VStack(spacing: 17) {
             Capsule().fill(AppPalette.muted.opacity(0.55)).frame(width: 42, height: 5).padding(.top, 10)
             VStack(alignment: .leading, spacing: 5) {
-                Text("Add New").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
+                Text("Add New").font(.system(size: 23, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
                 Text("Quickly add and manage your finances")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(AppPalette.muted)
             }
@@ -1990,17 +1990,17 @@ struct QuickAddMenuScreen: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         } label: {
-            VStack(spacing: large ? 8 : 9) {
+            VStack(spacing: large ? 6 : 7) {
                 Image(systemName: symbol)
-                    .font(.system(size: large ? 31 : 25, weight: .semibold))
+                    .font(.system(size: large ? 28 : 22, weight: .semibold))
                     .foregroundStyle(tint)
-                    .frame(width: large ? 58 : 49, height: large ? 58 : 49)
-                    .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
+                    .frame(width: large ? 48 : 40, height: large ? 48 : 40)
+                    .background(tint.opacity(0.18), in: RoundedRectangle(cornerRadius: 15))
                 Text(title).font(.system(size: large ? 17 : 13, weight: .bold)).foregroundStyle(AppPalette.text)
-                Text(subtitle).font(.system(size: large ? 12 : 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                Text(subtitle).font(.system(size: large ? 11 : 9, weight: .medium)).foregroundStyle(AppPalette.muted)
                     .multilineTextAlignment(.center).lineLimit(2)
             }
-            .frame(maxWidth: .infinity, minHeight: large ? 165 : 130)
+            .frame(maxWidth: .infinity, minHeight: large ? 126 : 112)
             .padding(9)
             .background(AppPalette.card.opacity(0.76), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
@@ -3294,7 +3294,7 @@ struct BudgetOSRootView: View {
                                                 .resizable().scaledToFit().foregroundStyle(AppPalette.lavender)
                                         }
                                     }
-                                    .frame(width: 42, height: 42)
+                                    .frame(width: 36, height: 36)
                                     .clipShape(Circle())
                                     .overlay(Circle().stroke(AppPalette.lavender.opacity(0.28), lineWidth: 1))
                                     .overlay(alignment: .bottomTrailing) {
@@ -3360,7 +3360,7 @@ struct BudgetOSRootView: View {
                         .padding(.horizontal, 18)
                         .padding(.top, 8)
                         .padding(.bottom, 9)
-                        .background { AppPalette.card.ignoresSafeArea(edges: .top) }
+                        .background(.clear)
 
                         Group {
                             switch tab {
@@ -3838,8 +3838,8 @@ struct DashboardScreen: View {
     private var balanceCard: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Text("REMAINING BALANCE").font(.system(size: 10, weight: .bold)).tracking(1.6)
-                    .foregroundStyle(.white.opacity(0.82))
+                Text("Remaining Balance").font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.88))
                 Spacer()
                 Button { hideRemainingValue.toggle() } label: {
                     Image(systemName: hideRemainingValue ? "eye.slash" : "eye")
@@ -3858,7 +3858,7 @@ struct DashboardScreen: View {
                 Label("Budget balance \(money(remaining))", systemImage: "arrow.up.right")
             }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
         }
-        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(LinearGradient(colors: [Color(hex: 0x103A74), Color(hex: 0x172E7C), Color(hex: 0x5A168D), Color(hex: 0xA12CC5)],
@@ -3894,8 +3894,8 @@ struct DashboardScreen: View {
     private func dashboardMetric(_ title: String, _ amount: String, _ symbol: String, _ tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
-                    .frame(width: 37, height: 37).background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint)
+                    .frame(width: 29, height: 29).background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
                     .overlay(alignment: .topTrailing) {
                         if title == "Income" {
                             Image(systemName: hideIncomeValue ? "eye.slash" : "eye")
@@ -3910,7 +3910,7 @@ struct DashboardScreen: View {
                     .font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
                     .lineLimit(1).minimumScaleFactor(0.65)
             }
-            .frame(maxWidth: .infinity).frame(height: 119)
+            .frame(maxWidth: .infinity).frame(height: 84)
             .padding(.horizontal, 4)
             .background(AppPalette.card.opacity(0.78), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.stroke, lineWidth: 1))
@@ -3951,38 +3951,52 @@ struct DashboardScreen: View {
     }
 
     private var monthlySpendingCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Monthly Spending", systemImage: "chart.bar.fill")
-                    .font(.system(size: 15, weight: .bold)).foregroundStyle(AppPalette.text)
-                Spacer()
-                ShiftTabBar(titles: ["This Month", "Last Month"], values: ["This Month", "Last Month"], selection: $comparison)
-                    .frame(maxWidth: 190)
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text)
+                Spacer(minLength: 4)
+                ShiftTabBar(titles: ["This Month", "Last Month"],
+                            values: ["This Month", "Last Month"],
+                            selection: $comparison, compact: true)
+                    .frame(maxWidth: 176)
             }
-            Text(money(comparison == "This Month" ? store.expenses : previousMonthSpent))
-                .font(.system(size: 27, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text)
-                .contentTransition(.numericText())
             let current = comparison == "This Month" ? store.expenses : previousMonthSpent
             let prior = comparison == "This Month" ? previousMonthSpent : store.expenses
             let delta = prior > 0 ? ((current - prior) / prior) * 100 : 0
-            HStack(spacing: 5) {
-                Image(systemName: delta <= 0 ? "arrow.down" : "arrow.up")
-                Text(prior > 0 ? String(format: "%.0f%% vs %@", abs(delta), comparison == "This Month" ? "last month" : "this month") : "No comparison data yet")
+            HStack(alignment: .bottom, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(money(current))
+                        .font(.system(size: 27, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text)
+                        .contentTransition(.numericText())
+                    HStack(spacing: 4) {
+                        Image(systemName: delta <= 0 ? "arrow.down" : "arrow.up")
+                        Text(prior > 0 ? String(format: "%.0f%% vs %@", abs(delta), comparison == "This Month" ? "last month" : "this month") : "No comparison yet")
+                            .lineLimit(1).minimumScaleFactor(0.72)
+                    }
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(delta <= 0 ? AppPalette.green : AppPalette.pink)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background((delta <= 0 ? AppPalette.green : AppPalette.pink).opacity(0.13), in: Capsule())
+                }
+                Chart(monthBars) { point in
+                    BarMark(x: .value("Month", point.label), y: .value("Spent", point.amount))
+                        .foregroundStyle(point.selected ? AppPalette.lavender : AppPalette.purple.opacity(0.72))
+                        .cornerRadius(5)
+                }
+                .chartYAxis(.hidden)
+                .chartXAxis {
+                    AxisMarks { value in
+                        AxisValueLabel().foregroundStyle(AppPalette.muted)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 65)
             }
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(delta <= 0 ? AppPalette.green : AppPalette.pink)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background((delta <= 0 ? AppPalette.green : AppPalette.pink).opacity(0.13), in: Capsule())
-            Chart(monthBars) { point in
-                BarMark(x: .value("Month", point.label), y: .value("Spent", point.amount))
-                    .foregroundStyle(point.selected ? AppPalette.lavender : AppPalette.purple.opacity(0.68))
-                    .cornerRadius(5)
-            }
-            .chartYAxis(.hidden).chartXAxis {
-                AxisMarks { value in AxisValueLabel().foregroundStyle(AppPalette.muted) }
-            }
-            .frame(height: 92)
-        }.padding(14).nativeCard()
+        }
+        .padding(13)
+        .nativeCard()
     }
 
     private var topExpensesCard: some View {
@@ -4285,10 +4299,15 @@ struct BudgetScreen: View {
                 }
             }
         } label: {
-            Label(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()), systemImage: "calendar")
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(AppPalette.card, in: Capsule()).glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+            HStack(spacing: 7) {
+                Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(AppPalette.card, in: Capsule())
+            .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.7), lineWidth: 1))
+            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
         }
     }
 
@@ -4367,8 +4386,8 @@ struct BudgetScreen: View {
             if let id = item["id"] as? String { onEdit(id) }
         } label: {
             HStack(spacing: 10) {
-                Text((item["icon"] as? String) ?? "•").font(.system(size: 22))
-                    .frame(width: 44, height: 44).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 13))
+                Text((item["icon"] as? String) ?? "•").font(.system(size: 20))
+                    .frame(width: 38, height: 38).background(AppPalette.purple.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 5) {
                     Text(name).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text).lineLimit(1)
                     Text("Budget: \(money(budget))").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
@@ -4391,7 +4410,7 @@ struct BudgetScreen: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(width: 88, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
-            }.padding(12).nativeCard()
+            }.padding(.horizontal, 11).padding(.vertical, 9).nativeCard()
         }.buttonStyle(.plain)
     }
 
@@ -4404,36 +4423,68 @@ struct BudgetScreen: View {
                         selectedMode = "By Category"
                     }
                 } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: group.icon).font(.system(size: 21, weight: .semibold)).foregroundStyle(group.tint)
-                            .frame(width: 48, height: 48).background(group.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
+                    HStack(spacing: 7) {
+                        Image(systemName: group.icon)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(group.tint)
+                            .frame(width: 40, height: 40)
+                            .background(group.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(group.title).font(.system(size: 14, weight: .bold)).foregroundStyle(AppPalette.text)
-                            Text("\(group.items.count) Categories").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
-                            ProgressView(value: group.budget > 0 ? min(1, group.spent / group.budget) : 0).tint(group.tint)
+                            Text(group.title).font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(AppPalette.text).lineLimit(1)
+                            Text("(group.items.count) Categories")
+                                .font(.system(size: 9)).foregroundStyle(AppPalette.muted)
+                            GeometryReader { proxy in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(AppPalette.track)
+                                    Capsule().fill(group.tint)
+                                        .frame(width: proxy.size.width * CGFloat(group.budget > 0 ? min(1, group.spent / group.budget) : 0))
+                                }
+                            }.frame(height: 6)
                         }
-                        Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 56)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Budget").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                            Text(money(group.budget)).font(.system(size: 10, weight: .bold))
-                            Text("Spent \(money(group.spent))").font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-                            Text(money(max(0, group.budget - group.spent)) + " left").font(.system(size: 9, weight: .semibold)).foregroundStyle(AppPalette.green)
-                        }.frame(width: 99, alignment: .leading)
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
-                    }.padding(12).nativeCard()
-                }.buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 45)
+                        groupValueColumn("Budget", money(group.budget), tint: AppPalette.text)
+                        groupValueColumn("Spent", money(group.spent), tint: AppPalette.text)
+                        groupValueColumn("Remaining", money(max(0, group.budget - group.spent)),
+                                         tint: group.spent <= group.budget ? AppPalette.green : AppPalette.pink)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.muted)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 11)
+                    .nativeCard()
+                }
+                .buttonStyle(.plain)
             }
-            addEditRow(title: "Add / Edit Types", subtitle: "Manage categories assigned to each type", action: onAdd)
+            Button(action: onAdd) {
+                HStack(spacing: 10) {
+                    Image(systemName: "plus").font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white).frame(width: 34, height: 34)
+                        .background(AppPalette.purple, in: Circle())
+                    Text("Add / Edit Types").font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(AppPalette.muted)
+                }
+                .padding(11).nativeCard()
+            }.buttonStyle(.plain)
         }
+    }
+
+    private func groupValueColumn(_ title: String, _ value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 7, weight: .medium)).foregroundStyle(AppPalette.muted)
+                .lineLimit(1).minimumScaleFactor(0.75)
+            Text(value).font(.system(size: 8, weight: .bold)).foregroundStyle(tint)
+                .lineLimit(1).minimumScaleFactor(0.55)
+        }
+        .frame(width: title == "Remaining" ? 51 : 44, alignment: .leading)
     }
 
     private var insightsContent: some View {
         VStack(spacing: 11) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 insightMetric("Remaining", money(remaining), "chart.line.downtrend.xyaxis", AppPalette.green)
                 insightMetric("Total Spent", money(store.expenses), "wallet.pass", AppPalette.purple)
-            }
-            HStack(spacing: 8) {
                 insightMetric("Monthly Budget", money(store.monthlyIncome), "calendar", Color(hex: 0x42BFF1))
                 insightMetric("vs Last Month", previousMonthChange, "chart.line.uptrend.xyaxis", AppPalette.pink)
             }
@@ -4491,7 +4542,14 @@ struct BudgetScreen: View {
                         SectorMark(angle: .value("Spent", group.spent), innerRadius: .ratio(0.62), angularInset: 2)
                             .foregroundStyle(group.tint)
                     }
-                }.frame(width: 128, height: 128)
+                }
+                .overlay {
+                    VStack(spacing: 2) {
+                        Text(money(store.expenses)).font(.system(size: 12, weight: .bold, design: .rounded))
+                        Text("Spent").font(.system(size: 8)).foregroundStyle(AppPalette.muted)
+                    }.frame(width: 76)
+                }
+                .frame(width: 112, height: 112)
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(groupSummaries) { group in
                         HStack(spacing: 5) {
@@ -4499,6 +4557,8 @@ struct BudgetScreen: View {
                             Text(group.title).font(.system(size: 9)).lineLimit(1)
                             Spacer(minLength: 1)
                             Text(money(group.spent)).font(.system(size: 9, weight: .semibold))
+                            Text(String(format: "%.1f%%", store.expenses > 0 ? group.spent / store.expenses * 100 : 0))
+                                .font(.system(size: 8)).foregroundStyle(AppPalette.muted).frame(width: 31, alignment: .trailing)
                         }
                     }
                 }
@@ -4509,7 +4569,7 @@ struct BudgetScreen: View {
     private var topSpendingCategoriesCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Top Spending Categories", systemImage: "chart.bar.fill").font(.system(size: 14, weight: .bold))
-            ForEach(Array(rows.sorted { spent(for: $0) > spent(for: $1) }.prefix(4).enumerated()), id: \.offset) { _, item in
+            ForEach(Array(rows.sorted { spent(for: $0) > spent(for: $1) }.prefix(3).enumerated()), id: \.offset) { _, item in
                 let budget = store.budgetAmount(for: item)
                 let total = spent(for: item)
                 HStack(spacing: 7) {
@@ -4518,10 +4578,12 @@ struct BudgetScreen: View {
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
                             Capsule().fill(AppPalette.track)
-                            Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(totalAllocated > 0 ? min(1, total / max(1, budget)) : 0))
+                            Capsule().fill(AppPalette.purple).frame(width: proxy.size.width * CGFloat(store.expenses > 0 ? min(1, total / store.expenses) : 0))
                         }
                     }.frame(height: 7)
-                    Text(money(total)).font(.system(size: 9, weight: .semibold)).frame(width: 57, alignment: .trailing)
+                    Text(money(total)).font(.system(size: 9, weight: .semibold)).frame(width: 53, alignment: .trailing)
+                    Text(String(format: "%.1f%%", store.expenses > 0 ? total / store.expenses * 100 : 0))
+                        .font(.system(size: 8)).foregroundStyle(AppPalette.muted).frame(width: 34, alignment: .trailing)
                 }
             }
         }.padding(13).nativeCard()
@@ -5109,7 +5171,7 @@ struct SpendingScreen: View {
                 Text("Total Spent").font(.system(size: 8)).foregroundStyle(AppPalette.muted)
             }.frame(width: 70)
         }
-        .frame(width: 150, height: 150)
+        .frame(width: 116, height: 116)
     }
 
     private var transactionsContent: some View {
@@ -5134,10 +5196,14 @@ struct SpendingScreen: View {
                 HStack(spacing: 7) {
                     ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"], id: \.self) { item in
                         Button { categoryFilter = item; visibleCount = 6 } label: {
-                            Text(item).font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(categoryFilter == item ? .white : AppPalette.muted)
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(categoryFilter == item ? AppPalette.purple : AppPalette.card, in: Capsule())
+                            HStack(spacing: 5) {
+                                Image(systemName: filterSymbol(for: item))
+                                    .font(.system(size: 9, weight: .semibold))
+                                Text(item).font(.system(size: 10, weight: .semibold))
+                            }
+                            .foregroundStyle(categoryFilter == item ? .white : filterTint(for: item))
+                            .padding(.horizontal, 11).padding(.vertical, 7)
+                            .background(categoryFilter == item ? AppPalette.purple : AppPalette.card, in: Capsule())
                                 .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
                         }.buttonStyle(.plain)
                     }
@@ -5180,6 +5246,30 @@ struct SpendingScreen: View {
         }
     }
 
+    private func filterSymbol(for value: String) -> String {
+        switch value {
+        case "Commitments": return "square.stack.3d.up.fill"
+        case "Monthly Out": return "calendar"
+        case "Savings": return "leaf.fill"
+        case "Investment": return "chart.bar.fill"
+        case "Emergency": return "light.beacon.max.fill"
+        case "Income": return "arrow.down.left"
+        default: return "line.3.horizontal.decrease"
+        }
+    }
+
+    private func filterTint(for value: String) -> Color {
+        switch value {
+        case "Commitments": return AppPalette.lavender
+        case "Monthly Out": return Color(hex: 0x42C7F5)
+        case "Savings": return AppPalette.green
+        case "Investment": return Color(hex: 0xE8B936)
+        case "Emergency": return AppPalette.pink
+        case "Income": return AppPalette.green
+        default: return AppPalette.muted
+        }
+    }
+
     private func transactionRow(_ entry: [String: Any], compact: Bool) -> some View {
         let category = (entry["category"] as? String) ?? "Expense"
         let type = (entry["type"] as? String) ?? "expense"
@@ -5187,7 +5277,7 @@ struct SpendingScreen: View {
         let icon = store.categories.first(where: { ($0["name"] as? String) == category }).flatMap { $0["icon"] as? String } ?? "💸"
         return HStack(spacing: 9) {
             Text(icon).font(.system(size: compact ? 17 : 19))
-                .frame(width: compact ? 36 : 40, height: compact ? 36 : 40)
+                .frame(width: compact ? 32 : 34, height: compact ? 32 : 34)
                 .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 3) {
                 Text(category).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text)
@@ -5203,7 +5293,7 @@ struct SpendingScreen: View {
                 .font(.system(size: 11, weight: .bold)).foregroundStyle(type == "income" ? AppPalette.green : AppPalette.text)
                 .lineLimit(1).minimumScaleFactor(0.72)
         }
-        .padding(.vertical, 8).contentShape(Rectangle())
+        .padding(.vertical, compact ? 6 : 5).contentShape(Rectangle())
         .onTapGesture {
             if let id = entry["id"] as? String {
                 NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
@@ -5219,37 +5309,51 @@ struct SpendingScreen: View {
     }
 
     private var trendsContent: some View {
-        VStack(spacing: 11) {
-            ShiftTabBar(titles: ["Spending Trend", "Category Trend"],
-                        values: ["Spending Trend", "Category Trend"], selection: $selectedTrend)
-            HStack {
-                Text(selectedTrend == "Spending Trend" ? "Monthly Spending Trend" : "Category Spending Trend")
-                    .font(.system(size: 14, weight: .bold))
-                Spacer()
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                ShiftTabBar(titles: ["Spending Trend", "Category Trend"],
+                            values: ["Spending Trend", "Category Trend"],
+                            selection: $selectedTrend, compact: true)
+                Spacer(minLength: 2)
                 Menu {
-                    ForEach(["Last 6 Months", "Last 12 Months"], id: \.self) { option in
-                        Button(option) { withAnimation(.smooth(duration: 0.3)) { trendWindow = option } }
-                    }
+                    Button("Monthly") { withAnimation(.smooth(duration: 0.3)) { trendWindow = "Last 6 Months" } }
+                    Button("Yearly") { withAnimation(.smooth(duration: 0.3)) { trendWindow = "Last 12 Months" } }
                 } label: {
-                    Label(trendWindow, systemImage: "chevron.down").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AppPalette.muted)
+                    HStack(spacing: 5) {
+                        Text(trendWindow == "Last 12 Months" ? "Yearly" : "Monthly")
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                    }
+                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(AppPalette.text)
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(AppPalette.card, in: Capsule())
+                    .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
                 }
-            }.padding(.horizontal, 3)
+            }
 
             if selectedTrend == "Spending Trend" {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(money(store.expenses)).font(.system(size: 23, weight: .bold, design: .rounded))
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.down").foregroundStyle(AppPalette.green)
-                        Text("Six-month expense history from recorded transactions")
-                            .font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("Monthly Spending Trend", systemImage: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 13, weight: .bold))
+                    HStack(spacing: 8) {
+                        Text(money(store.expenses))
+                            .font(.system(size: 23, weight: .bold, design: .rounded))
+                        let change = previousMonthSpent > 0 ? (store.expenses - previousMonthSpent) / previousMonthSpent * 100 : 0
+                        HStack(spacing: 4) {
+                            Image(systemName: change <= 0 ? "arrow.down" : "arrow.up")
+                            Text(previousMonthSpent > 0 ? String(format: "%.0f%% vs %@", abs(change), store.selectedMonth.formatted(.dateTime.month(.abbreviated))) : "No comparison")
+                        }
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(change <= 0 ? AppPalette.green : AppPalette.pink)
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background((change <= 0 ? AppPalette.green : AppPalette.pink).opacity(0.13), in: Capsule())
+                        Spacer(minLength: 0)
                     }
                     Chart {
                         RuleMark(y: .value("Budget", monthlyBudget))
                             .foregroundStyle(Color(hex: 0x22D3D7))
                             .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [5, 4]))
                             .annotation(position: .top, alignment: .trailing) {
-                                Text("Budget \(money(monthlyBudget))").font(.system(size: 8, weight: .semibold))
+                                Text("Budget (money(monthlyBudget))").font(.system(size: 8, weight: .semibold))
                                     .foregroundStyle(Color(hex: 0x22D3D7)).padding(4).background(AppPalette.card, in: Capsule())
                             }
                         ForEach(trendMonths) { point in
@@ -5265,17 +5369,22 @@ struct SpendingScreen: View {
                     }
                     .chartYAxis { AxisMarks(position: .leading) }
                     .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(AppPalette.muted) } }
-                    .frame(height: 205)
+                    .frame(height: 112)
                     HStack {
                         Label("Spending", systemImage: "circle.fill").foregroundStyle(AppPalette.purple)
                         Spacer()
                         Label("Budget", systemImage: "line.diagonal").foregroundStyle(Color(hex: 0x22D3D7))
                     }.font(.system(size: 9, weight: .medium))
-                }.padding(13).nativeCard()
+                }
+                .padding(13).nativeCard()
             } else {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("Category spending across \(trendWindow.lowercased())")
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("Category Spending Trend", systemImage: "chart.line.uptrend.xyaxis")
+                            .font(.system(size: 13, weight: .bold))
+                        Spacer()
+                        Text("Top Categories").font(.system(size: 8, weight: .medium)).foregroundStyle(AppPalette.muted)
+                    }
                     if categoryTrendPoints.isEmpty {
                         EmptyCard(text: "No category spending history is available for this period yet.")
                     } else {
@@ -5288,21 +5397,19 @@ struct SpendingScreen: View {
                             .foregroundStyle(by: .value("Category", point.category))
                             .interpolationMethod(.catmullRom)
                             .lineStyle(StrokeStyle(lineWidth: 2.2))
-                            PointMark(
-                                x: .value("Month", point.month),
-                                y: .value("Spent", point.amount)
-                            )
-                            .foregroundStyle(by: .value("Category", point.category))
-                            .symbolSize(28)
+                            PointMark(x: .value("Month", point.month), y: .value("Spent", point.amount))
+                                .foregroundStyle(by: .value("Category", point.category))
+                                .symbolSize(28)
                         }
                         .chartLegend(position: .bottom, spacing: 8)
                         .chartYAxis { AxisMarks(position: .leading) }
                         .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(AppPalette.muted) } }
-                        .frame(height: 205)
+                        .frame(height: 150)
                         Text("Showing up to five highest-spending categories in the selected period.")
                             .font(.system(size: 9)).foregroundStyle(AppPalette.muted)
                     }
-                }.padding(13).nativeCard()
+                }
+                .padding(13).nativeCard()
             }
 
             HStack(spacing: 8) {
@@ -5318,7 +5425,7 @@ struct SpendingScreen: View {
                             SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.62), angularInset: 2)
                                 .foregroundStyle(chartColors[index % chartColors.count])
                         }
-                    }.frame(width: 126, height: 126)
+                    }.frame(width: 112, height: 112)
                     VStack(alignment: .leading, spacing: 7) {
                         ForEach(Array(spentByCategory.prefix(5).enumerated()), id: \.offset) { index, item in
                             HStack(spacing: 5) {
@@ -5433,44 +5540,59 @@ struct NetWorthScreen: View {
                 }
             }
         } label: {
-            Label(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()), systemImage: "calendar")
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.text)
-                .padding(.horizontal, 10).padding(.vertical, 9)
-                .background(AppPalette.card, in: Capsule())
-                .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+            HStack(spacing: 6) {
+                Text(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+            }
+            .font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.text)
+            .padding(.horizontal, 10).padding(.vertical, 9)
+            .background(AppPalette.card, in: Capsule())
+            .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.7), lineWidth: 1))
+            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
         }
     }
 
     private var netWorthCard: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text("Net Worth").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                Spacer()
-                Button {
-                    hideNetWorthValues.toggle()
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: {
-                    Image(systemName: hideNetWorthValues ? "eye.slash" : "eye")
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 30, height: 30).background(.white.opacity(0.13), in: Circle())
-                }.buttonStyle(.plain)
-                Text(growthLabel).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 9).padding(.vertical, 5).background(.white.opacity(0.16), in: Capsule())
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Net Worth").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                AnimatedMoneyText(amount: netWorth, hidden: hideNetWorthValues, fontSize: 25, color: .white)
+                Text(growthLabel + " vs May")
+                    .font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.white.opacity(0.16), in: Capsule())
             }
-            AnimatedMoneyText(amount: netWorth, hidden: hideNetWorthValues, fontSize: 30, color: .white)
-                .font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            HStack {
-                Label("Assets  \(money(store.assetsTotal))", systemImage: "plus.circle.fill")
-                Spacer()
-                Label("Liabilities  \(money(store.liabilitiesTotal))", systemImage: "minus.circle.fill")
-            }.font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: 56)
+            VStack(alignment: .leading, spacing: 5) {
+                netWorthLegend("Total Assets", money(store.assetsTotal), Color(hex: 0x16D7B0))
+                netWorthLegend("Total Liabilities", money(store.liabilitiesTotal), Color(hex: 0xEF62B7))
+                netWorthLegend("Net Worth", money(netWorth), AppPalette.lavender)
+            }.frame(width: 127)
         }
-        .padding(16)
-        .background(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.2), lineWidth: 1))
+        .padding(13)
+        .background {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0x12D5F2).opacity(0.28), .clear],
+                                             center: .topLeading, startRadius: 0, endRadius: 180))
+                }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.22), lineWidth: 1))
         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func netWorthLegend(_ title: String, _ amount: String, _ tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(tint).frame(width: 5, height: 5)
+            Text(title).font(.system(size: 8)).foregroundStyle(.white.opacity(0.88))
+            Spacer(minLength: 1)
+            Text(hideNetWorthValues ? "••••" : amount)
+                .font(.system(size: 8, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+        }
     }
 
     private var quickTotals: some View {
@@ -5514,7 +5636,7 @@ struct NetWorthScreen: View {
                         .interpolationMethod(.catmullRom)
                     PointMark(x: .value("Month", month), y: .value("Net Worth", value))
                         .foregroundStyle(AppPalette.lavender).symbolSize(35)
-                }.frame(height: 145)
+                }.frame(height: 108)
             }
         }.padding(13).nativeCard()
     }
@@ -7428,6 +7550,7 @@ struct ShiftTabBar: View {
     let titles: [String]
     let values: [String]
     @Binding var selection: String
+    var compact: Bool = false
 
     private func symbol(for title: String) -> String {
         switch title.lowercased() {
@@ -7452,14 +7575,14 @@ struct ShiftTabBar: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: symbol(for: titles[index]))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: compact ? 10 : 13, weight: .semibold))
                         Text(titles[index])
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: compact ? 9 : 11, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.78)
                     }
                     .foregroundStyle(selection == values[index] ? .white : AppPalette.muted)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
+                    .padding(.vertical, compact ? 6 : 11)
                     .background {
                         if selection == values[index] {
                             Capsule().fill(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9F35EE)],
@@ -7471,7 +7594,7 @@ struct ShiftTabBar: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(4)
+        .padding(compact ? 3 : 4)
         .background(AppPalette.card.opacity(0.78), in: Capsule())
         .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
@@ -7653,16 +7776,16 @@ enum AppPalette {
     }
     static var visualTheme: String { UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? "purple" }
     static var isPureBlackTheme: Bool { UserDefaults.standard.string(forKey: "budgetos.appearance.mode") == "black" }
-    static var background: Color { isPureBlackTheme ? Color.black : (isLightTheme ? Color(hex: 0xF8F1FC) : Color(hex: 0x080611)) }
-    static var card: Color { isPureBlackTheme ? Color(hex: 0x09090D) : (isLightTheme ? Color(hex: 0xF0E7F8) : Color(hex: 0x19122A)) }
+    static var background: Color { isLightTheme ? Color(hex: 0xF8F1FC) : Color.black }
+    static var card: Color { isLightTheme ? Color(hex: 0xF0E7F8) : (isPureBlackTheme ? Color(hex: 0x09090D) : Color(hex: 0x14151C)) }
     static var cardGradient: [Color] {
         let accent = purple
-        if isPureBlackTheme { return [Color.black, Color(hex: 0x09090F), Color.black] }
+        if isPureBlackTheme { return [Color(hex: 0x08080C), Color(hex: 0x101016), Color(hex: 0x08080C)] }
         return isLightTheme
             ? [Color(hex: 0xF4EAFB), accent.opacity(0.075), Color(hex: 0xF7F0FC)]
-            : [Color(hex: 0x19122A), accent.opacity(0.11), Color(hex: 0x19122A)]
+            : [Color(hex: 0x1A1B23), accent.opacity(0.035), Color(hex: 0x111218)]
     }
-    static var stroke: Color { isPureBlackTheme ? Color(hex: 0x26232D) : (isLightTheme ? Color(hex: 0xE1D2EF) : Color(hex: 0x3B2856)) }
+    static var stroke: Color { isLightTheme ? Color(hex: 0xE1D2EF) : Color(hex: 0x272832) }
     static var purple: Color {
         switch visualTheme {
         case "blue": Color(hex: 0x1558C9)
@@ -7687,7 +7810,7 @@ enum AppPalette {
     static var green: Color { isLightTheme ? Color(hex: 0x07966B) : Color(hex: 0x10C878) }
     static var muted: Color { isLightTheme ? Color(hex: 0x71677D) : Color(hex: 0x9B91AE) }
     static var text: Color { isLightTheme ? Color(hex: 0x17121F) : Color(hex: 0xF7F2FF) }
-    static var track: Color { isLightTheme ? Color(hex: 0xE5D9EF) : Color(hex: 0x34264B) }
+    static var track: Color { isLightTheme ? Color(hex: 0xE5D9EF) : Color(hex: 0x343540) }
 }
 extension Color {
     init(hex: UInt) { self.init(red: Double((hex >> 16) & 0xff) / 255, green: Double((hex >> 8) & 0xff) / 255, blue: Double(hex & 0xff) / 255) }
