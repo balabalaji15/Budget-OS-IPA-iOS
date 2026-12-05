@@ -1,29 +1,56 @@
-# BudgetOS — Native Swift iOS Experiment
+# BORA — Native Swift iOS
 
-This branch packages the **same BudgetOS iOS web application source used by the repository's main branch** inside a native SwiftUI + WKWebView iOS application shell. The source HTML, feature pack, reference layer, and Drive-sync module are kept under `NativeBudgetOS/WebApp/`.
+This branch contains the native SwiftUI implementation of **BORA for iOS**. The shipped application screens are implemented with SwiftUI and native iOS controls. The archived `NativeBudgetOS/WebApp/` directory is retained as repository/reference material; it is not used as a WKWebView wrapper for the primary application interface.
 
-## Architecture
+## Native architecture
 
-- Native application lifecycle and window: SwiftUI.
-- Main application UI and feature behaviour: the same bundled HTML/CSS/JavaScript source as the main iOS IPA app.
-- Web rendering: WKWebView with persistent WKWebsiteDataStore.
-- Local app data: the existing app's local-first browser storage.
-- iPhone layout: safe-area-aware responsive viewport, designed around iPhone 13's 390 × 844 pt logical display.
+- App lifecycle and all primary screens: SwiftUI.
+- Charts and financial visualisations: Swift Charts.
+- Liquid Glass controls: SwiftUI `glassEffect(_:in:)`, tinted glass and `GlassEffectContainer` on iOS 26 and later.
+- Local-first data: the existing `budgetos-local-v1` JSON store and migration path are retained so existing user data is not reset.
+- Cloud identity and sync: the existing native Google account and Google Drive services remain the shared account/backup architecture.
+- Assistant: the existing Bora AI and Gemini assistant integrations are retained; the screen redesign does not replace their service/model layer.
 - Deployment target: iOS 26.0.
-- CI: GitHub Actions on macOS 26 / Xcode 26.
+- CI build packaging: manual Codemagic unsigned IPA workflow.
 
-## Parity approach
+## Screenshot-led screen inventory
 
-The native experiment intentionally reuses the source app rather than reimplementing its screens with a smaller set of SwiftUI demo views. This preserves the source app's existing navigation, feature screens, tables, columns, forms, labels, and interaction logic as the baseline.
+The current native screen implementation is organised around these ten supplied design references:
 
-## Important integration gap
+1. Home dashboard — remaining balance, income/spent/commitment/monthly-out summaries, Gemini and Bora AI shortcuts, monthly spending, top expenses, budget health and recent activity.
+2. Commitment and Monthly Out detail sheets — allocation summary, usage progress, item breakdown and remaining amounts.
+3. Budget by Category — month selection, monthly budget summary, category progress, spending and remaining amount, add/edit categories.
+4. Budget by Type — Commitments, Monthly Out, Savings, Investment and Emergency group summaries.
+5. Budget Insights — key metrics, spending breakdown, leading categories, budget health and a locally grounded insight.
+6. Spending Overview — total spent, budget usage, category breakdown, recent transactions and insight cards.
+7. Spending Transactions — search, type filters, sorting, transaction rows, incremental loading and income/expense/net totals.
+8. Spending Trends — spending/category trend switch, monthly chart, budget reference, average/highest/lowest summaries and spending distribution.
+9. Net Worth and Accounts & Holdings — assets/liabilities/net worth, trend history, breakdowns, bank accounts, investments, gold, loans/EMIs and other liabilities; add/edit/delete forms and management actions.
+10. Add New quick action sheet — Income and Expense cards plus Category, Commitment and Asset/Loan actions.
 
-The main app's Google Drive sync module currently imports Tauri-specific authentication, HTTP, and secure-keystore plugins. Those APIs are not automatically available inside a standalone WKWebView shell. A Swift native authentication/secure-storage bridge is still required before Google sign-in and Drive backup/restore can be considered functional in this experiment. Do not treat those cloud-sync controls as verified until that bridge is implemented and tested.
+Financial values are calculated from the user's existing local records. Values shown in design-reference screenshots are not inserted as sample data.
 
-## Build
+## Appearance and motion
 
-Open `NativeBudgetOS/BudgetOS.xcodeproj` in Xcode 26 or use the branch-only GitHub Actions workflow. The workflow builds the iOS Simulator target and archives an unsigned iOS app for later signing. A successful CI archive does not replace a physical iPhone 13 install and UI test.
+- System, Light, Dark and Pure Black appearance modes.
+- Purple, blue, pink, green and orange accent styles.
+- Native Liquid Glass bottom navigation with four tabs and a separate central Add button.
+- Compact pull-to-refresh header with a deliberately short visual travel distance and eased pull response.
+- Native sheets, menus, controls, touch feedback and animated transitions.
+- Glass effects are used selectively on key controls; ordinary information cards use native materials and tinted surfaces to avoid unnecessary glass rendering cost.
+
+## Data and integration safeguards
+
+- Preserve local database keys, existing financial records and migration behavior.
+- Preserve the Google account selection, Keychain token storage, Google sign-in, Drive backup and restore flow.
+- Preserve Bora AI/Gemini assistant entry points and their current service layer.
+- Keep app display identity as BORA while retaining legacy persistence identifiers and bundle/project internals where changing them could break data or sign-in continuity.
+- The screenshots are presentation references, not a source of real financial data.
+
+## Build and verification
+
+The Codemagic workflow remains manual-only and packages an unsigned IPA. This source update has not itself been built or installed on a physical iPhone. A successful Swift parse/archive and a physical-device visual/interaction review are still required before calling screenshot parity verified.
 
 ## Branch isolation
 
-All experiment work is isolated to `experiment/swift-native-ios`. The existing main branch and its Tauri iOS workflow are not modified.
+The UI and feature work in this task is committed to `experiment/swift-native-ios`. The separate `new-bora` branch is left untouched. GitHub Actions are not triggered by this change.
