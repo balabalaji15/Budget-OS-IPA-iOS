@@ -461,7 +461,8 @@ final class BudgetStore: ObservableObject {
     }
 
     func recordNetWorthSnapshot() {
-        let key = monthKey
+        let now = Calendar.current.dateComponents([.year, .month], from: Date())
+        let key = String(format: "%04d-%02d", now.year ?? 0, now.month ?? 1)
         let assetsValue = assetsTotal
         let liabilitiesValue = liabilitiesTotal
         let netWorthValue = assetsValue - liabilitiesValue
@@ -5322,7 +5323,6 @@ struct NetWorthScreen: View {
             }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
         }
         .onAppear { store.recordNetWorthSnapshot() }
-        .onChange(of: store.monthKey) { _, _ in store.recordNetWorthSnapshot() }
     }
 
     private var titleHeader: some View {
@@ -5355,6 +5355,14 @@ struct NetWorthScreen: View {
             HStack {
                 Text("Net Worth").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                 Spacer()
+                Button {
+                    hideNetWorthValues.toggle()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Image(systemName: hideNetWorthValues ? "eye.slash" : "eye")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 30, height: 30).background(.white.opacity(0.13), in: Circle())
+                }.buttonStyle(.plain)
                 Text(growthLabel).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 9).padding(.vertical, 5).background(.white.opacity(0.16), in: Capsule())
             }
@@ -5435,6 +5443,7 @@ struct NetWorthScreen: View {
                         Circle().fill(item.tint).frame(width: 6, height: 6)
                         Text(item.title).font(.system(size: 8)).lineLimit(1)
                         Spacer(minLength: 1)
+                        Text(money(item.amount)).font(.system(size: 8, weight: .semibold)).lineLimit(1)
                         Text(String(format: "%.0f%%", total > 0 ? item.amount / total * 100 : 0))
                             .font(.system(size: 8, weight: .semibold))
                     }
@@ -6170,7 +6179,7 @@ struct NativeFormSheet: View {
                 budget: value,
                 icon: categoryIcon(for: name),
                 group: group,
-                fixed: (group != "income" && group != "savings" && fixed) || kind == .bill,
+                fixed: ((group == "living" || group == "fixed") && fixed) || kind == .bill,
                 dueDay: Calendar.current.component(.day, from: commitmentDate),
                 budgetFrequency: budgetFrequency,
                 carryForward: carryForward,
@@ -6186,7 +6195,7 @@ struct NativeFormSheet: View {
                 rows[index]["monthlyBudgets"] = monthBudgets
                 rows[index]["icon"] = icon == "📁" ? categoryIcon(for: name) : icon
                 rows[index]["group"] = group
-                rows[index]["fixedEnabled"] = (group != "income" && group != "savings") ? fixed : false
+                rows[index]["fixedEnabled"] = (group == "living" || group == "fixed") ? fixed : false
                 rows[index]["dueDay"] = Calendar.current.component(.day, from: commitmentDate)
                 rows[index]["budgetFrequency"] = budgetFrequency
                 if budgetFrequency == "monthly" { rows[index]["createdMonth"] = String(format: "%04d-%02d", Calendar.current.component(.year, from: budgetStartMonth), Calendar.current.component(.month, from: budgetStartMonth)) }
