@@ -943,7 +943,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         let selectedEmail = UserDefaults.standard.string(forKey: activeAccountKey)
 
         // Migrate the previous single-account Keychain item into the new account-keyed store.
-        if selectedEmail == nil, let legacyTokens = readTokens(for: nil) {
+        if UserDefaults.standard.bool(forKey: explicitConnectionKey), selectedEmail == nil, let legacyTokens = readTokens(for: nil) {
             do {
                 let tokens = try await currentTokens(legacyTokens)
                 let user = try await getJSON("https://www.googleapis.com/oauth2/v2/userinfo", token: tokens.accessToken)
@@ -964,7 +964,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
 
         guard UserDefaults.standard.bool(forKey: explicitConnectionKey),
               let accountEmail = UserDefaults.standard.string(forKey: activeAccountKey),
-              let saved = readTokens(for: accountEmail) else {
+              readTokens(for: accountEmail) != nil else {
             isSignedIn = false
             email = ""
             photoURL = nil
