@@ -7111,7 +7111,7 @@ private struct AccountsHoldingsScreen: View {
                     }
                 }
                 let assetGroups = Dictionary(grouping: filteredAssets, by: { assetGroupTitle($0["kind"] as? String ?? "other") })
-                ForEach(assetGroups.keys.sorted(), id: \.self) { group in
+                ForEach(assetGroups.keys.sorted { assetGroupOrder($0) < assetGroupOrder($1) }, id: \.self) { group in
                     let items = assetGroups[group] ?? []
                     section(group, count: items.count, total: items.reduce(0) { $0 + number($1["amount"]) },
                             symbol: group.localizedCaseInsensitiveContains("gold") ? "circle.hexagongrid.fill" : "chart.line.uptrend.xyaxis",
@@ -7173,7 +7173,7 @@ private struct AccountsHoldingsScreen: View {
                     editorTarget = HoldingEditTarget(kind: selected, recordID: nil)
                 }
             }
-            .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            .presentationDetents([.large]).presentationDragIndicator(.visible)
             .presentationCornerRadius(28).presentationBackground(AppPalette.background)
         }
         .sheet(item: $editorTarget) { target in
@@ -7183,6 +7183,14 @@ private struct AccountsHoldingsScreen: View {
         }
         .navigationTitle("Accounts & Holdings").navigationBarTitleDisplayMode(.inline)
     }
+    private func assetGroupOrder(_ title: String) -> Int {
+        switch title {
+        case "Investments": return 0
+        case "Gold": return 1
+        default: return 2
+        }
+    }
+
     private func assetGroupTitle(_ raw: String) -> String {
         let kind = raw.lowercased()
         if kind.contains("gold") { return "Gold" }
