@@ -5055,7 +5055,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
     private let triggerDistance: CGFloat = 300
     private let headerHeight: CGFloat = 132
     private let refreshingHeaderHeight: CGFloat = 184
-    private let pullResistance: CGFloat = 0.55
+    private let pullResistance: CGFloat = 0.38
 
     var body: some View {
         ScrollView(showsIndicators: false) {
