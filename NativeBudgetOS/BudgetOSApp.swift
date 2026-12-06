@@ -5430,8 +5430,6 @@ struct SpendingScreen: View {
     @State private var ascending = false
     @State private var visibleCount = 12
     @State private var showFilterOptions = false
-    @State private var swipedEntryID: String? = nil
-    @State private var didSwipeHaptic = false
 
     private let chartColors: [Color] = [
         Color(hex: 0xA64CFF), Color(hex: 0x269FE8), Color(hex: 0x19C99A),
@@ -5871,113 +5869,46 @@ struct SpendingScreen: View {
         let amount = number(entry["amount"])
         let icon = store.categories.first(where: { ($0["name"] as? String) == category }).flatMap { $0["icon"] as? String } ?? "💸"
         let entryID = entry["id"] as? String ?? ""
-        let isSwiped = !compact && !entryID.isEmpty && swipedEntryID == entryID
 
-        return ZStack(alignment: .trailing) {
-            if !compact && !entryID.isEmpty {
-                HStack(spacing: 7) {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        swipedEntryID = nil
-                        NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: entryID)
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "pencil").font(.system(size: 15, weight: .semibold))
-                            Text("Edit").font(.system(size: 9, weight: .semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: 55, height: 62)
-                        .background(LinearGradient(colors: [Color(hex: 0x8A38F4), Color(hex: 0x5421B9)],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }.buttonStyle(.plain)
-
-                    Button(role: .destructive) {
-                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                        store.deleteEntry(entryID)
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                            swipedEntryID = nil
-                        }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "trash").font(.system(size: 15, weight: .semibold))
-                            Text("Delete").font(.system(size: 9, weight: .semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: 55, height: 62)
-                        .background(Color(hex: 0xD92F49), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }.buttonStyle(.plain)
-                }
-                .padding(.trailing, 5)
+        return HStack(spacing: 9) {
+            Text(icon).font(.system(size: compact ? 17 : 19))
+                .frame(width: compact ? 32 : 40, height: compact ? 32 : 40)
+                .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(category).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text).lineLimit(1)
+                Text("\((entry["date"] as? String) ?? "") · \((entry["note"] as? String) ?? type.capitalized)")
+                    .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
             }
-
-            HStack(spacing: 9) {
-                Text(icon).font(.system(size: compact ? 17 : 19))
-                    .frame(width: compact ? 32 : 40, height: compact ? 32 : 40)
-                    .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(category).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text).lineLimit(1)
-                    Text("\((entry["date"] as? String) ?? "") · \((entry["note"] as? String) ?? type.capitalized)")
-                        .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
-                }
-                Spacer(minLength: 3)
-                if !compact {
-                    Text(type == "income" ? "Income" : typeName(for: category))
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(type == "income" ? AppPalette.green : filterTint(for: typeName(for: category)))
-                        .padding(.horizontal, 7).padding(.vertical, 5)
-                        .background((type == "income" ? AppPalette.green : filterTint(for: typeName(for: category))).opacity(0.13), in: Capsule())
-                        .lineLimit(1)
-                }
-                Text((type == "income" ? "+" : "−") + money(amount))
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(type == "income" ? AppPalette.green : AppPalette.text)
-                    .lineLimit(1).minimumScaleFactor(0.72)
+            Spacer(minLength: 3)
+            if !compact {
+                Text(type == "income" ? "Income" : typeName(for: category))
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(type == "income" ? AppPalette.green : filterTint(for: typeName(for: category)))
+                    .padding(.horizontal, 7).padding(.vertical, 5)
+                    .background((type == "income" ? AppPalette.green : filterTint(for: typeName(for: category))).opacity(0.13), in: Capsule())
+                    .lineLimit(1)
             }
-            .padding(.horizontal, compact ? 0 : 10)
-            .padding(.vertical, compact ? 6 : 9)
-            .frame(maxWidth: .infinity)
-            .background(compact ? Color.clear : AppPalette.card.opacity(0.92),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                if !compact {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AppPalette.stroke.opacity(0.75), lineWidth: 1)
-                }
+            Text((type == "income" ? "+" : "−") + money(amount))
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(type == "income" ? AppPalette.green : AppPalette.text)
+                .lineLimit(1).minimumScaleFactor(0.72)
+        }
+        .padding(.horizontal, compact ? 0 : 10)
+        .padding(.vertical, compact ? 6 : 9)
+        .frame(maxWidth: .infinity)
+        .background(compact ? Color.clear : AppPalette.card.opacity(0.92),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            if !compact {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(AppPalette.stroke.opacity(0.75), lineWidth: 1)
             }
-            .offset(x: isSwiped ? -124 : 0)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if isSwiped {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) { swipedEntryID = nil }
-                } else if let id = entry["id"] as? String {
-                    NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
-                }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let id = entry["id"] as? String {
+                NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
             }
-            .gesture(
-                DragGesture(minimumDistance: compact ? 30 : 12)
-                    .onChanged { gesture in
-                        guard !compact, !entryID.isEmpty, gesture.translation.width < -32 else { return }
-                        if swipedEntryID != entryID {
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
-                                swipedEntryID = entryID
-                            }
-                            if !didSwipeHaptic {
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                didSwipeHaptic = true
-                            }
-                        }
-                    }
-                    .onEnded { gesture in
-                        if compact { return }
-                        if gesture.translation.width > 26 {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
-                                swipedEntryID = nil
-                            }
-                        }
-                        didSwipeHaptic = false
-                    }
-            )
         }
         .frame(minHeight: compact ? 42 : 62)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -5985,7 +5916,6 @@ struct SpendingScreen: View {
             if !compact && !entryID.isEmpty {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    swipedEntryID = nil
                     NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: entryID)
                 } label: {
                     Label("Edit transaction", systemImage: "pencil")
@@ -5994,7 +5924,6 @@ struct SpendingScreen: View {
                     UINotificationFeedbackGenerator().notificationOccurred(.warning)
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                         store.deleteEntry(entryID)
-                        swipedEntryID = nil
                     }
                 } label: {
                     Label("Delete transaction", systemImage: "trash")
@@ -8575,6 +8504,20 @@ struct ShiftTabBar: View {
         .background(AppPalette.card.opacity(0.78), in: Capsule())
         .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 18)
+                .onEnded { gesture in
+                    guard abs(gesture.translation.width) > 35, !values.isEmpty,
+                          let current = values.firstIndex(of: selection) else { return }
+                    let next = gesture.translation.width < 0 ? min(current + 1, values.count - 1)
+                                                             : max(current - 1, 0)
+                    guard next != current else { return }
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        selection = values[next]
+                    }
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+        )
     }
 }
 
