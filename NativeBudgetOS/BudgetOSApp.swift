@@ -3586,7 +3586,6 @@ struct BudgetOSRootView: View {
                             }
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
-                            .animation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2), value: tab)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .bottom) {
@@ -3759,6 +3758,13 @@ struct BudgetOSRootView: View {
                 // Let the interactive sign-in/Keychain restore finish before starting Drive sync.
                 await Task.yield()
                 await syncFromCloudIfEnabled()
+            }
+        }
+        .onChange(of: tab) { _, newTab in
+            // Keep the outgoing page only for the duration of the slide, then
+            // stop rendering its edge treatment so it cannot linger on later tabs.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.68) {
+                if tab == newTab { previousTab = newTab }
             }
         }
     }
@@ -8837,11 +8843,30 @@ struct NativeCardModifier: ViewModifier {
                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                                         .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
                                 }
+                        } else {
+                            // Keep the Pure Black surface black while borrowing the
+                            // dashboard's restrained purple/blue/pink ambient tint.
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(LinearGradient(
+                                    colors: [Color(hex: 0x5424C8).opacity(0.105), Color(hex: 0x073D83).opacity(0.075), Color(hex: 0xA72CFF).opacity(0.055)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                ))
                         }
                     }
             }
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AppPalette.isPureBlackTheme ? Color.white.opacity(0.055) : AppPalette.stroke.opacity(0.9), lineWidth: 1))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: AppPalette.isPureBlackTheme
+                                ? [Color(hex: 0x479CFF).opacity(0.22), Color(hex: 0x823CFF).opacity(0.34), Color(hex: 0xEF55C6).opacity(0.20)]
+                                : [AppPalette.stroke.opacity(0.9), AppPalette.stroke.opacity(0.55), AppPalette.stroke.opacity(0.85)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(color: AppPalette.purple.opacity(AppPalette.isPureBlackTheme ? 0.075 : 0.025), radius: 13, x: 0, y: 3)
     }
 }
 
