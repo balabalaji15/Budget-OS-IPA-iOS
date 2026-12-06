@@ -3464,11 +3464,14 @@ struct BudgetOSRootView: View {
                                                 .offset(x: 3, y: 2)
                                         }
                                     }
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: 3) {
                                         Text(profileDisplayName)
-                                            .font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.8)
                                         Text("PLAN · TRACK · GROW")
-                                            .font(.system(size: 9, weight: .medium))
+                                            .font(.system(size: 8, weight: .medium))
+                                            .tracking(1.1)
                                             .lineLimit(1)
                                             .truncationMode(.middle)
                                             .frame(maxWidth: 112, alignment: .leading)
