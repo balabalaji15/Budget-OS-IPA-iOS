@@ -7,6 +7,7 @@ import Network
 import AuthenticationServices
 import CryptoKit
 import Security
+import UserNotifications
 
 // MARK: - Native app entry
 
@@ -23,6 +24,63 @@ struct BudgetOSNativeApp: App {
                 .tint(AppPalette.lavender)
                 .background((AppPalette.isPureBlackTheme ? Color.black : AppPalette.background).ignoresSafeArea())
         }
+    }
+}
+
+
+// MARK: - Native notification delivery
+@MainActor
+final class BoraNotificationCenter {
+    static let shared = BoraNotificationCenter()
+    private let center = UNUserNotificationCenter.current()
+
+    func requestAuthorization() async -> Bool {
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
+            return granted
+        } catch { return false }
+    }
+
+    func refreshDailyReminder(settings: [String: Any]) {
+        center.removePendingNotificationRequests(withIdentifiers: ["bora.daily.reminder"])
+        guard settings["notificationsEnabled"] as? Bool ?? false,
+              settings["billEMIReminders"] as? Bool ?? false else { return }
+        let time = settings["reminderTime"] as? String ?? "09:00"
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        let content = UNMutableNotificationContent()
+        content.title = "BORA daily reminder"
+        content.body = "Take a moment to review your budget, upcoming bills and financial activity."
+        content.sound = (settings["alertSound"] as? String == "None") ? nil : .default
+        var date = DateComponents()
+        date.hour = parts.first ?? 9
+        date.minute = parts.count > 1 ? parts[1] : 0
+        let request = UNNotificationRequest(identifier: "bora.daily.reminder", content: content,
+                                            trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: true))
+        center.add(request)
+    }
+
+    func postTransaction(type: String, amount: Double, category: String, settings: [String: Any]) {
+        guard settings["notificationsEnabled"] as? Bool ?? false,
+              settings["transactionAlerts"] as? Bool ?? false else { return }
+        let content = UNMutableNotificationContent()
+        content.title = type == "expense" ? "Expense recorded" : (type == "income" ? "Income recorded" : "Savings recorded")
+        content.body = "\(category): \(money(amount))"
+        content.sound = (settings["alertSound"] as? String == "None") ? nil : .default
+        let request = UNNotificationRequest(identifier: "bora.transaction.\(UUID().uuidString)",
+                                            content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
+        center.add(request)
+    }
+
+    func postBudgetAlert(category: String, spent: Double, limit: Double, settings: [String: Any]) {
+        guard settings["notificationsEnabled"] as? Bool ?? false,
+              settings["budgetAlerts"] as? Bool ?? false, limit > 0, spent >= limit else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Budget limit reached"
+        content.body = "\(category) has reached its budget of \(money(limit))."
+        content.sound = (settings["alertSound"] as? String == "None") ? nil : .default
+        let request = UNNotificationRequest(identifier: "bora.budget.\(category).\(Calendar.current.component(.month, from: Date()))",
+                                            content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
+        center.add(request)
     }
 }
 
@@ -213,6 +271,14 @@ final class BudgetStore: ObservableObject {
         ])
         db["entries"] = rows
         persist()
+        let settings = db["settings"] as? [String: Any] ?? [:]
+        BoraNotificationCenter.shared.postTransaction(type: type, amount: amount, category: category, settings: settings)
+        if type == "expense" {
+            let matching = categories.first { ($0["name"] as? String) == category }
+            let limit = matching.map { budgetAmount(for: $0) } ?? 0
+            let spent = entries.filter { ($0["category"] as? String) == category && ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) }
+            BoraNotificationCenter.shared.postBudgetAlert(category: category, spent: spent, limit: limit, settings: settings)
+        }
     }
 
     func updateEntry(_ id: String, type: String, amount: Double, category: String, date: Date, note: String, method: String) {
@@ -2240,22 +2306,51 @@ struct NotificationSettingsScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 15) {
                 SettingsSectionCard("Notifications") {
-                    SettingsToggleRow(title: "Enable Notifications", subtitle: "Manage BORA alerts", symbol: "bell", isOn: $enabled)
-                        .onChange(of: enabled) { _, value in store.setSetting("notificationsEnabled", value: value) }
+                    SettingsToggleRow(title: "Enable Notifications", subtitle: "Allow BORA to send alerts on this iPhone", symbol: "bell", isOn: $enabled)
+                        .onChange(of: enabled) { _, value in
+                            store.setSetting("notificationsEnabled", value: value)
+                            Task { @MainActor in
+                                if value {
+                                    let granted = await BoraNotificationCenter.shared.requestAuthorization()
+                                    if !granted {
+                                        enabled = false
+                                        store.setSetting("notificationsEnabled", value: false)
+                                    }
+                                }
+                                let settings = store.db["settings"] as? [String: Any] ?? [:]
+                                BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
+                            }
+                        }
                 }
 
                 SettingsSectionCard("Alerts") {
                     SettingsToggleRow(title: "Transaction Alerts", subtitle: "Get notified for new transactions", symbol: "arrow.left.arrow.right", isOn: $transactionAlerts)
-                        .onChange(of: transactionAlerts) { _, value in store.setSetting("transactionAlerts", value: value) }
+                        .onChange(of: transactionAlerts) { _, value in
+                            store.setSetting("transactionAlerts", value: value)
+                            let settings = store.db["settings"] as? [String: Any] ?? [:]
+                            BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
+                        }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
                     SettingsToggleRow(title: "Budget Alerts", subtitle: "Alerts when you reach budget limits", symbol: "calendar", isOn: $budgetAlerts)
-                        .onChange(of: budgetAlerts) { _, value in store.setSetting("budgetAlerts", value: value) }
+                        .onChange(of: budgetAlerts) { _, value in
+                            store.setSetting("budgetAlerts", value: value)
+                            let settings = store.db["settings"] as? [String: Any] ?? [:]
+                            BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
+                        }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
                     SettingsToggleRow(title: "Bill & EMI Reminders", subtitle: "Remind about upcoming bill payments", symbol: "doc.text", isOn: $billEMIReminders)
-                        .onChange(of: billEMIReminders) { _, value in store.setSetting("billEMIReminders", value: value) }
+                        .onChange(of: billEMIReminders) { _, value in
+                            store.setSetting("billEMIReminders", value: value)
+                            let settings = store.db["settings"] as? [String: Any] ?? [:]
+                            BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
+                        }
                     Divider().overlay(AppPalette.stroke).padding(.leading, 50)
                     SettingsToggleRow(title: "Savings Goal Updates", subtitle: "Progress and goal milestone alerts", symbol: "target", isOn: $savingsGoalUpdates)
-                        .onChange(of: savingsGoalUpdates) { _, value in store.setSetting("savingsGoalUpdates", value: value) }
+                        .onChange(of: savingsGoalUpdates) { _, value in
+                            store.setSetting("savingsGoalUpdates", value: value)
+                            let settings = store.db["settings"] as? [String: Any] ?? [:]
+                            BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
+                        }
                 }
                 .disabled(!enabled)
                 .opacity(enabled ? 1 : 0.52)
@@ -2276,6 +2371,8 @@ struct NotificationSettingsScreen: View {
                                 // Persist the formatted reminder time using the store API's explicit value label.
                                 // Build trigger after fixing the explicit store argument label.
                                 store.setSetting("reminderTime", value: formatter.string(from: value))
+                                let settings = store.db["settings"] as? [String: Any] ?? [:]
+                                BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
                             }
                     }
                     .padding(12)
@@ -2292,6 +2389,8 @@ struct NotificationSettingsScreen: View {
                                 Button(sound) {
                                     alertSound = sound
                                     store.setSetting("alertSound", value: sound)
+                                    let settings = store.db["settings"] as? [String: Any] ?? [:]
+                                    BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
                                 }
                             }
                         } label: {
