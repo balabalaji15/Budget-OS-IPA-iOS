@@ -3500,18 +3500,18 @@ private struct BoraAmbientBackdrop: View {
                 AppPalette.background
                 if AppPalette.isPureBlackTheme {
                     ZStack {
-                        RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.16), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
-                        RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.13), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
-                        RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.08), .clear], center: .top, startRadius: 0, endRadius: 390)
+                        RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.09), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
+                        RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.075), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
+                        RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.04), .clear], center: .top, startRadius: 0, endRadius: 390)
                     }
                     .frame(height: min(500, proxy.size.height * 0.42))
                     .frame(maxHeight: .infinity, alignment: .top)
                     .mask(LinearGradient(stops: [.init(color: .white, location: 0), .init(color: .white.opacity(0.78), location: 0.48), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                     .allowsHitTesting(false)
                 } else if !AppPalette.isLightTheme {
-                    RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.14), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
-                    RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.12), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
-                    RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.06), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 410)
+                    RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.075), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
+                    RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.065), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
+                    RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.03), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 410)
                 }
             }.frame(width: proxy.size.width, height: proxy.size.height)
         }
@@ -3522,8 +3522,6 @@ struct BudgetOSRootView: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.colorScheme) private var systemColorScheme
     @State private var tab: BudgetTab = .home
-    @State private var previousTab: BudgetTab = .home
-    @State private var tabTransitionEdge: Edge = .trailing
     @State private var sheet: NativeSheet?
     @State private var showMore = false
     @State private var showDashboardEditor = false
@@ -3650,7 +3648,7 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .home || previousTab == .home) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .animation((tab == .home || previousTab == .home) ? .easeInOut(duration: 0.24) : nil, value: tab)
                                     .allowsHitTesting(tab == .home)
                                     .accessibilityHidden(tab != .home)
 
@@ -3855,11 +3853,6 @@ struct BudgetOSRootView: View {
             }
         }
         .onChange(of: tab) { _, newTab in
-            // Keep the outgoing page only for the duration of the slide, then
-            // stop rendering its edge treatment so it cannot linger on later tabs.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.68) {
-                if tab == newTab { previousTab = newTab }
-            }
         }
     }
 
@@ -3900,12 +3893,11 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        BottomDockBlur(style: .systemChromeMaterialDark)
-                            .overlay {
-                                Capsule().fill(Color.black.opacity(0.16))
-                            }
-                            .clipShape(Capsule())
-                            .compositingGroup()
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Capsule().fill(Color.black.opacity(0.24)))
+                            .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 0.8))
+                            .glassEffect(.regular.interactive(), in: Capsule())
                     }
                     .contentShape(Capsule())
                     .simultaneousGesture(
@@ -3917,9 +3909,7 @@ struct BudgetOSRootView: View {
                                 let index = min(max(rawIndex, 0), BudgetTab.allCases.count - 1)
                                 let destination = BudgetTab.allCases[index]
                                 if tab != destination {
-                                    previousTab = tab
-                                    tabTransitionEdge = tabOrder(destination) > tabOrder(tab) ? .trailing : .leading
-                                    withAnimation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2)) {
+                                                        withAnimation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2)) {
                                         tab = destination
                                     }
                                     UISelectionFeedbackGenerator().selectionChanged()
@@ -3961,8 +3951,6 @@ struct BudgetOSRootView: View {
         Button {
             if tab != value {
                 UISelectionFeedbackGenerator().selectionChanged()
-                previousTab = tab
-                tabTransitionEdge = tabOrder(value) > tabOrder(tab) ? .trailing : .leading
             }
             withAnimation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2)) { tab = value }
         } label: {
@@ -4005,12 +3993,10 @@ struct BudgetOSRootView: View {
             }
         }()
         if let destinationTab, destinationTab != tab {
-            previousTab = tab
-            tabTransitionEdge = tabOrder(destinationTab) > tabOrder(tab) ? .trailing : .leading
         }
         switch destination {
         case .home, .budget, .spending, .netWorth:
-            withAnimation(.easeInOut(duration: 0.30)) {
+            withAnimation(.easeInOut(duration: 0.24)) {
                 switch destination {
                 case .home: tab = .home
                 case .budget: tab = .budget
@@ -4950,23 +4936,10 @@ struct BudgetScreen: View {
             .frame(maxHeight: .infinity, alignment: .center)
         }
         .padding(15)
-        .background {
-            RoundedRectangle(cornerRadius: 25, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x123D7C), Color(hex: 0x182F75), Color(hex: 0x7721A7)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0x13D8F5).opacity(0.34), .clear],
-                                             center: .leading, startRadius: 0, endRadius: 210))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0xE842D4).opacity(0.35), .clear],
-                                             center: .trailing, startRadius: 0, endRadius: 220))
-                }
-        }
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.22), lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color(hex: 0x08090D), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous)
+            .stroke(LinearGradient(colors: [Color(hex: 0x479CFF).opacity(0.16), AppPalette.green.opacity(0.20), Color(hex: 0xEF55C6).opacity(0.13)],
+                                   startPoint: .leading, endPoint: .trailing), lineWidth: 1))
     }
 
     private func legendLine(_ title: String, _ value: String, _ tint: Color) -> some View {
@@ -5828,23 +5801,10 @@ struct SpendingScreen: View {
             }.frame(width: 115)
         }
         .padding(15)
-        .background {
-            RoundedRectangle(cornerRadius: 25, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x113D7A), Color(hex: 0x162B70), Color(hex: 0x7D20A6)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0x12D7F4).opacity(0.34), .clear],
-                                             center: .leading, startRadius: 0, endRadius: 205))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0xE548D0).opacity(0.37), .clear],
-                                             center: .trailing, startRadius: 0, endRadius: 220))
-                }
-        }
-        .overlay(RoundedRectangle(cornerRadius: 25).stroke(.white.opacity(0.22), lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                .background(Color(hex: 0x08090D), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous)
+            .stroke(LinearGradient(colors: [Color(hex: 0xEF55C6).opacity(0.18), Color(hex: 0x479CFF).opacity(0.14), AppPalette.green.opacity(0.16)],
+                                   startPoint: .leading, endPoint: .trailing), lineWidth: 1))
     }
 
     private func summaryLegend(_ title: String, _ value: String, _ tint: Color) -> some View {
@@ -6520,18 +6480,10 @@ struct NetWorthScreen: View {
             }.frame(width: 127)
         }
         .padding(13)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0x12D5F2).opacity(0.28), .clear],
-                                             center: .topLeading, startRadius: 0, endRadius: 180))
-                }
-        }
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.22), lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Color(hex: 0x08090D), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .stroke(LinearGradient(colors: [AppPalette.green.opacity(0.18), Color(hex: 0xEF55C6).opacity(0.16), Color(hex: 0x479CFF).opacity(0.14)],
+                                   startPoint: .leading, endPoint: .trailing), lineWidth: 1))
     }
 
     private func netWorthLegend(_ title: String, _ amount: String, _ tint: Color) -> some View {
@@ -8697,45 +8649,7 @@ struct MoreFeaturesScreen: View {
 
 // MARK: - Reusable native components
 
-private struct TabExitEdgeFade: View {
-    let edge: Edge
-    var body: some View {
-        GeometryReader { proxy in
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .frame(width: min(58, proxy.size.width * 0.16))
-                .overlay {
-                    LinearGradient(
-                        colors: edge == .leading ? [.white.opacity(0.42), .clear] : [.clear, .white.opacity(0.42)],
-                        startPoint: edge == .leading ? .leading : .trailing,
-                        endPoint: edge == .leading ? .trailing : .leading
-                    )
-                }
-                .blur(radius: 13)
-                .opacity(0.72)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .leading ? .leading : .trailing)
-        }
-        .allowsHitTesting(false)
-    }
-}
 
-private struct BottomDockBlur: UIViewRepresentable {
-    let style: UIBlurEffect.Style
-
-    func makeUIView(context: Context) -> UIVisualEffectView {
-        let view = UIVisualEffectView(effect: UIBlurEffect(style: style))
-        view.backgroundColor = .clear
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: UIVisualEffectView, context: Context) {
-        if view.effect == nil {
-            view.effect = UIBlurEffect(style: style)
-        }
-        view.backgroundColor = .clear
-    }
-}
 
 struct BrandMark: View {
     var body: some View {
