@@ -99,6 +99,87 @@ final class BoraNotificationCenter: NSObject {
         }
     }
 
+    func refreshAll(settings: [String: Any], categories: [[String: Any]], recurring: [[String: Any]]) {
+        refreshDailyReminder(settings: settings)
+        Task { @MainActor in
+            await scheduleUpcomingPaymentReminders(settings: settings, categories: categories, recurring: recurring)
+        }
+    }
+
+    private func scheduleUpcomingPaymentReminders(settings: [String: Any], categories: [[String: Any]], recurring: [[String: Any]]) async {
+        let enabled = settings["notificationsEnabled"] as? Bool ?? false
+        let remindersEnabled = settings["billEMIReminders"] as? Bool ?? false
+        let pending = await center.pendingNotificationRequests()
+        let managedIDs = pending.map(\.identifier).filter { $0.hasPrefix("bora.commitment.") }
+        if !managedIDs.isEmpty { center.removePendingNotificationRequests(withIdentifiers: managedIDs) }
+        guard enabled, remindersEnabled else { return }
+
+        let calendar = Calendar.current
+        let now = Date()
+        let sound = notificationSound(settings["alertSound"] as? String ?? "Default")
+        var scheduled = 0
+        let maximumScheduled = 48
+
+        func nextReminderDate(day: Int) -> Date? {
+            let current = calendar.dateComponents([.year, .month], from: now)
+            guard let monthStart = calendar.date(from: current),
+                  let range = calendar.range(of: .day, in: .month, for: monthStart) else { return nil }
+            let safeDay = min(max(1, day), range.count)
+            guard let dueDate = calendar.date(byAdding: .day, value: safeDay - 1, to: monthStart) else { return nil }
+            let reminderDate = calendar.date(byAdding: .day, value: safeDay > 1 ? -1 : 0, to: dueDate) ?? dueDate
+            var components = calendar.dateComponents([.year, .month, .day], from: reminderDate)
+            components.hour = 9
+            components.minute = 0
+            if let candidate = calendar.date(from: components), candidate > now { return candidate }
+            guard let nextMonth = calendar.date(byAdding: .month, value: 1, to: monthStart),
+                  let nextRange = calendar.range(of: .day, in: .month, for: nextMonth) else { return nil }
+            let nextDay = min(max(1, day), nextRange.count)
+            guard let nextDue = calendar.date(byAdding: .day, value: nextDay - 1, to: nextMonth) else { return nil }
+            let nextReminder = calendar.date(byAdding: .day, value: nextDay > 1 ? -1 : 0, to: nextDue) ?? nextDue
+            var nextComponents = calendar.dateComponents([.year, .month, .day], from: nextReminder)
+            nextComponents.hour = 9
+            nextComponents.minute = 0
+            return calendar.date(from: nextComponents)
+        }
+
+        for category in categories where category["fixedEnabled"] as? Bool == true {
+            guard scheduled < maximumScheduled,
+                  let id = category["id"] as? String, !id.isEmpty,
+                  let name = category["name"] as? String, !name.isEmpty,
+                  let date = nextReminderDate(day: category["dueDay"] as? Int ?? 1) else { continue }
+            let amount = number(category["budget"])
+            let content = UNMutableNotificationContent()
+            content.title = "Upcoming bill / EMI"
+            content.body = amount > 0 ? "\(name) is due soon · \(money(amount))" : "\(name) is due soon."
+            content.sound = sound
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            let request = UNNotificationRequest(
+                identifier: "bora.commitment.category.\(id)",
+                content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            )
+            do { try await center.add(request); scheduled += 1 } catch { continue }
+        }
+
+        for item in recurring where scheduled < maximumScheduled && (item["active"] as? Bool ?? true) && (item["scheduleType"] as? String != "income") {
+            guard let id = item["id"] as? String, !id.isEmpty,
+                  let name = item["name"] as? String, !name.isEmpty,
+                  let date = nextReminderDate(day: item["day"] as? Int ?? 1) else { continue }
+            let amount = number(item["amount"])
+            let content = UNMutableNotificationContent()
+            content.title = "Upcoming payment"
+            content.body = amount > 0 ? "\(name) is due soon · \(money(amount))" : "\(name) is due soon."
+            content.sound = sound
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            let request = UNNotificationRequest(
+                identifier: "bora.commitment.recurring.\(id)",
+                content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            )
+            do { try await center.add(request); scheduled += 1 } catch { continue }
+        }
+    }
+
     func sendTestNotification(sound: String) async -> Bool {
         let current = await center.notificationSettings()
         guard current.authorizationStatus == .authorized || current.authorizationStatus == .provisional else { return false }
@@ -130,37 +211,14 @@ final class BoraNotificationCenter: NSObject {
         center.add(request)
     }
 
-    private var transactionAudioPlayer: AVAudioPlayer?
-
-    private func playTransactionSound(type: String) {
-        guard type == "income" || type == "expense" else { return }
-        let resourceName = type == "income" ? "Mony in" : "mony out"
-        guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mp3") else { return }
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.ambient, options: [.mixWithOthers])
-            try session.setActive(true)
-            transactionAudioPlayer?.stop()
-            transactionAudioPlayer = try AVAudioPlayer(contentsOf: url)
-            transactionAudioPlayer?.prepareToPlay()
-            transactionAudioPlayer?.play()
-        } catch {
-            // Keep transaction saving successful even if audio playback is unavailable.
-        }
-    }
-
     func postTransaction(type: String, amount: Double, category: String, settings: [String: Any]) {
-        playTransactionSound(type: type)
         guard settings["notificationsEnabled"] as? Bool ?? false,
               settings["transactionAlerts"] as? Bool ?? false else { return }
         let content = UNMutableNotificationContent()
         content.title = type == "expense" ? "Expense recorded" : (type == "income" ? "Income recorded" : "Savings recorded")
         content.body = "\(category): \(money(amount))"
         prepareCustomSounds()
-        let transactionTone = type == "expense" ? "Spend" : "MoneyAdded"
-        content.sound = settings["alertSound"] as? String == "None"
-            ? nil
-            : UNNotificationSound(named: UNNotificationSoundName("BORA-\(transactionTone).wav"))
+        content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
         let request = UNNotificationRequest(identifier: "bora.transaction.\(UUID().uuidString)",
                                             content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
         center.add(request)
@@ -172,7 +230,7 @@ final class BoraNotificationCenter: NSObject {
         let content = UNMutableNotificationContent()
         content.title = "Budget limit reached"
         content.body = "\(category) has reached its budget of \(money(limit))."
-        content.sound = (settings["alertSound"] as? String == "None") ? nil : .default
+        content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
         let request = UNNotificationRequest(identifier: "bora.budget.\(category).\(Calendar.current.component(.month, from: Date()))",
                                             content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
         center.add(request)
@@ -276,6 +334,11 @@ final class BudgetStore: ObservableObject {
         UserDefaults.standard.set(appearanceMode, forKey: "budgetos.appearance.mode")
         UserDefaults.standard.set(visualTheme, forKey: "budgetos.visualTheme")
         if syncable { syncRevision += 1 }
+        BoraNotificationCenter.shared.refreshAll(
+            settings: settings,
+            categories: db["categories"] as? [[String: Any]] ?? [],
+            recurring: db["recurringPayments"] as? [[String: Any]] ?? []
+        )
         objectWillChange.send()
     }
 
