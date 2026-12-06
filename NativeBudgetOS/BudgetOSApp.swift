@@ -9,6 +9,7 @@ import CryptoKit
 import Security
 import UserNotifications
 import AppIntents
+import AppIntents
 
 // MARK: - Native app entry
 
@@ -9302,7 +9303,7 @@ struct BoraBankSMSShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: ImportBoraBankSMSIntent(),
-            phrases: ["Import a bank message with \\(.applicationName)", "Add a bank transaction with \\(.applicationName)"],
+            phrases: ["Import a bank message with \(.applicationName)", "Add a bank transaction with \(.applicationName)"],
             shortTitle: "Import Bank SMS",
             systemImageName: "message.badge"
         )
