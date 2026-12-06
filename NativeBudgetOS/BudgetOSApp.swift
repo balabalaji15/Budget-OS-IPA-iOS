@@ -2086,6 +2086,87 @@ struct QuickAddMenuScreen: View {
 
 
 
+private struct QuickAddFloatingMenu: View {
+    let onSelect: (NativeSheet) -> Void
+
+    var body: some View {
+        VStack(spacing: 7) {
+            menuRow("Add Income", symbol: "arrow.down.to.line", tint: AppPalette.green, destination: .income)
+            menuRow("Add Expense", symbol: "arrow.up.to.line", tint: AppPalette.pink, destination: .expense)
+            menuRow("Expense Category", symbol: "square.grid.2x2", tint: AppPalette.pink, destination: .category)
+            menuRow("Commitments", symbol: "calendar", tint: Color(hex: 0x48C7F2), destination: .bill)
+            menuRow("Asset & Loans", symbol: "square.stack.3d.up.fill", tint: AppPalette.purple,
+                    destination: .destination(.accountsHoldings))
+        }
+        .padding(8)
+        .background {
+            RoundedRectangle(cornerRadius: 29, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 29, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [AppPalette.card.opacity(0.78), AppPalette.background.opacity(0.94)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ))
+                }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 29, style: .continuous)
+                .stroke(
+                    AngularGradient(
+                        colors: [AppPalette.purple.opacity(0.85), Color(hex: 0x2869D8).opacity(0.7),
+                                 Color(hex: 0xD34BC4).opacity(0.86), AppPalette.purple.opacity(0.85)],
+                        center: .center
+                    ),
+                    lineWidth: 1.1
+                )
+        }
+        .shadow(color: AppPalette.purple.opacity(0.30), radius: 22, y: 8)
+    }
+
+    private func menuRow(_ title: String, symbol: String, tint: Color,
+                         destination: NativeSheet) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onSelect(destination)
+        } label: {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppPalette.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Spacer(minLength: 8)
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 43, height: 43)
+                    .background(tint.opacity(0.17), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .padding(.leading, 17)
+            .padding(.trailing, 10)
+            .frame(maxWidth: .infinity)
+            .frame(height: 55)
+            .background {
+                RoundedRectangle(cornerRadius: 27, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [AppPalette.card.opacity(0.96), AppPalette.background.opacity(0.94)],
+                        startPoint: .leading, endPoint: .trailing
+                    ))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 27, style: .continuous)
+                    .stroke(tint.opacity(0.52), lineWidth: 1)
+            }
+            .glassEffect(.regular.tint(tint.opacity(0.10)).interactive(),
+                         in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+
+
 struct ProfileSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var name = ""
@@ -3328,7 +3409,6 @@ struct BudgetOSRootView: View {
     @State private var showDashboardEditor = false
     @State private var showAccountSheet = false
     @State private var showQuickAdd = false
-    @State private var pendingQuickSheet: NativeSheet?
     @State private var isLocked = false
     @State private var didApplyInitialLock = false
     @State private var showLaunchSplash = true
@@ -3464,20 +3544,34 @@ struct BudgetOSRootView: View {
                     .environmentObject(drive)
             }
         }
-        .sheet(isPresented: $showQuickAdd, onDismiss: {
-            if let pending = pendingQuickSheet {
-                pendingQuickSheet = nil
-                sheet = pending
+        .overlay {
+            if showQuickAdd {
+                ZStack(alignment: .bottomTrailing) {
+                    Rectangle()
+                        .fill(.black.opacity(0.12))
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                                showQuickAdd = false
+                            }
+                        }
+
+                    QuickAddFloatingMenu { selected in
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            showQuickAdd = false
+                        }
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 180_000_000)
+                            sheet = selected
+                        }
+                    }
+                    .frame(maxWidth: 350)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                .zIndex(40)
             }
-        }) {
-            QuickAddMenuScreen(quickAddNamespace: quickAddNamespace) { selected in
-                pendingQuickSheet = selected
-                showQuickAdd = false
-            }
-            .presentationDetents([.height(530), .large])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(28)
-            .presentationBackground(AppPalette.background)
         }
         .sheet(item: $sheet) { item in
             NativeFormSheet(kind: item)
@@ -4683,8 +4777,10 @@ struct BudgetScreen: View {
         HStack(spacing: 5) {
             Circle().fill(tint).frame(width: 6, height: 6)
             Text(title).font(.system(size: 9)).foregroundStyle(.white.opacity(0.88))
+                .lineLimit(1).minimumScaleFactor(0.68)
             Spacer(minLength: 2)
             Text(value).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.68)
         }
         .frame(width: 112, alignment: .leading)
         .frame(minHeight: 66, alignment: .center)
@@ -4749,7 +4845,7 @@ struct BudgetScreen: View {
                     Text(left < 0 ? "Over \(money(abs(left)))" : "\(money(left)) Remaining")
                         .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(left < 0 ? Color(hex: 0xAA3444) : AppPalette.green.opacity(0.72), in: Capsule())
+                        .background(left <= 0 ? Color(hex: 0xAA3444) : AppPalette.green.opacity(0.72), in: Capsule())
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(width: 88, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
@@ -4790,7 +4886,7 @@ struct BudgetScreen: View {
                         groupValueColumn("Budget", money(group.budget), tint: AppPalette.text)
                         groupValueColumn("Spent", money(group.spent), tint: AppPalette.text)
                         groupValueColumn("Remaining", money(max(0, group.budget - group.spent)),
-                                         tint: group.spent <= group.budget ? AppPalette.green : AppPalette.pink)
+                                         tint: group.spent < group.budget ? AppPalette.green : AppPalette.pink)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.muted)
                     }
