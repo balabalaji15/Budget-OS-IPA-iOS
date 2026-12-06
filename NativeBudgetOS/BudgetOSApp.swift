@@ -3385,16 +3385,25 @@ private struct BudgetOSSplashScreen: View {
 
 private struct BoraAmbientBackdrop: View {
     var body: some View {
-        ZStack {
-            AppPalette.background
-            if !AppPalette.isLightTheme && !AppPalette.isPureBlackTheme {
-                RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.32), .clear],
-                               center: .topLeading, startRadius: 0, endRadius: 420)
-                RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.27), .clear],
-                               center: .topTrailing, startRadius: 0, endRadius: 360)
-                RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.14), .clear],
-                               center: .bottomTrailing, startRadius: 0, endRadius: 410)
-            }
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                AppPalette.background
+                if AppPalette.isPureBlackTheme {
+                    ZStack {
+                        RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.38), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
+                        RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.32), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
+                        RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.20), .clear], center: .top, startRadius: 0, endRadius: 390)
+                    }
+                    .frame(height: min(500, proxy.size.height * 0.42))
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .mask(LinearGradient(stops: [.init(color: .white, location: 0), .init(color: .white.opacity(0.78), location: 0.48), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                    .allowsHitTesting(false)
+                } else if !AppPalette.isLightTheme {
+                    RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.32), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
+                    RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.27), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
+                    RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.14), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 410)
+                }
+            }.frame(width: proxy.size.width, height: proxy.size.height)
         }
     }
 }
@@ -3403,6 +3412,7 @@ struct BudgetOSRootView: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.colorScheme) private var systemColorScheme
     @State private var tab: BudgetTab = .home
+    @State private var previousTab: BudgetTab = .home
     @State private var tabTransitionEdge: Edge = .trailing
     @State private var sheet: NativeSheet?
     @State private var showMore = false
@@ -3529,24 +3539,28 @@ struct BudgetOSRootView: View {
                                 DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .animation((tab == .home || previousTab == .home) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
                                     .allowsHitTesting(tab == .home)
                                     .accessibilityHidden(tab != .home)
 
                                 BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .budget ? 0 : (tabOrder(.budget) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .animation((tab == .budget || previousTab == .budget) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
                                     .allowsHitTesting(tab == .budget)
                                     .accessibilityHidden(tab != .budget)
 
                                 SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .spending ? 0 : (tabOrder(.spending) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .animation((tab == .spending || previousTab == .spending) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
                                     .allowsHitTesting(tab == .spending)
                                     .accessibilityHidden(tab != .spending)
 
                                 NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .netWorth ? 0 : (tabOrder(.netWorth) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .animation((tab == .netWorth || previousTab == .netWorth) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
                                     .allowsHitTesting(tab == .netWorth)
                                     .accessibilityHidden(tab != .netWorth)
                             }
@@ -3865,6 +3879,7 @@ struct BudgetOSRootView: View {
             }
         }()
         if let destinationTab, destinationTab != tab {
+            previousTab = tab
             tabTransitionEdge = tabOrder(destinationTab) > tabOrder(tab) ? .trailing : .leading
         }
         switch destination {
