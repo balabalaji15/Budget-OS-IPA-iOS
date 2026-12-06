@@ -5814,12 +5814,11 @@ struct SpendingScreen: View {
         VStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"], id: \.self) { item in
+                    ForEach(["All", "Commitments", "Monthly Out", "Savings", "Investment", "Emergency", "Income"] as [String], id: \.self) { item in
                         Button {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                                 categoryFilter = item
                                 visibleCount = 12
-                                swipedEntryID = nil
                             }
                             UISelectionFeedbackGenerator().selectionChanged()
                         } label: {
