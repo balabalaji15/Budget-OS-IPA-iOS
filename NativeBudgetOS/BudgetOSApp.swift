@@ -5448,6 +5448,7 @@ struct SpendingScreen: View {
     let onRefresh: () async -> Void
     @State private var selectedMode = "Overview"
     @State private var selectedTrend = "Spending Trend"
+    @State private var selectedCategoryTrendMonth: String? = nil
     @State private var trendWindow = "Last 6 Months"
     @State private var searchText = ""
     @State private var categoryFilter = "All"
@@ -6040,19 +6041,35 @@ struct SpendingScreen: View {
                     if categoryTrendPoints.isEmpty {
                         EmptyCard(text: "No category spending history is available for this period yet.")
                     } else {
-                        Chart(categoryTrendPoints) { point in
-                            LineMark(
-                                x: .value("Month", point.month),
-                                y: .value("Spent", point.amount),
-                                series: .value("Category", point.category)
-                            )
-                            .foregroundStyle(by: .value("Category", point.category))
-                            .interpolationMethod(.catmullRom)
-                            .lineStyle(StrokeStyle(lineWidth: 2.2))
-                            PointMark(x: .value("Month", point.month), y: .value("Spent", point.amount))
+                        Chart {
+                            ForEach(categoryTrendPoints) { point in
+                                LineMark(
+                                    x: .value("Month", point.month),
+                                    y: .value("Spent", point.amount),
+                                    series: .value("Category", point.category)
+                                )
                                 .foregroundStyle(by: .value("Category", point.category))
-                                .symbolSize(28)
+                                .interpolationMethod(.catmullRom)
+                                .lineStyle(StrokeStyle(lineWidth: 2.2))
+                                PointMark(x: .value("Month", point.month), y: .value("Spent", point.amount))
+                                    .foregroundStyle(by: .value("Category", point.category))
+                                    .symbolSize(28)
+                            }
+                            if let selectedMonth = selectedCategoryTrendMonth {
+                                RuleMark(x: .value("Selected month", selectedMonth))
+                                    .foregroundStyle(AppPalette.text.opacity(0.72))
+                                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                                    .annotation(position: .top, spacing: 6) {
+                                        Text(selectedMonth)
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(AppPalette.text)
+                                            .padding(.horizontal, 8).padding(.vertical, 5)
+                                            .background(AppPalette.card, in: Capsule())
+                                            .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
+                                    }
+                            }
                         }
+                        .chartXSelection(value: $selectedCategoryTrendMonth)
                         .chartLegend(.hidden)
                         .chartForegroundStyleScale(
                             domain: categoryTrendNames,
@@ -6074,6 +6091,34 @@ struct SpendingScreen: View {
                         }
                         .frame(height: 218)
                         .padding(.top, 8)
+                        if let selectedMonth = selectedCategoryTrendMonth {
+                            let selectedPoints = categoryTrendPoints.filter { $0.month == selectedMonth }
+                            if !selectedPoints.isEmpty {
+                                VStack(alignment: .leading, spacing: 7) {
+                                    Text(selectedMonth)
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(AppPalette.text)
+                                    ForEach(selectedPoints) { point in
+                                        HStack(spacing: 7) {
+                                            Circle().fill(chartColors[categoryTrendNames.firstIndex(of: point.category).map { $0 % chartColors.count } ?? 0])
+                                                .frame(width: 6, height: 6)
+                                            Text(point.category).font(.system(size: 10, weight: .medium))
+                                                .foregroundStyle(AppPalette.muted)
+                                            Spacer()
+                                            Text(money(point.amount)).font(.system(size: 11, weight: .bold, design: .rounded))
+                                                .foregroundStyle(AppPalette.text)
+                                        }
+                                    }
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AppPalette.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                            }
+                        } else {
+                            Text("Tap or drag across the chart to inspect exact amounts.")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(AppPalette.muted)
+                        }
                         LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
                                              GridItem(.flexible(), alignment: .leading)],
                                   alignment: .leading, spacing: 13) {
