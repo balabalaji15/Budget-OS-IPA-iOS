@@ -6030,7 +6030,7 @@ struct SpendingScreen: View {
                 }
                 .padding(13).nativeCard()
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Label("Category Spending Trend", systemImage: "chart.line.uptrend.xyaxis")
                             .font(.system(size: 13, weight: .bold))
@@ -6058,12 +6058,25 @@ struct SpendingScreen: View {
                             domain: categoryTrendNames,
                             range: categoryTrendNames.indices.map { chartColors[$0 % chartColors.count] }
                         )
-                        .chartYAxis { AxisMarks(position: .leading) }
-                        .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(AppPalette.muted) } }
-                        .frame(height: 142)
+                        .chartYAxis {
+                            AxisMarks(position: .leading) { value in
+                                AxisGridLine().foregroundStyle(AppPalette.stroke.opacity(0.65))
+                                AxisValueLabel().font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(AppPalette.muted)
+                            }
+                        }
+                        .chartXAxis {
+                            AxisMarks(values: .automatic(desiredCount: trendWindow == "Last 12 Months" ? 6 : 6)) {
+                                AxisGridLine().foregroundStyle(.clear)
+                                AxisValueLabel().font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(AppPalette.muted)
+                            }
+                        }
+                        .frame(height: 218)
+                        .padding(.top, 8)
                         LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
                                              GridItem(.flexible(), alignment: .leading)],
-                                  alignment: .leading, spacing: 8) {
+                                  alignment: .leading, spacing: 13) {
                             ForEach(Array(categoryTrendNames.enumerated()), id: \.element) { index, name in
                                 HStack(spacing: 6) {
                                     Circle().fill(chartColors[index % chartColors.count]).frame(width: 7, height: 7)
@@ -6072,8 +6085,10 @@ struct SpendingScreen: View {
                                         .lineLimit(1).minimumScaleFactor(0.72)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 3)
                             }
                         }
+                        .padding(.top, 7)
                         Text("Showing up to five highest-spending categories in the selected period.")
                             .font(.system(size: 9)).foregroundStyle(AppPalette.muted)
                     }
