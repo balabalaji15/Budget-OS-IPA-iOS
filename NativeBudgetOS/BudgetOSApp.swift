@@ -5480,7 +5480,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
     let onRefresh: () async -> Void
     @ViewBuilder let content: () -> Content
 
-    @State private var maxRawPull: CGFloat = 0
+    @State private var rawPull: CGFloat = 0
     @State private var isDragging = false
     @State private var isRefreshing = false
     @State private var didTriggerPullHaptic = false
@@ -5488,12 +5488,11 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var dragStartedAtTop = false
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // Keep the pull indicator compact and let it follow the finger gently.
-    // A deliberate pull is still required, but the UI should move only a little.
-    private let triggerDistance: CGFloat = 360
-    private let headerHeight: CGFloat = 46
-    private let refreshingHeaderHeight: CGFloat = 76
-    private let pullResistance: CGFloat = 0.12
+    // A firmer rubber-band pull: the indicator stretches progressively,
+    // while the larger trigger distance prevents accidental refreshes.
+    private let triggerDistance: CGFloat = 420
+    private let refreshingHeaderHeight: CGFloat = 58
+    private let pullResistance: CGFloat = 0.20
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -5508,9 +5507,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
 
                 if refreshHeaderHeight > 0.5 {
                     CloudRefreshAnimation(
-                        isArmed: maxRawPull >= triggerDistance,
+                        isArmed: rawPull >= triggerDistance,
                         isRefreshing: isRefreshing,
-                        pullProgress: isRefreshing ? 1 : min(1, maxRawPull / triggerDistance)
+                        pullProgress: isRefreshing ? 1 : min(1, rawPull / triggerDistance)
                     )
                     .frame(maxWidth: .infinity)
                     .frame(height: refreshHeaderHeight)
@@ -5536,28 +5535,26 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     if !isDragging {
                         isDragging = true
                         dragStartedAtTop = true
-                        maxRawPull = 0
                     }
                     guard dragStartedAtTop else { return }
 
-                    let raw = max(0, gesture.translation.height)
-                    maxRawPull = max(maxRawPull, raw)
+                    // Use the current pull distance, not the maximum reached.
+                    // This lets the spring retract naturally when the finger moves up.
+                    let currentPull = max(0, gesture.translation.height)
+                    rawPull = currentPull
+                    refreshHeaderHeight = min(108, 22 + currentPull * pullResistance)
 
-                    // Track the finger directly; animate only when the pull ends.
-                    let dampedPull = min(headerHeight, raw * pullResistance)
-                    refreshHeaderHeight = dampedPull > 0 ? max(26, dampedPull) : 0
-
-                    if raw >= triggerDistance && !didTriggerPullHaptic {
+                    if currentPull >= triggerDistance && !didTriggerPullHaptic {
                         didTriggerPullHaptic = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    } else if raw < triggerDistance {
+                    } else if currentPull < triggerDistance {
                         didTriggerPullHaptic = false
                     }
                 }
                 .onEnded { _ in
                     guard isDragging else { return }
                     let shouldRefresh = dragStartedAtTop &&
-                        maxRawPull >= triggerDistance && !isRefreshing
+                        rawPull >= triggerDistance && !isRefreshing
                     isDragging = false
                     dragStartedAtTop = false
 
@@ -5565,9 +5562,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         Task { await runRefresh() }
                     } else {
-                        withAnimation(.interactiveSpring(response: 0.46, dampingFraction: 0.88)) {
+                        withAnimation(.interactiveSpring(response: 0.46, dampingFraction: 0.76)) {
                             refreshHeaderHeight = 0
-                            maxRawPull = 0
+                            rawPull = 0
                             didTriggerPullHaptic = false
                         }
                     }
@@ -5579,8 +5576,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
     private func runRefresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
-        withAnimation(.spring(response: 0.52, dampingFraction: 0.84)) {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
             refreshHeaderHeight = refreshingHeaderHeight
+            rawPull = 0
         }
 
         let startedAt = Date()
@@ -5592,12 +5590,12 @@ struct CloudRefreshableScrollView<Content: View>: View {
         }
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation(.interactiveSpring(response: 0.48, dampingFraction: 0.88)) {
+        withAnimation(.interactiveSpring(response: 0.48, dampingFraction: 0.84)) {
             refreshHeaderHeight = 0
         }
         try? await Task.sleep(nanoseconds: 360_000_000)
         isRefreshing = false
-        maxRawPull = 0
+        rawPull = 0
         didTriggerPullHaptic = false
     }
 }
@@ -5606,61 +5604,40 @@ private struct CloudRefreshAnimation: View {
     let isArmed: Bool
     let isRefreshing: Bool
     let pullProgress: CGFloat
-    @State private var glow = false
 
     var body: some View {
         GeometryReader { proxy in
-            let size = proxy.size
             let progress = max(0, min(1, pullProgress))
-            // Start as a tiny point, then stretch vertically with the user's finger.
-            let capsuleWidth: CGFloat = isRefreshing ? 22 : 13 - progress * 1.5
-            let capsuleHeight: CGFloat = isRefreshing ? 88 : 13 + progress * 76
-            let capsuleY = max(capsuleHeight / 2 + 5, min(size.height * 0.46, size.height - capsuleHeight / 2 - 4))
+            let verticalStretch = isRefreshing ? 1 : 1 + progress * 0.72
 
             ZStack {
-                Capsule()
-                    .fill(Color(hex: 0x160B2B).opacity(0.72))
-                    .overlay {
-                        Capsule().strokeBorder(
-                            LinearGradient(
-                                colors: [Color(hex: 0xE2A1FF), Color(hex: 0x8B35FF),
-                                         Color(hex: 0xC65CFF), Color(hex: 0x6A35E8)],
-                                startPoint: .topLeading, endPoint: .bottomTrailing
-                            ),
-                            lineWidth: isRefreshing ? 2.2 : 1.5
-                        )
-                    }
-                    .frame(width: capsuleWidth, height: capsuleHeight)
-                    .shadow(color: AppPalette.purple.opacity(glow ? 0.88 : 0.46),
-                            radius: glow ? 18 : 9, y: 0)
-                    .shadow(color: Color(hex: 0xA84DFF).opacity(0.42), radius: 4, y: 0)
-                    .position(x: size.width / 2, y: capsuleY)
-                    .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.62), value: pullProgress)
-                    .animation(.spring(response: 0.46, dampingFraction: 0.72), value: isRefreshing)
-
-                if isRefreshing {
-                    VStack(spacing: 3) {
-                        Text("Syncing BORA…")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                        Text("Updating your data securely")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.78))
-                    }
-                    .position(x: size.width / 2,
-                              y: min(size.height - 25, capsuleY + capsuleHeight / 2 + 34))
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
+                Circle()
+                    .stroke(AppPalette.purple.opacity(0.20), lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0.015, to: isRefreshing ? 0.78 : 0.985)
+                    .stroke(
+                        AngularGradient(
+                            colors: [AppPalette.lavender, AppPalette.purple, AppPalette.pink, AppPalette.lavender],
+                            center: .center
+                        ),
+                        style: StrokeStyle(lineWidth: 2.8, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(isRefreshing ? 360 : -90))
+                    .animation(
+                        isRefreshing
+                            ? .linear(duration: 0.85).repeatForever(autoreverses: false)
+                            : .spring(response: 0.34, dampingFraction: 0.72),
+                        value: isRefreshing
+                    )
             }
+            .frame(width: 22, height: 22)
+            .scaleEffect(x: 1, y: verticalStretch)
+            .shadow(color: AppPalette.purple.opacity(isArmed || isRefreshing ? 0.48 : 0.22),
+                    radius: isArmed || isRefreshing ? 10 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
-                    glow = true
-                }
-            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isRefreshing ? "Syncing BORA" : (isArmed ? "Release to sync" : "Pull to refresh"))
+        .accessibilityLabel(isRefreshing ? "Refreshing" : (isArmed ? "Release to refresh" : "Pull to refresh"))
     }
 }
 
