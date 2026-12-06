@@ -4829,9 +4829,10 @@ struct BudgetScreen: View {
 
     private var budgetSummaryCard: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Monthly Income").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
-                Text(money(store.monthlyIncome)).font(.system(size: 23, weight: .bold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.72)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Monthly Income").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
+                Text(money(store.monthlyIncome)).font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Text("Income this month").font(.system(size: 10)).foregroundStyle(.white.opacity(0.8))
             }
             Spacer(minLength: 0)
             ZStack {
@@ -4843,19 +4844,19 @@ struct BudgetScreen: View {
                         .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                     Text("Used").font(.system(size: 9)).foregroundStyle(.white.opacity(0.8))
                 }
-            }.frame(width: 54, height: 54)
-            Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 48)
-            VStack(alignment: .leading, spacing: 8) {
+            }.frame(width: 68, height: 68)
+            Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 62)
+            VStack(alignment: .leading, spacing: 7) {
                 legendLine("Spent", money(store.expenses), AppPalette.lavender)
                 legendLine("Remaining", money(remaining), AppPalette.green)
                 legendLine("Allocated", money(totalAllocated), AppPalette.purple)
             }
-            .frame(width: 112, alignment: .leading)
+            .frame(width: 115, alignment: .leading)
             .frame(maxHeight: .infinity, alignment: .center)
         }
-        .padding(12)
+        .padding(15)
         .background {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 25, style: .continuous)
                 .fill(LinearGradient(colors: [Color(hex: 0x123D7C), Color(hex: 0x182F75), Color(hex: 0x7721A7)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay {
