@@ -3522,28 +3522,37 @@ struct BudgetOSRootView: View {
                         .padding(.bottom, 9)
                         .background(.clear)
 
-                        // Keep every main tab mounted so its local view state and scroll
-                        // position survive switching to another tab during this app session.
-                        ZStack {
-                            DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
-                                .opacity(tab == .home ? 1 : 0)
-                                .allowsHitTesting(tab == .home)
-                                .accessibilityHidden(tab != .home)
+                        // Keep every main tab mounted so scroll positions and local state persist,
+// while restoring the original left/right page-slide navigation.
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
+                                    .frame(width: geometry.size.width, height: geometry.size.height)
+                                    .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .allowsHitTesting(tab == .home)
+                                    .accessibilityHidden(tab != .home)
 
-                            BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
-                                .opacity(tab == .budget ? 1 : 0)
-                                .allowsHitTesting(tab == .budget)
-                                .accessibilityHidden(tab != .budget)
+                                BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
+                                    .frame(width: geometry.size.width, height: geometry.size.height)
+                                    .offset(x: tab == .budget ? 0 : (tabOrder(.budget) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .allowsHitTesting(tab == .budget)
+                                    .accessibilityHidden(tab != .budget)
 
-                            SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
-                                .opacity(tab == .spending ? 1 : 0)
-                                .allowsHitTesting(tab == .spending)
-                                .accessibilityHidden(tab != .spending)
+                                SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
+                                    .frame(width: geometry.size.width, height: geometry.size.height)
+                                    .offset(x: tab == .spending ? 0 : (tabOrder(.spending) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .allowsHitTesting(tab == .spending)
+                                    .accessibilityHidden(tab != .spending)
 
-                            NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
-                                .opacity(tab == .netWorth ? 1 : 0)
-                                .allowsHitTesting(tab == .netWorth)
-                                .accessibilityHidden(tab != .netWorth)
+                                NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
+                                    .frame(width: geometry.size.width, height: geometry.size.height)
+                                    .offset(x: tab == .netWorth ? 0 : (tabOrder(.netWorth) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
+                                    .allowsHitTesting(tab == .netWorth)
+                                    .accessibilityHidden(tab != .netWorth)
+                            }
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                            .animation(.spring(response: 0.42, dampingFraction: 0.88), value: tab)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -5028,7 +5037,9 @@ struct BudgetScreen: View {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
             Text(value).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.7)
             Text(title).font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(11).nativeCard()
+        }.frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 78, alignment: .topLeading)
+            .padding(10).nativeCard()
     }
 
     private var spendingByTypeCard: some View {
@@ -6213,7 +6224,9 @@ struct SpendingScreen: View {
             Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint)
             Text(amount).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(AppPalette.text).lineLimit(1).minimumScaleFactor(0.65)
             Text(title).font(.system(size: 9)).foregroundStyle(AppPalette.muted)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(10).nativeCard()
+        }.frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 78, alignment: .topLeading)
+            .padding(10).nativeCard()
     }
 }
 
@@ -6317,6 +6330,7 @@ struct NetWorthScreen: View {
                 boraInsight
             }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
         }
+        .background(AppPalette.background.ignoresSafeArea())
         .onAppear { store.recordNetWorthSnapshot() }
     }
 
@@ -6373,12 +6387,16 @@ struct NetWorthScreen: View {
         .padding(13)
         .background {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .fill(AppPalette.isPureBlackTheme
+                      ? Color.black
+                      : LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0x12D5F2).opacity(0.28), .clear],
-                                             center: .topLeading, startRadius: 0, endRadius: 180))
+                    if !AppPalette.isPureBlackTheme {
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .fill(RadialGradient(colors: [Color(hex: 0x12D5F2).opacity(0.28), .clear],
+                                                 center: .topLeading, startRadius: 0, endRadius: 180))
+                    }
                 }
         }
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.22), lineWidth: 1))
