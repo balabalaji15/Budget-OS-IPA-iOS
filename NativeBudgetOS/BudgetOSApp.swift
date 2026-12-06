@@ -53,7 +53,7 @@ final class BoraNotificationCenter {
         guard choice != "None" else { return nil }
         guard choice != "Default" else { return .default }
         prepareCustomSounds()
-        let fileName = "BORA-\\(choice).wav"
+        let fileName = "BORA-\(choice).wav"
         return UNNotificationSound(named: UNNotificationSoundName(fileName))
     }
 
@@ -67,7 +67,7 @@ final class BoraNotificationCenter {
             ("Bell", [1047, 784, 1047])
         ]
         for (name, frequencies) in definitions {
-            let destination = soundsDirectory.appendingPathComponent("BORA-\\(name).wav")
+            let destination = soundsDirectory.appendingPathComponent("BORA-\(name).wav")
             guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
             let sampleRate = 22050
             let segmentSamples = sampleRate / 7
@@ -132,7 +132,7 @@ final class BoraNotificationCenter {
         let content = UNMutableNotificationContent()
         content.title = type == "expense" ? "Expense recorded" : (type == "income" ? "Income recorded" : "Savings recorded")
         content.body = "\(category): \(money(amount))"
-        content.sound = (settings["alertSound"] as? String == "None") ? nil : .default
+        content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
         let request = UNNotificationRequest(identifier: "bora.transaction.\(UUID().uuidString)",
                                             content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
         center.add(request)
