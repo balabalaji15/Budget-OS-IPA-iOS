@@ -3719,13 +3719,16 @@ struct BudgetOSRootView: View {
                             .clipped()
                             .animation(.spring(response: 0.52, dampingFraction: 0.86, blendDuration: 0.18), value: tab)
                             .overlay(alignment: .bottom) {
-                                BottomDockBlur(style: .systemChromeMaterial)
-                                    .frame(height: 132)
+                                BottomDockBlur(style: .systemUltraThinMaterial)
+                                    .frame(height: 176)
+                                    .opacity(0.58)
                                     .mask {
                                         LinearGradient(
                                             stops: [
                                                 .init(color: .clear, location: 0),
-                                                .init(color: .white.opacity(0.45), location: 0.38),
+                                                .init(color: .white.opacity(0.10), location: 0.22),
+                                                .init(color: .white.opacity(0.38), location: 0.52),
+                                                .init(color: .white.opacity(0.72), location: 0.78),
                                                 .init(color: .white, location: 1)
                                             ],
                                             startPoint: .top,
@@ -3959,9 +3962,9 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        Capsule().fill(Color.white.opacity(AppPalette.isLightTheme ? 0.28 : 0.07))
+                        Capsule().fill(Color.white.opacity(AppPalette.isLightTheme ? 0.18 : 0.035))
                     }
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.10)).interactive(), in: Capsule())
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.045)).interactive(), in: Capsule())
                     .contentShape(Capsule())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
