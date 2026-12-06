@@ -2419,6 +2419,17 @@ struct NotificationSettingsScreen: View {
                 formatter.dateFormat = "HH:mm"
                 if let parsed = formatter.date(from: value) { reminderTime = parsed }
             }
+            if enabled {
+                Task { @MainActor in
+                    let granted = await BoraNotificationCenter.shared.requestAuthorization()
+                    if !granted {
+                        enabled = false
+                        store.setSetting("notificationsEnabled", value: false)
+                    }
+                    let latest = store.db["settings"] as? [String: Any] ?? [:]
+                    BoraNotificationCenter.shared.refreshDailyReminder(settings: latest)
+                }
+            }
         }
     }
 }
