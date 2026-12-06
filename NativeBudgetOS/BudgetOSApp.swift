@@ -49,14 +49,60 @@ final class BoraNotificationCenter {
         } catch { return false }
     }
 
+    private func notificationSound(_ choice: String) -> UNNotificationSound? {
+        guard choice != "None" else { return nil }
+        guard choice != "Default" else { return .default }
+        let fileName = "BORA-\\(choice).wav"
+        return UNNotificationSound(named: UNNotificationSoundName(fileName))
+    }
+
+    private func prepareCustomSounds() {
+        let soundsDirectory = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Sounds", isDirectory: true)
+        try? FileManager.default.createDirectory(at: soundsDirectory, withIntermediateDirectories: true)
+        let definitions: [(String, [Double])] = [
+            ("Chime", [880, 1175]),
+            ("Soft", [523, 659]),
+            ("Bell", [1047, 784, 1047])
+        ]
+        for (name, frequencies) in definitions {
+            let destination = soundsDirectory.appendingPathComponent("BORA-\\(name).wav")
+            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
+            let sampleRate = 22050
+            let segmentSamples = sampleRate / 7
+            var pcm = Data()
+            for (index, frequency) in frequencies.enumerated() {
+                for sample in 0..<segmentSamples {
+                    let t = Double(sample) / Double(sampleRate)
+                    let fade = min(1.0, Double(sample) / 500.0, Double(segmentSamples - sample) / 900.0)
+                    let value = sin(2.0 * Double.pi * frequency * t) * max(0, fade) * 0.24
+                    var frame = Int16(max(-1, min(1, value)) * Double(Int16.max)).littleEndian
+                    withUnsafeBytes(of: &frame) { pcm.append(contentsOf: $0) }
+                }
+                if index < frequencies.count - 1 {
+                    pcm.append(contentsOf: repeatElement(UInt8(0), count: 900))
+                }
+            }
+            var wav = Data()
+            func appendU16(_ value: UInt16) { var v = value.littleEndian; withUnsafeBytes(of: &v) { wav.append(contentsOf: $0) } }
+            func appendU32(_ value: UInt32) { var v = value.littleEndian; withUnsafeBytes(of: &v) { wav.append(contentsOf: $0) } }
+            wav.append(contentsOf: Array("RIFF".utf8)); appendU32(UInt32(36 + pcm.count))
+            wav.append(contentsOf: Array("WAVEfmt ".utf8)); appendU32(16); appendU16(1); appendU16(1)
+            appendU32(UInt32(sampleRate)); appendU32(UInt32(sampleRate * 2)); appendU16(2); appendU16(16)
+            wav.append(contentsOf: Array("data".utf8)); appendU32(UInt32(pcm.count)); wav.append(pcm)
+            try? wav.write(to: destination, options: .atomic)
+        }
+    }
+
     func sendTestNotification(sound: String) async -> Bool {
         let current = await center.notificationSettings()
         guard current.authorizationStatus == .authorized || current.authorizationStatus == .provisional else { return false }
+        prepareCustomSounds()
         let content = UNMutableNotificationContent()
         content.title = "BORA notification test"
-        content.body = "Your BORA alerts are working."
-        content.sound = sound == "None" ? nil : .default
-        let request = UNNotificationRequest(identifier: "bora.notification.test.\\(UUID().uuidString)", content: content,
+        content.body = "Your BORA alert sound is ready."
+        content.sound = notificationSound(sound)
+        let request = UNNotificationRequest(identifier: "bora.notification.test.\(UUID().uuidString)", content: content,
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
         do { try await center.add(request); return true } catch { return false }
     }
@@ -70,7 +116,7 @@ final class BoraNotificationCenter {
         let content = UNMutableNotificationContent()
         content.title = "BORA daily reminder"
         content.body = "Take a moment to review your budget, upcoming bills and financial activity."
-        content.sound = (settings["alertSound"] as? String == "None") ? nil : .default
+        content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
         var date = DateComponents()
         date.hour = parts.first ?? 9
         date.minute = parts.count > 1 ? parts[1] : 0
@@ -2484,21 +2530,20 @@ struct NotificationSettingsScreen: View {
                         }
                         Spacer()
                         Menu {
-                            Button {
-                                alertSound = "Default"
-                                store.setSetting("alertSound", value: "Default")
-                            } label: {
-                                if alertSound == "Default" { Label("iOS Default", systemImage: "checkmark") } else { Text("iOS Default") }
-                            }
-                            Button {
-                                alertSound = "None"
-                                store.setSetting("alertSound", value: "None")
-                            } label: {
-                                if alertSound == "None" { Label("Silent", systemImage: "checkmark") } else { Text("Silent") }
+                            ForEach(["Default", "Chime", "Soft", "Bell", "None"], id: \.self) { sound in
+                                Button {
+                                    alertSound = sound
+                                    store.setSetting("alertSound", value: sound)
+                                    let settings = store.db["settings"] as? [String: Any] ?? [:]
+                                    BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
+                                } label: {
+                                    if alertSound == sound { Label(sound == "Default" ? "iOS Default" : (sound == "None" ? "Silent" : sound), systemImage: "checkmark") }
+                                    else { Text(sound == "Default" ? "iOS Default" : (sound == "None" ? "Silent" : sound)) }
+                                }
                             }
                         } label: {
                             HStack(spacing: 5) {
-                                Text(alertSound == "None" ? "Silent" : "iOS Default").font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.text)
+                                Text(alertSound == "Default" ? "iOS Default" : (alertSound == "None" ? "Silent" : alertSound)).font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.text)
                                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(AppPalette.muted)
                             }
                         }
