@@ -33,11 +33,12 @@ struct BudgetOSNativeApp: App {
 
 // MARK: - Native notification delivery
 @MainActor
-final class BoraNotificationCenter {
+final class BoraNotificationCenter: NSObject {
     static let shared = BoraNotificationCenter()
     private let center = UNUserNotificationCenter.current()
 
-    private init() {
+    private override init() {
+        super.init()
         center.delegate = self
     }
 
