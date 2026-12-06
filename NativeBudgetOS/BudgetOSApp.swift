@@ -2154,116 +2154,102 @@ struct QuickAddMenuScreen: View {
 
 private struct QuickAddIconRail: View {
     let selectedIndex: Int
-    private let items: [(String, Color)] = [
-        ("arrow.down.to.line", AppPalette.green),
-        ("arrow.up.to.line", AppPalette.pink),
-        ("square.grid.2x2", AppPalette.lavender),
-        ("calendar", Color(hex: 0x48C7F2)),
-        ("square.stack.3d.up.fill", AppPalette.purple)
+    private let items: [(String, String, Color)] = [
+        ("Income", "arrow.down.to.line", AppPalette.green),
+        ("Expense", "arrow.up.to.line", AppPalette.pink),
+        ("Category", "square.grid.2x2", AppPalette.lavender),
+        ("Commitment", "calendar", Color(hex: 0x48C7F2)),
+        ("Asset & Loans", "square.stack.3d.up.fill", AppPalette.purple)
     ]
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(items.indices, id: \.self) { index in
-                Image(systemName: items[index].0)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(items[index].1)
-                    .frame(width: 46, height: 46)
-                    .background(items[index].1.opacity(index == selectedIndex ? 0.28 : 0.14),
-                                in: Circle())
-                    .overlay(Circle().stroke(items[index].1.opacity(index == selectedIndex ? 0.8 : 0.28),
-                                              lineWidth: index == selectedIndex ? 1.5 : 1))
-                    .scaleEffect(index == selectedIndex ? 1.14 : 1)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.72), value: selectedIndex)
+        GlassEffectContainer(spacing: 10) {
+            VStack(alignment: .trailing, spacing: 7) {
+                ForEach(items.indices, id: \.self) { index in
+                    HStack(spacing: 9) {
+                        Spacer(minLength: 0)
+                        if index == selectedIndex {
+                            Text(items[index].0)
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundStyle(AppPalette.text)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 8)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .glassEffect(.regular.tint(items[index].2.opacity(0.12)), in: Capsule())
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
+                        Image(systemName: items[index].1)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(items[index].2)
+                            .frame(width: 46, height: 46)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .glassEffect(
+                                .regular.tint(items[index].2.opacity(index == selectedIndex ? 0.24 : 0.10)).interactive(),
+                                in: Circle()
+                            )
+                            .scaleEffect(index == selectedIndex ? 1.12 : 1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .animation(.spring(response: 0.24, dampingFraction: 0.78), value: selectedIndex)
+                }
             }
         }
-        .padding(7)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+        .accessibilityHidden(true)
     }
 }
 
 struct QuickAddFloatingMenu: View {
     let onSelect: (NativeSheet) -> Void
 
-    var body: some View {
-        VStack(spacing: 7) {
-            menuRow("Add Income", symbol: "arrow.down.to.line", tint: AppPalette.green, destination: .income)
-            menuRow("Add Expense", symbol: "arrow.up.to.line", tint: AppPalette.pink, destination: .expense)
-            menuRow("Expense Category", symbol: "square.grid.2x2", tint: AppPalette.pink, destination: .category)
-            menuRow("Commitments", symbol: "calendar", tint: Color(hex: 0x48C7F2), destination: .bill)
-            menuRow("Asset & Loans", symbol: "square.stack.3d.up.fill", tint: AppPalette.purple,
-                    destination: .destination(.accountsHoldings))
-        }
-        .padding(8)
-        .background {
-            RoundedRectangle(cornerRadius: 29, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 29, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [AppPalette.card.opacity(0.78), AppPalette.background.opacity(0.94)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing
-                        ))
-                }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 29, style: .continuous)
-                .stroke(
-                    AngularGradient(
-                        colors: [AppPalette.purple.opacity(0.85), Color(hex: 0x2869D8).opacity(0.7),
-                                 Color(hex: 0xD34BC4).opacity(0.86), AppPalette.purple.opacity(0.85)],
-                        center: .center
-                    ),
-                    lineWidth: 1.1
-                )
-        }
-        .shadow(color: AppPalette.purple.opacity(0.30), radius: 22, y: 8)
-    }
+    private let items: [(String, String, Color, NativeSheet)] = [
+        ("Add Income", "arrow.down.to.line", AppPalette.green, .income),
+        ("Add Expense", "arrow.up.to.line", AppPalette.pink, .expense),
+        ("Category", "square.grid.2x2", AppPalette.lavender, .category),
+        ("Commitment", "calendar", Color(hex: 0x48C7F2), .bill),
+        ("Asset & Loans", "square.stack.3d.up.fill", AppPalette.purple, .destination(.accountsHoldings))
+    ]
 
-    private func menuRow(_ title: String, symbol: String, tint: Color,
-                         destination: NativeSheet) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            onSelect(destination)
-        } label: {
-            HStack(spacing: 12) {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(AppPalette.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                Spacer(minLength: 8)
-                Image(systemName: symbol)
-                    .font(.system(size: 21, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 43, height: 43)
-                    .background(tint.opacity(0.17), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    var body: some View {
+        GlassEffectContainer(spacing: 8) {
+            VStack(spacing: 5) {
+                ForEach(items.indices, id: \.self) { index in
+                    let item = items[index]
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        onSelect(item.3)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text(item.0)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(AppPalette.text)
+                            Spacer(minLength: 8)
+                            Image(systemName: item.1)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(item.2)
+                                .frame(width: 38, height: 38)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .glassEffect(.regular.tint(item.2.opacity(0.14)).interactive(), in: Circle())
+                        }
+                        .padding(.leading, 12)
+                        .padding(.trailing, 5)
+                        .frame(height: 43)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .padding(.leading, 17)
-            .padding(.trailing, 10)
-            .frame(maxWidth: .infinity)
-            .frame(height: 55)
-            .background {
-                RoundedRectangle(cornerRadius: 27, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [AppPalette.card.opacity(0.96), AppPalette.background.opacity(0.94)],
-                        startPoint: .leading, endPoint: .trailing
-                    ))
-            }
+            .padding(8)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)).interactive(),
+                         in: RoundedRectangle(cornerRadius: 25, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 27, style: .continuous)
-                    .stroke(tint.opacity(0.52), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 25, style: .continuous)
+                    .stroke(AppPalette.stroke.opacity(0.55), lineWidth: 0.8)
+                    .allowsHitTesting(false)
             }
-            .glassEffect(.regular.tint(tint.opacity(0.10)).interactive(),
-                         in: RoundedRectangle(cornerRadius: 27, style: .continuous))
         }
-        .buttonStyle(.plain)
     }
 }
-
-
 
 struct ProfileSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
@@ -3750,7 +3736,7 @@ struct BudgetOSRootView: View {
             if showQuickAdd {
                 ZStack(alignment: .bottomTrailing) {
                     Rectangle()
-                        .fill(.black.opacity(0.12))
+                        .fill(.clear)
                         .contentShape(Rectangle())
                         .onTapGesture {
                             withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
@@ -3764,18 +3750,19 @@ struct BudgetOSRootView: View {
                             sheet = selected
                         }
                     }
-                    .frame(maxWidth: 350)
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 72)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .frame(width: 190)
+                    .padding(.trailing, 17)
+                    .padding(.bottom, 126)
+                    .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.94, anchor: .bottomTrailing)))
                 }
                 .zIndex(40)
             }
             if quickActionPressing {
                 QuickAddIconRail(selectedIndex: quickActionSelectedIndex)
+                    .frame(width: 190)
                     .padding(.trailing, 17)
                     .padding(.bottom, 126)
-                    .transition(.scale(scale: 0.82, anchor: .bottomTrailing).combined(with: .opacity))
+                    .transition(.scale(scale: 0.88, anchor: .bottomTrailing).combined(with: .opacity))
                     .zIndex(45)
                     .allowsHitTesting(false)
             }
@@ -4004,7 +3991,7 @@ struct BudgetOSRootView: View {
                 }
                 .buttonStyle(.plain)
                 .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.28)
+                    LongPressGesture(minimumDuration: 0.22)
                         .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
                         .onChanged { value in
                             guard case .second(true, let drag) = value, let drag else { return }
@@ -4013,7 +4000,7 @@ struct BudgetOSRootView: View {
                                 showQuickAdd = false
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             }
-                            let index = Int(round((drag.translation.width + 216) / 54))
+                            let index = Int(round(4 + drag.translation.height / 54))
                             quickActionSelectedIndex = min(max(index, 0), 4)
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                                 quickActionPressing = true
@@ -4024,7 +4011,7 @@ struct BudgetOSRootView: View {
                                 quickActionPressing = false
                                 return
                             }
-                            let index = min(max(Int(round((drag.translation.width + 216) / 54)), 0), 4)
+                            let index = min(max(Int(round(4 + drag.translation.height / 54)), 0), 4)
                             quickActionPressing = false
                             openQuickAction(index)
                         }
