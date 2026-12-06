@@ -5905,11 +5905,6 @@ struct SpendingScreen: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture {
-            if let id = entry["id"] as? String {
-                NotificationCenter.default.post(name: .budgetOSRequestEditEntry, object: id)
-            }
-        }
         .frame(minHeight: compact ? 42 : 62)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contextMenu {
