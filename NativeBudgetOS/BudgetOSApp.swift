@@ -8,6 +8,7 @@ import AuthenticationServices
 import CryptoKit
 import Security
 import UserNotifications
+import AppIntents
 
 // MARK: - Native app entry
 
@@ -154,6 +155,13 @@ final class BudgetStore: ObservableObject {
         }
         if !(db["settings"] is [String: Any]) { db["settings"] = [:] }
         if !(db["profile"] is [String: Any]) { db["profile"] = [:] }
+    }
+
+    func reloadFromPersistence() {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let restored = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        db = restored
+        syncRevision += 1
     }
 
     func persist(syncable: Bool = true) {
@@ -2319,6 +2327,8 @@ struct NotificationSettingsScreen: View {
     @State private var budgetAlerts = true
     @State private var billEMIReminders = true
     @State private var savingsGoalUpdates = true
+    @State private var bankSMSImportEnabled = false
+    @State private var bankSMSAutoAdd = false
     @State private var reminderTime = Calendar.current.date(from: DateComponents(hour: 9, minute: 0)) ?? Date()
     @State private var alertSound = "Default"
 
@@ -2374,6 +2384,28 @@ struct NotificationSettingsScreen: View {
                 }
                 .disabled(!enabled)
                 .opacity(enabled ? 1 : 0.52)
+
+                SettingsSectionCard("Bank SMS Import") {
+                    SettingsToggleRow(title: "Bank Message Import", subtitle: "Allow BORA to receive bank messages through Apple Shortcuts", symbol: "message.badge", isOn: $bankSMSImportEnabled)
+                        .onChange(of: bankSMSImportEnabled) { _, value in
+                            store.setSetting("bankSMSImportEnabled", value: value)
+                        }
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 50)
+                    SettingsToggleRow(title: "Automatically Add Transactions", subtitle: "Only import recognised debit and credit alerts; ignore OTPs and promotions", symbol: "arrow.down.doc", isOn: $bankSMSAutoAdd)
+                        .onChange(of: bankSMSAutoAdd) { _, value in
+                            store.setSetting("bankSMSAutoAdd", value: value)
+                        }
+                        .disabled(!bankSMSImportEnabled)
+                        .opacity(bankSMSImportEnabled ? 1 : 0.5)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Shortcuts setup").font(.system(size: 12, weight: .semibold))
+                        Text("After installing this BORA build, create a Message automation in Apple Shortcuts and add the “Import Bank Message with BORA” action. iOS requires you to enable that personal automation on your iPhone.")
+                            .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    }
+                    .padding(12)
+                }
+                .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.55)
 
                 SettingsSectionCard("Alert timing") {
                     HStack(spacing: 11) {
@@ -2433,6 +2465,8 @@ struct NotificationSettingsScreen: View {
             budgetAlerts = settings["budgetAlerts"] as? Bool ?? true
             billEMIReminders = settings["billEMIReminders"] as? Bool ?? true
             savingsGoalUpdates = settings["savingsGoalUpdates"] as? Bool ?? true
+            bankSMSImportEnabled = settings["bankSMSImportEnabled"] as? Bool ?? false
+            bankSMSAutoAdd = settings["bankSMSAutoAdd"] as? Bool ?? false
             alertSound = settings["alertSound"] as? String ?? "Default"
             if let value = settings["reminderTime"] as? String {
                 let formatter = DateFormatter()
@@ -3876,6 +3910,12 @@ struct BudgetOSRootView: View {
                     }.padding(24)
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
+            store.reloadFromPersistence()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { store.reloadFromPersistence() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
             if let id = notification.object as? String {
@@ -9151,4 +9191,120 @@ func money(_ value: Double) -> String {
     formatter.locale = Locale(identifier: "en_IN")
     formatter.maximumFractionDigits = 0
     return formatter.string(from: NSNumber(value: value)) ?? "₹0"
+}
+
+
+// MARK: - BORA Bank SMS Shortcuts integration
+
+extension Notification.Name {
+    static let boraBankSMSImported = Notification.Name("bora.bankSMSImported")
+}
+
+private enum BoraBankSMSImporter {
+    static func importMessage(_ rawMessage: String) -> String {
+        let message = rawMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = message.lowercased()
+        guard !message.isEmpty else { return "No bank message was provided." }
+
+        let blockedTerms = ["otp", "one time password", "verification code", "do not share", "promotional", "offer", "win a", "loan offer"]
+        guard !blockedTerms.contains(where: { lower.contains($0) }) else {
+            return "Ignored: this looks like an OTP or promotional message."
+        }
+
+        let expenseTerms = ["debited", "debit", "spent", "purchase", "withdrawn", "withdrawal", "paid", "payment of"]
+        let incomeTerms = ["credited", "credit", "deposited", "received", "refund"]
+        let isExpense = expenseTerms.contains(where: { lower.contains($0) })
+        let isIncome = incomeTerms.contains(where: { lower.contains($0) })
+        guard isExpense != isIncome else {
+            return "Not imported: BORA could not confidently identify a debit or credit."
+        }
+
+        let amountPattern = #"(?i)(?:₹|rs\.?|inr)\s*([0-9,]+(?:\.[0-9]{1,2})?)"#
+        guard let range = lower.range(of: amountPattern, options: .regularExpression),
+              let amountMatch = lower[range].range(of: #"[0-9,]+(?:\.[0-9]{1,2})?"#, options: .regularExpression) else {
+            return "Not imported: no clear transaction amount was found."
+        }
+        let amountText = lower[amountMatch].replacingOccurrences(of: ",", with: "")
+        guard let amount = Double(amountText), amount > 0, amount.isFinite else {
+            return "Not imported: the transaction amount is invalid."
+        }
+
+        let defaults = UserDefaults.standard
+        guard defaults.data(forKey: "budgetos-local-v1") != nil,
+              let data = defaults.data(forKey: "budgetos-local-v1"),
+              var db = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return "Open BORA once to finish setting up Bank SMS Import."
+        }
+        let settings = db["settings"] as? [String: Any] ?? [:]
+        guard settings["bankSMSImportEnabled"] as? Bool == true else {
+            return "Bank SMS Import is turned off in BORA Notifications."
+        }
+        guard settings["bankSMSAutoAdd"] as? Bool == true else {
+            return "Automatic transaction creation is turned off in BORA Notifications."
+        }
+
+        let fingerprint = SHA256.hash(data: Data(lower.utf8)).map { String(format: "%02x", $0) }.joined()
+        var entries = db["entries"] as? [[String: Any]] ?? []
+        guard !entries.contains(where: { ($0["bankSMSFingerprint"] as? String) == fingerprint }) else {
+            return "Duplicate ignored: this bank message was already imported."
+        }
+
+        let type = isExpense ? "expense" : "income"
+        let category = suggestedCategory(from: lower, type: type)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_IN")
+        entries.append([
+            "id": UUID().uuidString,
+            "type": type,
+            "amount": amount,
+            "category": category,
+            "date": formatter.string(from: Date()),
+            "note": String("Bank SMS · " + message, prefix: 200),
+            "paymentMethod": "Bank SMS",
+            "bankSMSFingerprint": fingerprint
+        ])
+        db["entries"] = entries
+        guard JSONSerialization.isValidJSONObject(db),
+              let updated = try? JSONSerialization.data(withJSONObject: db, options: [.sortedKeys]) else {
+            return "Import failed: BORA could not save this transaction."
+        }
+        defaults.set(updated, forKey: "budgetos-local-v1")
+        NotificationCenter.default.post(name: .boraBankSMSImported, object: nil)
+        return "Imported \(type) of ₹\(String(format: "%.2f", amount)) into BORA · \(category)."
+    }
+
+    private static func suggestedCategory(from message: String, type: String) -> String {
+        guard type == "expense" else { return "Other" }
+        if ["fuel", "petrol", "diesel", "fastag"].contains(where: { message.contains($0) }) { return "Transport" }
+        if ["swiggy", "zomato", "restaurant", "food", "cafe"].contains(where: { message.contains($0) }) { return "Food & Dining" }
+        if ["amazon", "flipkart", "myntra", "shopping"].contains(where: { message.contains($0) }) { return "Shopping" }
+        if ["electricity", "water bill", "recharge", "broadband", "mobile bill"].contains(where: { message.contains($0) }) { return "Bills & Utilities" }
+        return "Other"
+    }
+}
+
+struct ImportBoraBankSMSIntent: AppIntent {
+    static var title: LocalizedStringResource = "Import Bank Message with BORA"
+    static var description = IntentDescription("Read a bank transaction message supplied by an Apple Shortcuts automation and add the transaction to BORA.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Bank Message")
+    var bankMessage: String
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let result = BoraBankSMSImporter.importMessage(bankMessage)
+        return .result(dialog: IntentDialog(stringLiteral: result))
+    }
+}
+
+struct BoraBankSMSShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: ImportBoraBankSMSIntent(),
+            phrases: ["Import a bank message with \\(.applicationName)", "Add a bank transaction with \\(.applicationName)"],
+            shortTitle: "Import Bank SMS",
+            systemImageName: "message.badge"
+        )
+    }
 }
