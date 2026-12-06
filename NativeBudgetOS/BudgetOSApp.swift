@@ -36,11 +36,29 @@ final class BoraNotificationCenter {
     static let shared = BoraNotificationCenter()
     private let center = UNUserNotificationCenter.current()
 
+    private init() {
+        center.delegate = self
+    }
+
     func requestAuthorization() async -> Bool {
         do {
-            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
-            return granted
+            let current = await center.notificationSettings()
+            if current.authorizationStatus == .authorized || current.authorizationStatus == .provisional { return true }
+            guard current.authorizationStatus == .notDetermined else { return false }
+            return try await center.requestAuthorization(options: [.alert, .badge, .sound])
         } catch { return false }
+    }
+
+    func sendTestNotification(sound: String) async -> Bool {
+        let current = await center.notificationSettings()
+        guard current.authorizationStatus == .authorized || current.authorizationStatus == .provisional else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "BORA notification test"
+        content.body = "Your BORA alerts are working."
+        content.sound = sound == "None" ? nil : .default
+        let request = UNNotificationRequest(identifier: "bora.notification.test.\\(UUID().uuidString)", content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
+        do { try await center.add(request); return true } catch { return false }
     }
 
     func refreshDailyReminder(settings: [String: Any]) {
@@ -83,6 +101,14 @@ final class BoraNotificationCenter {
         let request = UNNotificationRequest(identifier: "bora.budget.\(category).\(Calendar.current.component(.month, from: Date()))",
                                             content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
         center.add(request)
+    }
+}
+
+extension BoraNotificationCenter: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound, .badge])
     }
 }
 
@@ -2339,15 +2365,16 @@ struct NotificationSettingsScreen: View {
                 SettingsSectionCard("Notifications") {
                     SettingsToggleRow(title: "Enable Notifications", subtitle: "Allow BORA to send alerts on this iPhone", symbol: "bell", isOn: $enabled)
                         .onChange(of: enabled) { _, value in
-                            store.setSetting("notificationsEnabled", value: value)
                             Task { @MainActor in
                                 if value {
                                     let granted = await BoraNotificationCenter.shared.requestAuthorization()
-                                    if !granted {
+                                    guard granted else {
                                         enabled = false
                                         store.setSetting("notificationsEnabled", value: false)
+                                        return
                                     }
                                 }
+                                store.setSetting("notificationsEnabled", value: value)
                                 let settings = store.db["settings"] as? [String: Any] ?? [:]
                                 BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
                             }
@@ -2457,20 +2484,37 @@ struct NotificationSettingsScreen: View {
                         }
                         Spacer()
                         Menu {
-                            ForEach(["Default", "Chime", "Soft", "None"], id: \.self) { sound in
-                                Button(sound) {
-                                    alertSound = sound
-                                    store.setSetting("alertSound", value: sound)
-                                    let settings = store.db["settings"] as? [String: Any] ?? [:]
-                                    BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
-                                }
+                            Button {
+                                alertSound = "Default"
+                                store.setSetting("alertSound", value: "Default")
+                            } label: {
+                                if alertSound == "Default" { Label("iOS Default", systemImage: "checkmark") } else { Text("iOS Default") }
+                            }
+                            Button {
+                                alertSound = "None"
+                                store.setSetting("alertSound", value: "None")
+                            } label: {
+                                if alertSound == "None" { Label("Silent", systemImage: "checkmark") } else { Text("Silent") }
                             }
                         } label: {
                             HStack(spacing: 5) {
-                                Text(alertSound).font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.text)
+                                Text(alertSound == "None" ? "Silent" : "iOS Default").font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.text)
                                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(AppPalette.muted)
                             }
                         }
+                        Button {
+                            Task { @MainActor in
+                                let sent = await BoraNotificationCenter.shared.sendTestNotification(sound: alertSound)
+                                if !sent {
+                                    store.alertMessage = "Allow BORA notifications in iPhone Settings to preview alerts."
+                                    store.showingAlert = true
+                                }
+                            }
+                        } label: {
+                            Label("Preview notification", systemImage: "play.circle")
+                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(12)
                 }
