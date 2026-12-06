@@ -2683,6 +2683,8 @@ struct NotificationSettingsScreen: View {
                     if !granted {
                         enabled = false
                         store.setSetting("notificationsEnabled", value: false)
+                    } else {
+                        store.setSetting("notificationsEnabled", value: true)
                     }
                     let latest = store.db["settings"] as? [String: Any] ?? [:]
                     BoraNotificationCenter.shared.refreshDailyReminder(settings: latest)
