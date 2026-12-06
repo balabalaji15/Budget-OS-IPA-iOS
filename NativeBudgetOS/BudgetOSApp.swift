@@ -2398,9 +2398,30 @@ struct NotificationSettingsScreen: View {
                         }
                         .disabled(!bankSMSImportEnabled)
                         .opacity(bankSMSImportEnabled ? 1 : 0.5)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Shortcuts setup").font(.system(size: 12, weight: .semibold))
-                        Text("After installing this BORA build, create a Message automation in Apple Shortcuts and add the “Import Bank Message with BORA” action. iOS requires you to enable that personal automation on your iPhone.")
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Connect with Apple Shortcuts").font(.system(size: 12, weight: .semibold))
+                            Text("BORA's Import Bank Message action is available to Shortcuts after this app is installed. Tap below to open Shortcuts and add it to a Message automation.")
+                                .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                        }
+                        Button {
+                            guard let url = URL(string: "shortcuts://") else { return }
+                            UIApplication.shared.open(url)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.up.right.square")
+                                Text("Connect Bank SMS")
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                            }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x5424C8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        Text("iOS does not let apps silently create or enable personal Message automations. You approve the automation once in Shortcuts; BORA handles importing messages after that.")
                             .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                     }
                     .padding(12)
