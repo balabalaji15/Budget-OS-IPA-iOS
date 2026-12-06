@@ -3404,29 +3404,6 @@ struct BudgetOSRootView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @State private var tab: BudgetTab = .home
     @State private var tabTransitionEdge: Edge = .trailing
-    @AppStorage("bora.dock.order") private var dockOrderRaw = "Home|Budget|Spending|Net Worth"
-
-    private var orderedDockTabs: [BudgetTab] {
-        let saved = dockOrderRaw.split(separator: "|").compactMap { BudgetTab(rawValue: String($0)) }
-        let unique = saved.reduce(into: [BudgetTab]()) { result, item in
-            if !result.contains(item) { result.append(item) }
-        }
-        return unique + BudgetTab.allCases.filter { !unique.contains($0) }
-    }
-
-    private func moveDockTab(_ dragged: BudgetTab, before target: BudgetTab) {
-        guard dragged != target else { return }
-        var order = orderedDockTabs
-        guard let sourceIndex = order.firstIndex(of: dragged),
-              let targetIndex = order.firstIndex(of: target) else { return }
-        order.remove(at: sourceIndex)
-        let insertionIndex = order.firstIndex(of: target) ?? min(targetIndex, order.count)
-        order.insert(dragged, at: insertionIndex)
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-            dockOrderRaw = order.map(\.rawValue).joined(separator: "|")
-        }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    }
     @State private var sheet: NativeSheet?
     @State private var showMore = false
     @State private var showDashboardEditor = false
@@ -3758,23 +3735,36 @@ struct BudgetOSRootView: View {
     private var bottomDock: some View {
         GlassEffectContainer(spacing: 18) {
             HStack(spacing: 11) {
-                HStack(spacing: 2) {
-                    ForEach(orderedDockTabs, id: \.self) { item in
-                        dockButton(item)
-                            .draggable(item.rawValue)
-                            .dropDestination(for: String.self) { items, _ in
-                                guard let raw = items.first,
-                                      let dragged = BudgetTab(rawValue: raw) else { return false }
-                                moveDockTab(dragged, before: item)
-                                return true
-                            }
-                            .accessibilityHint("Long press and drag to rearrange this tab")
+                GeometryReader { geometry in
+                    HStack(spacing: 2) {
+                        ForEach(BudgetTab.allCases, id: \.self) { item in
+                            dockButton(item)
+                        }
                     }
+                    .padding(5)
+                    .background(AppPalette.card.opacity(0.55), in: Capsule())
+                    .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)), in: Capsule())
+                    .contentShape(Capsule())
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 8)
+                            .onChanged { value in
+                                let slotWidth = geometry.size.width / CGFloat(BudgetTab.allCases.count)
+                                guard slotWidth > 0 else { return }
+                                let rawIndex = Int(value.location.x / slotWidth)
+                                let index = min(max(rawIndex, 0), BudgetTab.allCases.count - 1)
+                                let destination = BudgetTab.allCases[index]
+                                if tab != destination {
+                                    tabTransitionEdge = tabOrder(destination) > tabOrder(tab) ? .trailing : .leading
+                                    withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                                        tab = destination
+                                    }
+                                    UISelectionFeedbackGenerator().selectionChanged()
+                                }
+                            }
+                    )
                 }
-                .padding(5)
-                .background(AppPalette.card.opacity(0.55), in: Capsule())
-                .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
-                .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)), in: Capsule())
+                .frame(height: 66)
 
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
