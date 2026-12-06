@@ -21,7 +21,7 @@ struct BudgetOSNativeApp: App {
                 .environmentObject(drive)
                 .preferredColorScheme(store.preferredColorScheme)
                 .tint(AppPalette.lavender)
-                .background(AppPalette.background.ignoresSafeArea())
+                .background((AppPalette.isPureBlackTheme ? Color.black : AppPalette.background).ignoresSafeArea())
         }
     }
 }
@@ -3557,24 +3557,6 @@ struct BudgetOSRootView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
-                            .background {
-                                BottomDockBlur(style: .systemUltraThinMaterial)
-                                    .mask {
-                                        LinearGradient(
-                                            stops: [
-                                                .init(color: .clear, location: 0.00),
-                                                .init(color: .white.opacity(0.22), location: 0.20),
-                                                .init(color: .white.opacity(0.48), location: 0.58),
-                                                .init(color: .white.opacity(0.76), location: 0.86),
-                                                .init(color: .white.opacity(0.88), location: 1.00)
-                                            ],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    }
-                                    .ignoresSafeArea(edges: .bottom)
-                                    .allowsHitTesting(false)
-                            }
                     }
                 }
             } else {
@@ -3781,9 +3763,10 @@ struct BudgetOSRootView: View {
                         }
                     }
                     .padding(5)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.34), lineWidth: 1))
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.07)), in: Capsule())
+                    .background {
+                        BottomDockBlur(style: .systemUltraThinMaterialDark)
+                            .clipShape(Capsule())
+                    }
                     .contentShape(Capsule())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
@@ -6387,16 +6370,12 @@ struct NetWorthScreen: View {
         .padding(13)
         .background {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(AppPalette.isPureBlackTheme
-                      ? AnyShapeStyle(Color.black)
-                      : AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
-                                                      startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .fill(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay {
-                    if !AppPalette.isPureBlackTheme {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .fill(RadialGradient(colors: [Color(hex: 0x12D5F2).opacity(0.28), .clear],
-                                                 center: .topLeading, startRadius: 0, endRadius: 180))
-                    }
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(RadialGradient(colors: [Color(hex: 0x12D5F2).opacity(0.28), .clear],
+                                             center: .topLeading, startRadius: 0, endRadius: 180))
                 }
         }
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.22), lineWidth: 1))
