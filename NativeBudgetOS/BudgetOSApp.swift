@@ -3563,6 +3563,7 @@ struct BudgetOSRootView: View {
     @State private var showQuickAdd = false
     @State private var quickActionPressing = false
     @State private var quickActionSelectedIndex = 4
+    @State private var didUseQuickActionHold = false
     @State private var isLocked = false
     @State private var didApplyInitialLock = false
     @State private var showLaunchSplash = true
@@ -3969,6 +3970,10 @@ struct BudgetOSRootView: View {
                 .frame(height: 66)
 
                 Button {
+                    if didUseQuickActionHold {
+                        didUseQuickActionHold = false
+                        return
+                    }
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     withAnimation(.spring(response: 0.48, dampingFraction: 0.78)) { showQuickAdd = true }
                 } label: {
@@ -3992,6 +3997,7 @@ struct BudgetOSRootView: View {
                         .onChanged { value in
                             guard case .second(true, let drag) = value else { return }
                             if !quickActionPressing {
+                                didUseQuickActionHold = true
                                 showQuickAdd = false
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             }
