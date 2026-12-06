@@ -134,6 +134,7 @@ final class BoraNotificationCenter {
         let content = UNMutableNotificationContent()
         content.title = type == "expense" ? "Expense recorded" : (type == "income" ? "Income recorded" : "Savings recorded")
         content.body = "\(category): \(money(amount))"
+        prepareCustomSounds()
         let transactionTone = type == "expense" ? "Spend" : "MoneyAdded"
         content.sound = settings["alertSound"] as? String == "None"
             ? nil
@@ -9412,8 +9413,8 @@ struct ImportBoraBankSMSIntent: AppIntent {
         if result.hasPrefix("Imported expense") || result.hasPrefix("Imported income") {
             let type = result.hasPrefix("Imported expense") ? "expense" : "income"
             let amount: Double = {
-                guard let symbolRange = bankMessage.range(of: "₹") else { return 0 }
-                let afterSymbol = bankMessage[symbolRange.upperBound...]
+                guard let symbolRange = result.range(of: "₹") else { return 0 }
+                let afterSymbol = result[symbolRange.upperBound...]
                 let numeric = String(afterSymbol.prefix { $0.isNumber || $0 == "," || $0 == "." })
                     .replacingOccurrences(of: ",", with: "")
                 return Double(numeric) ?? 0
