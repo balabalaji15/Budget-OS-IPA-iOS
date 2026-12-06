@@ -5480,7 +5480,6 @@ struct CloudRefreshableScrollView<Content: View>: View {
     let onRefresh: () async -> Void
     @ViewBuilder let content: () -> Content
 
-    @State private var pullDistance: CGFloat = 0
     @State private var maxRawPull: CGFloat = 0
     @State private var isDragging = false
     @State private var isRefreshing = false
@@ -5521,34 +5520,31 @@ struct CloudRefreshableScrollView<Content: View>: View {
             }
         }
         .coordinateSpace(name: "BORARefreshScroll")
-        .animation(.interactiveSpring(response: 0.40, dampingFraction: 0.86), value: refreshHeaderHeight)
         .onPreferenceChange(CloudRefreshOffsetPreferenceKey.self) { value in
             isAtTop = value >= -1
-            if !isDragging {
-                pullDistance = max(0, min(headerHeight, value * pullResistance))
-            }
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 24)
                 .onChanged { gesture in
+                    // Leave ordinary scrolling entirely to SwiftUI/UIKit. Only
+                    // observe a deliberate downward pull that starts at the top.
+                    guard !isRefreshing,
+                          isAtTop,
+                          gesture.translation.height > 0,
+                          abs(gesture.translation.height) > abs(gesture.translation.width) * 1.15 else { return }
+
                     if !isDragging {
                         isDragging = true
-                        dragStartedAtTop = isAtTop
+                        dragStartedAtTop = true
                         maxRawPull = 0
                     }
-
-                    // Ignore horizontal swipes and gestures that began below the top.
-                    guard dragStartedAtTop,
-                          gesture.translation.height > 0,
-                          abs(gesture.translation.height) > abs(gesture.translation.width) * 1.15,
-                          !isRefreshing else { return }
+                    guard dragStartedAtTop else { return }
 
                     let raw = max(0, gesture.translation.height)
                     maxRawPull = max(maxRawPull, raw)
 
-                    // Stronger resistance: the user must deliberately pull much farther.
+                    // Track the finger directly; animate only when the pull ends.
                     let dampedPull = min(headerHeight, raw * pullResistance)
-                    pullDistance = dampedPull
                     refreshHeaderHeight = dampedPull > 0 ? max(26, dampedPull) : 0
 
                     if raw >= triggerDistance && !didTriggerPullHaptic {
@@ -5559,6 +5555,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     }
                 }
                 .onEnded { _ in
+                    guard isDragging else { return }
                     let shouldRefresh = dragStartedAtTop &&
                         maxRawPull >= triggerDistance && !isRefreshing
                     isDragging = false
@@ -5570,7 +5567,6 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     } else {
                         withAnimation(.interactiveSpring(response: 0.46, dampingFraction: 0.88)) {
                             refreshHeaderHeight = 0
-                            pullDistance = 0
                             maxRawPull = 0
                             didTriggerPullHaptic = false
                         }
@@ -5601,7 +5597,6 @@ struct CloudRefreshableScrollView<Content: View>: View {
         }
         try? await Task.sleep(nanoseconds: 360_000_000)
         isRefreshing = false
-        pullDistance = 0
         maxRawPull = 0
         didTriggerPullHaptic = false
     }
