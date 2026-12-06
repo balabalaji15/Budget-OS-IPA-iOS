@@ -3912,8 +3912,8 @@ struct BudgetOSRootView: View {
             }
         }
         .onChange(of: tab) { _, newTab in
-            // Retain only the outgoing screen briefly for the 200 ms cross-fade.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            // Keep the outgoing screen mounted until the directional spring slide finishes.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
                 if tab == newTab { previousTab = newTab }
             }
         }
