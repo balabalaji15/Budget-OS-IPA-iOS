@@ -3540,6 +3540,11 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .home || previousTab == .home) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .overlay {
+                                        if previousTab == .home && tab != .home {
+                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
+                                        }
+                                    }
                                     .allowsHitTesting(tab == .home)
                                     .accessibilityHidden(tab != .home)
 
@@ -3547,6 +3552,11 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .budget ? 0 : (tabOrder(.budget) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .budget || previousTab == .budget) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .overlay {
+                                        if previousTab == .budget && tab != .budget {
+                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
+                                        }
+                                    }
                                     .allowsHitTesting(tab == .budget)
                                     .accessibilityHidden(tab != .budget)
 
@@ -3554,6 +3564,11 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .spending ? 0 : (tabOrder(.spending) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .spending || previousTab == .spending) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .overlay {
+                                        if previousTab == .spending && tab != .spending {
+                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
+                                        }
+                                    }
                                     .allowsHitTesting(tab == .spending)
                                     .accessibilityHidden(tab != .spending)
 
@@ -3561,6 +3576,11 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .netWorth ? 0 : (tabOrder(.netWorth) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .netWorth || previousTab == .netWorth) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .overlay {
+                                        if previousTab == .netWorth && tab != .netWorth {
+                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
+                                        }
+                                    }
                                     .allowsHitTesting(tab == .netWorth)
                                     .accessibilityHidden(tab != .netWorth)
                             }
@@ -8564,6 +8584,28 @@ struct MoreFeaturesScreen: View {
 }
 
 // MARK: - Reusable native components
+
+private struct TabExitEdgeFade: View {
+    let edge: Edge
+    var body: some View {
+        GeometryReader { proxy in
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .frame(width: min(58, proxy.size.width * 0.16))
+                .overlay {
+                    LinearGradient(
+                        colors: edge == .leading ? [.white.opacity(0.42), .clear] : [.clear, .white.opacity(0.42)],
+                        startPoint: edge == .leading ? .leading : .trailing,
+                        endPoint: edge == .leading ? .trailing : .leading
+                    )
+                }
+                .blur(radius: 13)
+                .opacity(0.72)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .leading ? .leading : .trailing)
+        }
+        .allowsHitTesting(false)
+    }
+}
 
 private struct BottomDockBlur: UIViewRepresentable {
     let style: UIBlurEffect.Style
