@@ -3552,11 +3552,13 @@ struct BudgetOSRootView: View {
                             }
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
-                            .animation(.spring(response: 0.42, dampingFraction: 0.88), value: tab)
+                            .animation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2), value: tab)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                        bottomDock
+                        .overlay(alignment: .bottom) {
+                            bottomDock
+                                .padding(.bottom, 8)
+                        }
                     }
                 }
             } else {
@@ -3764,7 +3766,7 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        BottomDockBlur(style: .systemUltraThinMaterialDark)
+                        BottomDockBlur(style: .systemThinMaterialDark)
                             .clipShape(Capsule())
                     }
                     .contentShape(Capsule())
@@ -3778,7 +3780,7 @@ struct BudgetOSRootView: View {
                                 let destination = BudgetTab.allCases[index]
                                 if tab != destination {
                                     tabTransitionEdge = tabOrder(destination) > tabOrder(tab) ? .trailing : .leading
-                                    withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                                    withAnimation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2)) {
                                         tab = destination
                                     }
                                     UISelectionFeedbackGenerator().selectionChanged()
@@ -3822,7 +3824,7 @@ struct BudgetOSRootView: View {
                 UISelectionFeedbackGenerator().selectionChanged()
                 tabTransitionEdge = tabOrder(value) > tabOrder(tab) ? .trailing : .leading
             }
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { tab = value }
+            withAnimation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2)) { tab = value }
         } label: {
             VStack(spacing: 5) {
                 Image(systemName: value.symbol).font(.system(size: 20, weight: .semibold))
