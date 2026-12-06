@@ -8769,13 +8769,20 @@ struct NativeCardModifier: ViewModifier {
         content
             .background {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(AppPalette.isPureBlackTheme ? Color(hex: 0x050507) : Color.clear)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+                        if !AppPalette.isPureBlackTheme {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                }
+                        }
                     }
             }
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppPalette.stroke.opacity(0.9), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppPalette.isPureBlackTheme ? Color.white.opacity(0.055) : AppPalette.stroke.opacity(0.9), lineWidth: 1))
     }
 }
 
