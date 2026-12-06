@@ -3721,32 +3721,21 @@ struct BudgetOSRootView: View {
                             .overlay(alignment: .bottom) {
                                 BottomDockBlur(style: .systemUltraThinMaterial)
                                     .frame(height: 176)
-                                    .opacity(0.58)
-                                    .overlay {
-                                        LinearGradient(
-                                            colors: [
-                                                AppPalette.purple.opacity(AppPalette.isLightTheme ? 0.035 : 0.085),
-                                                AppPalette.lavender.opacity(AppPalette.isLightTheme ? 0.025 : 0.055),
-                                                AppPalette.purple.opacity(AppPalette.isLightTheme ? 0.045 : 0.095)
-                                            ],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                        .allowsHitTesting(false)
-                                    }
+                                    .opacity(0.34)
                                     .mask {
                                         LinearGradient(
                                             stops: [
                                                 .init(color: .clear, location: 0),
-                                                .init(color: .white.opacity(0.10), location: 0.22),
-                                                .init(color: .white.opacity(0.38), location: 0.52),
-                                                .init(color: .white.opacity(0.72), location: 0.78),
-                                                .init(color: .white, location: 1)
+                                                .init(color: .white.opacity(0.08), location: 0.24),
+                                                .init(color: .white.opacity(0.24), location: 0.55),
+                                                .init(color: .white.opacity(0.42), location: 0.82),
+                                                .init(color: .white.opacity(0.30), location: 1)
                                             ],
                                             startPoint: .top,
                                             endPoint: .bottom
                                         )
                                     }
+                                    .ignoresSafeArea(edges: .bottom)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -3790,7 +3779,7 @@ struct BudgetOSRootView: View {
             }
             if quickActionPressing {
                 QuickAddIconRail(selectedIndex: quickActionSelectedIndex)
-                    .frame(width: 190)
+                     .frame(width: 58, alignment: .trailing)
                     .padding(.trailing, 17)
                     .padding(.bottom, 126)
                     .transition(.scale(scale: 0.88, anchor: .bottomTrailing).combined(with: .opacity))
@@ -3974,9 +3963,9 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        Capsule().fill(AppPalette.purple.opacity(AppPalette.isLightTheme ? 0.045 : 0.075))
+                        Capsule().fill(Color.gray.opacity(AppPalette.isLightTheme ? 0.10 : 0.075))
                     }
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)).interactive(), in: Capsule())
+                    .glassEffect(.regular.tint(Color.gray.opacity(0.10)).interactive(), in: Capsule())
                     .contentShape(Capsule())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
@@ -4022,7 +4011,7 @@ struct BudgetOSRootView: View {
                 }
                 .buttonStyle(.plain)
                 .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.22)
+                    LongPressGesture(minimumDuration: 0.12)
                         .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
                         .onChanged { value in
                             guard case .second(true, let drag) = value, let drag else { return }
@@ -6610,11 +6599,19 @@ struct NetWorthScreen: View {
                                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(RadialGradient(colors: [Color(hex: 0x12D5F2).opacity(0.28), .clear],
-                                             center: .topLeading, startRadius: 0, endRadius: 180))
+                        .fill(LinearGradient(
+                            colors: [
+                                AppPalette.purple.opacity(0.10),
+                                AppPalette.lavender.opacity(0.07),
+                                AppPalette.purple.opacity(0.10)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ))
                 }
         }
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.22), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
