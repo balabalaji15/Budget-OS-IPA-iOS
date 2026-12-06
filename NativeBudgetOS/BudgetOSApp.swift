@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 import LocalAuthentication
 import Charts
 import UniformTypeIdentifiers
@@ -36,7 +35,6 @@ struct BudgetOSNativeApp: App {
 final class BoraNotificationCenter {
     static let shared = BoraNotificationCenter()
     private let center = UNUserNotificationCenter.current()
-    private var transactionAudioPlayer: AVAudioPlayer?
 
     private init() {
         center.delegate = self
@@ -96,22 +94,6 @@ final class BoraNotificationCenter {
             appendU32(UInt32(sampleRate)); appendU32(UInt32(sampleRate * 2)); appendU16(2); appendU16(16)
             wav.append(contentsOf: Array("data".utf8)); appendU32(UInt32(pcm.count)); wav.append(pcm)
             try? wav.write(to: destination, options: .atomic)
-        }
-    }
-
-    func playTransactionSound(type: String, settings: [String: Any]) {
-        guard settings["alertSound"] as? String != "None" else { return }
-        prepareCustomSounds()
-        let toneName = type == "expense" ? "Spend" : "MoneyAdded"
-        let soundsDirectory = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Sounds", isDirectory: true)
-        let soundURL = soundsDirectory.appendingPathComponent("BORA-\(toneName).wav")
-        do {
-            transactionAudioPlayer = try AVAudioPlayer(contentsOf: soundURL)
-            transactionAudioPlayer?.prepareToPlay()
-            transactionAudioPlayer?.play()
-        } catch {
-            // The transaction is still saved if audio playback is unavailable.
         }
     }
 
@@ -377,7 +359,6 @@ final class BudgetStore: ObservableObject {
         db["entries"] = rows
         persist()
         let settings = db["settings"] as? [String: Any] ?? [:]
-        BoraNotificationCenter.shared.playTransactionSound(type: type, settings: settings)
         BoraNotificationCenter.shared.postTransaction(type: type, amount: amount, category: category, settings: settings)
         if type == "expense" {
             let matching = categories.first { ($0["name"] as? String) == category }
@@ -9430,6 +9411,13 @@ struct ImportBoraBankSMSIntent: AppIntent {
         let result = BoraBankSMSImporter.importMessage(bankMessage)
         if result.hasPrefix("Imported expense") || result.hasPrefix("Imported income") {
             let type = result.hasPrefix("Imported expense") ? "expense" : "income"
+            let amount: Double = {
+                guard let symbolRange = bankMessage.range(of: "₹") else { return 0 }
+                let afterSymbol = bankMessage[symbolRange.upperBound...]
+                let numeric = String(afterSymbol.prefix { $0.isNumber || $0 == "," || $0 == "." })
+                    .replacingOccurrences(of: ",", with: "")
+                return Double(numeric) ?? 0
+            }()
             await MainActor.run {
                 let defaults = UserDefaults.standard
                 var settings: [String: Any] = [:]
@@ -9437,7 +9425,10 @@ struct ImportBoraBankSMSIntent: AppIntent {
                    let db = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
                     settings = db["settings"] as? [String: Any] ?? [:]
                 }
-                BoraNotificationCenter.shared.playTransactionSound(type: type, settings: settings)
+                if amount > 0 {
+                    let category = result.components(separatedBy: " · ").last?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? "Other"
+                    BoraNotificationCenter.shared.postTransaction(type: type, amount: amount, category: category, settings: settings)
+                }
             }
         }
         return .result(dialog: IntentDialog(stringLiteral: result))
