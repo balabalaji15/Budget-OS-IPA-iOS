@@ -2152,7 +2152,39 @@ struct QuickAddMenuScreen: View {
 
 
 
-private struct QuickAddFloatingMenu: View {
+private private struct QuickAddIconRail: View {
+    let selectedIndex: Int
+    private let items: [(String, Color)] = [
+        ("arrow.down.to.line", AppPalette.green),
+        ("arrow.up.to.line", AppPalette.pink),
+        ("square.grid.2x2", AppPalette.lavender),
+        ("calendar", Color(hex: 0x48C7F2)),
+        ("square.stack.3d.up.fill", AppPalette.purple)
+    ]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(items.indices, id: \.self) { index in
+                Image(systemName: items[index].0)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(items[index].1)
+                    .frame(width: 46, height: 46)
+                    .background(items[index].1.opacity(index == selectedIndex ? 0.28 : 0.14),
+                                in: Circle())
+                    .overlay(Circle().stroke(items[index].1.opacity(index == selectedIndex ? 0.8 : 0.28),
+                                              lineWidth: index == selectedIndex ? 1.5 : 1))
+                    .scaleEffect(index == selectedIndex ? 1.14 : 1)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.72), value: selectedIndex)
+            }
+        }
+        .padding(7)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+    }
+}
+
+struct QuickAddFloatingMenu: View {
     let onSelect: (NativeSheet) -> Void
 
     var body: some View {
@@ -3529,6 +3561,8 @@ struct BudgetOSRootView: View {
     @State private var showDashboardEditor = false
     @State private var showAccountSheet = false
     @State private var showQuickAdd = false
+    @State private var quickActionPressing = false
+    @State private var quickActionSelectedIndex = 4
     @State private var isLocked = false
     @State private var didApplyInitialLock = false
     @State private var showLaunchSplash = true
@@ -3706,11 +3740,8 @@ struct BudgetOSRootView: View {
                                 showQuickAdd = false
                             }
                         }
-
                     QuickAddFloatingMenu { selected in
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                            showQuickAdd = false
-                        }
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { showQuickAdd = false }
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 180_000_000)
                             sheet = selected
@@ -3722,6 +3753,14 @@ struct BudgetOSRootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 .zIndex(40)
+            }
+            if quickActionPressing {
+                QuickAddIconRail(selectedIndex: quickActionSelectedIndex)
+                    .padding(.trailing, 17)
+                    .padding(.bottom, 126)
+                    .transition(.scale(scale: 0.82, anchor: .bottomTrailing).combined(with: .opacity))
+                    .zIndex(45)
+                    .allowsHitTesting(false)
             }
         }
         .sheet(item: $sheet) { item in
@@ -3947,7 +3986,32 @@ struct BudgetOSRootView: View {
                         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.2)).interactive(), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Add new")
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.28)
+                        .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+                        .onChanged { value in
+                            guard case .second(true, let drag) = value else { return }
+                            if !quickActionPressing {
+                                showQuickAdd = false
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            }
+                            let index = Int(round((drag.translation.width + 216) / 54))
+                            quickActionSelectedIndex = min(max(index, 0), 4)
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                quickActionPressing = true
+                            }
+                        }
+                        .onEnded { value in
+                            guard case .second(true, let drag) = value else {
+                                quickActionPressing = false
+                                return
+                            }
+                            let index = min(max(Int(round((drag.translation.width + 216) / 54)), 0), 4)
+                            quickActionPressing = false
+                            openQuickAction(index)
+                        }
+                )
+                .accessibilityLabel("Add new. Tap for actions or hold and drag to choose an action.")
             }
             .padding(.horizontal, 12)
             .padding(.top, 7)
@@ -3983,6 +4047,13 @@ struct BudgetOSRootView: View {
         .buttonStyle(.plain)
     }
 
+
+    private func openQuickAction(_ index: Int) {
+        let actions: [NativeSheet] = [.income, .expense, .category, .bill, .destination(.accountsHoldings)]
+        guard actions.indices.contains(index) else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        sheet = actions[index]
+    }
 
     private func tabOrder(_ value: BudgetTab) -> Int {
         switch value {
