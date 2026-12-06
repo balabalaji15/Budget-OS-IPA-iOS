@@ -3695,9 +3695,9 @@ private struct BoraAmbientBackdrop: View {
                 // Shared BORA top ambience: intentionally independent of the selected accent theme.
                 LinearGradient(
                     stops: [
-                        .init(color: Color(hex: 0x13090D), location: 0),
-                        .init(color: Color(hex: 0x1A0D1D), location: 0.28),
-                        .init(color: Color(hex: 0x110912).opacity(0.88), location: 0.62),
+                        .init(color: Color(hex: 0x13090D).opacity(0.5), location: 0),
+                        .init(color: Color(hex: 0x1A0D1D).opacity(0.5), location: 0.28),
+                        .init(color: Color(hex: 0x110912).opacity(0.44), location: 0.62),
                         .init(color: .clear, location: 1)
                     ],
                     startPoint: .top,
@@ -3707,13 +3707,25 @@ private struct BoraAmbientBackdrop: View {
                 .frame(maxHeight: .infinity, alignment: .top)
 
                 RadialGradient(
-                    colors: [Color(hex: 0x3A1748).opacity(0.16), .clear],
+                    colors: [Color(hex: 0x3A1748).opacity(0.08), .clear],
                     center: .topTrailing,
                     startRadius: 0,
                     endRadius: 390
                 )
                 .frame(height: min(420, proxy.size.height * 0.36))
                 .frame(maxHeight: .infinity, alignment: .top)
+
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: Color(hex: 0x110912).opacity(0.22), location: 0.48),
+                        .init(color: Color(hex: 0x1A0D1D).opacity(0.5), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: min(360, proxy.size.height * 0.32))
+                .frame(maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
