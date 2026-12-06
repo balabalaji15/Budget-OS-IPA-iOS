@@ -8,6 +8,7 @@ import AuthenticationServices
 import CryptoKit
 import Security
 import UserNotifications
+import AVFoundation
 import AppIntents
 import AppIntents
 
@@ -128,7 +129,27 @@ final class BoraNotificationCenter {
         center.add(request)
     }
 
+    private var transactionAudioPlayer: AVAudioPlayer?
+
+    private func playTransactionSound(type: String) {
+        guard type == "income" || type == "expense" else { return }
+        let resourceName = type == "income" ? "Mony in" : "mony out"
+        guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mp3") else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.ambient, options: [.mixWithOthers])
+            try session.setActive(true)
+            transactionAudioPlayer?.stop()
+            transactionAudioPlayer = try AVAudioPlayer(contentsOf: url)
+            transactionAudioPlayer?.prepareToPlay()
+            transactionAudioPlayer?.play()
+        } catch {
+            // Keep transaction saving successful even if audio playback is unavailable.
+        }
+    }
+
     func postTransaction(type: String, amount: Double, category: String, settings: [String: Any]) {
+        playTransactionSound(type: type)
         guard settings["notificationsEnabled"] as? Bool ?? false,
               settings["transactionAlerts"] as? Bool ?? false else { return }
         let content = UNMutableNotificationContent()
