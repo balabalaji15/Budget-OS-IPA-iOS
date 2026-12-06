@@ -4303,9 +4303,14 @@ struct DashboardScreen: View {
             }
             .frame(maxWidth: .infinity).frame(height: 84)
             .padding(.horizontal, 4)
-            .background(AppPalette.card.opacity(0.78), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.stroke, lineWidth: 1))
-            .glassEffect(.regular.tint(tint.opacity(0.09)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(
+                AppPalette.isPureBlackTheme ? Color(hex: 0x08090D) : AppPalette.card.opacity(0.78),
+                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(tint.opacity(AppPalette.isPureBlackTheme ? 0.18 : 0.12), lineWidth: 1)
+            )
         }.buttonStyle(.plain)
     }
 
