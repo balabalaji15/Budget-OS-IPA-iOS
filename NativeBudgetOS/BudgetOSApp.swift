@@ -4000,7 +4000,7 @@ struct BudgetOSRootView: View {
                                 showQuickAdd = false
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             }
-                            let index = Int(round(4 + drag.translation.height / 54))
+                            let index = Int(round(4 + (drag.translation.height + 95) / 53))
                             quickActionSelectedIndex = min(max(index, 0), 4)
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                                 quickActionPressing = true
@@ -4011,7 +4011,7 @@ struct BudgetOSRootView: View {
                                 quickActionPressing = false
                                 return
                             }
-                            let index = min(max(Int(round(4 + drag.translation.height / 54)), 0), 4)
+                            let index = min(max(Int(round(4 + (drag.translation.height + 95) / 53)), 0), 4)
                             quickActionPressing = false
                             openQuickAction(index)
                         }
