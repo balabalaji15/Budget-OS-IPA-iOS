@@ -235,7 +235,7 @@ final class BoraNotificationCenter: NSObject {
         content.body = "\(category): \(money(amount))"
         content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
         let request = UNNotificationRequest(
-            identifier: "bora.bank.transaction.\\(UUID().uuidString)",
+            identifier: "bora.bank.transaction.\(UUID().uuidString)",
             content: content,
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
         )
