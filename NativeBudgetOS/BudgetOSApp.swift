@@ -3404,6 +3404,29 @@ struct BudgetOSRootView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @State private var tab: BudgetTab = .home
     @State private var tabTransitionEdge: Edge = .trailing
+    @AppStorage("bora.dock.order") private var dockOrderRaw = "Home|Budget|Spending|Net Worth"
+
+    private var orderedDockTabs: [BudgetTab] {
+        let saved = dockOrderRaw.split(separator: "|").compactMap { BudgetTab(rawValue: String($0)) }
+        let unique = saved.reduce(into: [BudgetTab]()) { result, item in
+            if !result.contains(item) { result.append(item) }
+        }
+        return unique + BudgetTab.allCases.filter { !unique.contains($0) }
+    }
+
+    private func moveDockTab(_ dragged: BudgetTab, before target: BudgetTab) {
+        guard dragged != target else { return }
+        var order = orderedDockTabs
+        guard let sourceIndex = order.firstIndex(of: dragged),
+              let targetIndex = order.firstIndex(of: target) else { return }
+        order.remove(at: sourceIndex)
+        let insertionIndex = order.firstIndex(of: target) ?? min(targetIndex, order.count)
+        order.insert(dragged, at: insertionIndex)
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+            dockOrderRaw = order.map(\.rawValue).joined(separator: "|")
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
     @State private var sheet: NativeSheet?
     @State private var showMore = false
     @State private var showDashboardEditor = false
@@ -3736,10 +3759,17 @@ struct BudgetOSRootView: View {
         GlassEffectContainer(spacing: 18) {
             HStack(spacing: 11) {
                 HStack(spacing: 2) {
-                    dockButton(.home)
-                    dockButton(.budget)
-                    dockButton(.spending)
-                    dockButton(.netWorth)
+                    ForEach(orderedDockTabs, id: \.self) { item in
+                        dockButton(item)
+                            .draggable(item.rawValue)
+                            .dropDestination(for: String.self) { items, _ in
+                                guard let raw = items.first,
+                                      let dragged = BudgetTab(rawValue: raw) else { return false }
+                                moveDockTab(dragged, before: item)
+                                return true
+                            }
+                            .accessibilityHint("Long press and drag to rearrange this tab")
+                    }
                 }
                 .padding(5)
                 .background(AppPalette.card.opacity(0.55), in: Capsule())
