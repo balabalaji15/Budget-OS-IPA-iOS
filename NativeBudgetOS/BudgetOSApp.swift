@@ -225,6 +225,25 @@ final class BoraNotificationCenter: NSObject {
         center.add(request)
     }
 
+    // Await delivery registration so a Shortcuts automation can finish only after
+    // iOS has accepted the bank-transaction notification request.
+    func postImportedBankTransaction(type: String, amount: Double, category: String, settings: [String: Any]) async {
+        guard settings["notificationsEnabled"] as? Bool ?? false,
+              settings["transactionAlerts"] as? Bool ?? false else { return }
+        let content = UNMutableNotificationContent()
+        content.title = type == "expense" ? "Bank expense detected" : "Bank credit detected"
+        content.body = "\(category): \(money(amount))"
+        content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
+        let request = UNNotificationRequest(
+            identifier: "bora.bank.transaction.\\(UUID().uuidString)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        )
+        do { try await center.add(request) } catch {
+            // The imported transaction remains saved; iOS notification settings may block delivery.
+        }
+    }
+
     func postBudgetAlert(category: String, spent: Double, limit: Double, settings: [String: Any]) {
         guard settings["notificationsEnabled"] as? Bool ?? false,
               settings["budgetAlerts"] as? Bool ?? false, limit > 0, spent >= limit else { return }
@@ -2569,7 +2588,7 @@ struct NotificationSettingsScreen: View {
                     VStack(alignment: .leading, spacing: 10) {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Connect with Apple Shortcuts").font(.system(size: 12, weight: .semibold))
-                            Text("BORA's Import Bank Message action is available to Shortcuts after this app is installed. Tap below to open Shortcuts and add it to a Message automation.")
+                            Text("Create a Personal Automation in Shortcuts: choose Message, set the sender filter if needed, select Run Immediately, pass Message Content into BORA's Import Bank Message action, then save. BORA can import and notify without opening its interface.")
                                 .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                         }
                         Button {
@@ -2589,7 +2608,7 @@ struct NotificationSettingsScreen: View {
                             .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x5424C8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
                         }
                         .buttonStyle(.plain)
-                        Text("iOS does not let apps silently create or enable personal Message automations. You approve the automation once in Shortcuts; BORA handles importing messages after that.")
+                        Text("When the automation runs, BORA saves the transaction locally and requests its notification. When you next open BORA, the saved transaction appears automatically. iOS may restrict automations or notification delivery based on your device settings.")
                             .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                     }
                     .padding(12)
@@ -9501,17 +9520,17 @@ struct ImportBoraBankSMSIntent: AppIntent {
                     .replacingOccurrences(of: ",", with: "")
                 return Double(numeric) ?? 0
             }()
-            await MainActor.run {
+            let settings: [String: Any] = await MainActor.run {
                 let defaults = UserDefaults.standard
-                var settings: [String: Any] = [:]
-                if let data = defaults.data(forKey: "budgetos-local-v1"),
-                   let db = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-                    settings = db["settings"] as? [String: Any] ?? [:]
-                }
-                if amount > 0 {
-                    let category = result.components(separatedBy: " · ").last?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? "Other"
-                    BoraNotificationCenter.shared.postTransaction(type: type, amount: amount, category: category, settings: settings)
-                }
+                guard let data = defaults.data(forKey: "budgetos-local-v1"),
+                      let db = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
+                return db["settings"] as? [String: Any] ?? [:]
+            }
+            if amount > 0 {
+                let category = result.components(separatedBy: " · ").last?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) ?? "Other"
+                await BoraNotificationCenter.shared.postImportedBankTransaction(
+                    type: type, amount: amount, category: category, settings: settings
+                )
             }
         }
         return .result(dialog: IntentDialog(stringLiteral: result))
