@@ -3549,21 +3549,22 @@ struct BudgetOSRootView: View {
 
                         bottomDock
                             .background {
-                                Rectangle()
-                                    .fill(.ultraThinMaterial)
+                                BottomDockBlur(style: .systemUltraThinMaterial)
                                     .mask {
                                         LinearGradient(
                                             stops: [
                                                 .init(color: .clear, location: 0.00),
-                                                .init(color: .white.opacity(0.18), location: 0.18),
-                                                .init(color: .white.opacity(0.62), location: 0.62),
-                                                .init(color: .white, location: 1.00)
+                                                .init(color: .white.opacity(0.22), location: 0.20),
+                                                .init(color: .white.opacity(0.48), location: 0.58),
+                                                .init(color: .white.opacity(0.76), location: 0.86),
+                                                .init(color: .white.opacity(0.88), location: 1.00)
                                             ],
                                             startPoint: .top,
                                             endPoint: .bottom
                                         )
                                     }
                                     .ignoresSafeArea(edges: .bottom)
+                                    .allowsHitTesting(false)
                             }
                     }
                 }
@@ -8546,6 +8547,24 @@ struct MoreFeaturesScreen: View {
 }
 
 // MARK: - Reusable native components
+
+private struct BottomDockBlur: UIViewRepresentable {
+    let style: UIBlurEffect.Style
+
+    func makeUIView(context: Context) -> UIVisualEffectView {
+        let view = UIVisualEffectView(effect: UIBlurEffect(style: style))
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIVisualEffectView, context: Context) {
+        if view.effect == nil {
+            view.effect = UIBlurEffect(style: style)
+        }
+        view.backgroundColor = .clear
+    }
+}
 
 struct BrandMark: View {
     var body: some View {
