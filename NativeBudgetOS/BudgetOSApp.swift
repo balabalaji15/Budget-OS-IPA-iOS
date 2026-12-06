@@ -3729,10 +3729,8 @@ struct BudgetOSRootView: View {
     @State private var showMore = false
     @State private var showDashboardEditor = false
     @State private var showAccountSheet = false
-    @State private var showQuickAdd = false
     @State private var quickActionPressing = false
     @State private var quickActionSelectedIndex = 4
-    @State private var didUseQuickActionHold = false
     @State private var isLocked = false
     @State private var didApplyInitialLock = false
     @State private var showLaunchSplash = true
@@ -3939,30 +3937,6 @@ struct BudgetOSRootView: View {
             }
         }
         .overlay {
-            if showQuickAdd {
-                ZStack(alignment: .bottomTrailing) {
-                    Rectangle()
-                        .fill(.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
-                                showQuickAdd = false
-                            }
-                        }
-                    QuickAddFloatingMenu { selected in
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { showQuickAdd = false }
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 180_000_000)
-                            sheet = selected
-                        }
-                    }
-                    .frame(width: 190)
-                    .padding(.trailing, 17)
-                    .padding(.bottom, 126)
-                    .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.94, anchor: .bottomTrailing)))
-                }
-                .zIndex(40)
-            }
             if quickActionPressing {
                 QuickAddIconRail(selectedIndex: quickActionSelectedIndex)
                     // Keep the circular action rail directly above and centered
@@ -4182,14 +4156,7 @@ struct BudgetOSRootView: View {
                 }
                 .frame(height: 66)
 
-                Button {
-                    if didUseQuickActionHold {
-                        didUseQuickActionHold = false
-                        return
-                    }
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.spring(response: 0.48, dampingFraction: 0.78)) { showQuickAdd = true }
-                } label: {
+                Button {} label: {
                     Image(systemName: "plus")
                         .font(.system(size: 25, weight: .semibold))
                         .foregroundStyle(.white)
@@ -4210,8 +4177,6 @@ struct BudgetOSRootView: View {
                         .onChanged { value in
                             guard case .second(true, let drag) = value, let drag else { return }
                             if !quickActionPressing {
-                                didUseQuickActionHold = true
-                                showQuickAdd = false
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             }
                             let index = Int(round(4 + (drag.translation.height + 95) / 53))
@@ -4230,7 +4195,7 @@ struct BudgetOSRootView: View {
                             openQuickAction(index)
                         }
                 )
-                .accessibilityLabel("Add new. Tap for actions or hold and drag to choose an action.")
+                .accessibilityLabel("Hold and drag upward to choose an action.")
             }
             .padding(.horizontal, 12)
             .padding(.top, 7)
