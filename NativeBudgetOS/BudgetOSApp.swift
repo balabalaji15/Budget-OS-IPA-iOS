@@ -3548,7 +3548,37 @@ struct BudgetOSRootView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
-                            .background { AppPalette.background.ignoresSafeArea(edges: .bottom) }
+                            .background {
+                                VStack(spacing: 0) {
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: AppPalette.background.opacity(0.00), location: 0.00),
+                                            .init(color: AppPalette.background.opacity(0.34), location: 0.24),
+                                            .init(color: AppPalette.background.opacity(0.76), location: 0.62),
+                                            .init(color: AppPalette.background.opacity(0.94), location: 1.00)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                    .overlay {
+                                        Rectangle()
+                                            .fill(.ultraThinMaterial)
+                                            .mask {
+                                                LinearGradient(
+                                                    stops: [
+                                                        .init(color: .clear, location: 0.00),
+                                                        .init(color: .white.opacity(0.30), location: 0.25),
+                                                        .init(color: .white.opacity(0.82), location: 0.70),
+                                                        .init(color: .white, location: 1.00)
+                                                    ],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                )
+                                            }
+                                    }
+                                }
+                                .ignoresSafeArea(edges: .bottom)
+                            }
                     }
                 }
             } else {
@@ -3755,9 +3785,7 @@ struct BudgetOSRootView: View {
                         }
                     }
                     .padding(5)
-                    .background(AppPalette.card.opacity(0.55), in: Capsule())
-                    .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.8), lineWidth: 1))
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)), in: Capsule())
+                    .background(.clear, in: Capsule())
                     .contentShape(Capsule())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
@@ -3824,9 +3852,7 @@ struct BudgetOSRootView: View {
             .frame(height: 56)
             .background {
                 if tab == value {
-                    Capsule().fill(AppPalette.purple.opacity(0.18))
-                        .overlay(Capsule().stroke(AppPalette.lavender.opacity(0.28), lineWidth: 1))
-                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.32)).interactive(), in: Capsule())
+                    Capsule().fill(AppPalette.purple.opacity(0.20))
                         .matchedGeometryEffect(id: "bora.selected.tab", in: dockNamespace)
                 }
             }
