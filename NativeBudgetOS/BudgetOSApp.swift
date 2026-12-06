@@ -3545,6 +3545,14 @@ private struct BoraAmbientBackdrop: View {
                     RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.03), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
                     RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.018), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 410)
                 }
+                LinearGradient(
+                    colors: [AppPalette.purple.opacity(0.10), AppPalette.purple.opacity(0.035), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: min(420, proxy.size.height * 0.38))
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
             }.frame(width: proxy.size.width, height: proxy.size.height)
         }
     }
@@ -3678,13 +3686,15 @@ struct BudgetOSRootView: View {
                         .background(.clear)
 
                         // Keep tab screens mounted to preserve scroll position and local state.
-                        // Switch with a short cached-screen cross-fade; no horizontal movement.
+                        // Directional spring slides keep the native tab navigation fluid.
                         GeometryReader { geometry in
                             ZStack {
                                 DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .opacity(tab == .home || previousTab == .home ? 1 : 0)
+                                    .offset(x: tabOffset(for: .home, width: geometry.size.width))
+                                    .scaleEffect(tab == .home ? 1 : (previousTab == .home ? 0.985 : 0.995))
                                     .zIndex(tab == .home ? 2 : (previousTab == .home ? 1 : 0))
                                     .allowsHitTesting(tab == .home)
                                     .accessibilityHidden(tab != .home)
@@ -3693,6 +3703,8 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .opacity(tab == .budget || previousTab == .budget ? 1 : 0)
+                                    .offset(x: tabOffset(for: .budget, width: geometry.size.width))
+                                    .scaleEffect(tab == .budget ? 1 : (previousTab == .budget ? 0.985 : 0.995))
                                     .zIndex(tab == .budget ? 2 : (previousTab == .budget ? 1 : 0))
                                     .allowsHitTesting(tab == .budget)
                                     .accessibilityHidden(tab != .budget)
@@ -3701,6 +3713,8 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .opacity(tab == .spending || previousTab == .spending ? 1 : 0)
+                                    .offset(x: tabOffset(for: .spending, width: geometry.size.width))
+                                    .scaleEffect(tab == .spending ? 1 : (previousTab == .spending ? 0.985 : 0.995))
                                     .zIndex(tab == .spending ? 2 : (previousTab == .spending ? 1 : 0))
                                     .allowsHitTesting(tab == .spending)
                                     .accessibilityHidden(tab != .spending)
@@ -3709,13 +3723,15 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .opacity(tab == .netWorth || previousTab == .netWorth ? 1 : 0)
+                                    .offset(x: tabOffset(for: .netWorth, width: geometry.size.width))
+                                    .scaleEffect(tab == .netWorth ? 1 : (previousTab == .netWorth ? 0.985 : 0.995))
                                     .zIndex(tab == .netWorth ? 2 : (previousTab == .netWorth ? 1 : 0))
                                     .allowsHitTesting(tab == .netWorth)
                                     .accessibilityHidden(tab != .netWorth)
                             }
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
-                            .animation(.easeOut(duration: 0.20), value: tab)
+                            .animation(.spring(response: 0.52, dampingFraction: 0.86, blendDuration: 0.18), value: tab)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .bottom) {
@@ -3940,13 +3956,9 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        BottomDockBlur(style: .systemChromeMaterialDark)
-                            .overlay {
-                                Capsule().fill(Color.black.opacity(0.16))
-                            }
-                            .clipShape(Capsule())
-                            .compositingGroup()
+                        Capsule().fill(Color.white.opacity(AppPalette.isLightTheme ? 0.28 : 0.07))
                     }
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.10)).interactive(), in: Capsule())
                     .contentShape(Capsule())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
@@ -4045,7 +4057,9 @@ struct BudgetOSRootView: View {
             .frame(height: 56)
             .background {
                 if tab == value {
-                    Capsule().fill(AppPalette.purple.opacity(0.20))
+                    Capsule()
+                        .fill(AppPalette.purple.opacity(0.12))
+                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.18)).interactive(), in: Capsule())
                         .matchedGeometryEffect(id: "bora.selected.tab", in: dockNamespace)
                 }
             }
@@ -4059,6 +4073,14 @@ struct BudgetOSRootView: View {
         guard actions.indices.contains(index) else { return }
         UISelectionFeedbackGenerator().selectionChanged()
         sheet = actions[index]
+    }
+
+    private func tabOffset(for screen: BudgetTab, width: CGFloat) -> CGFloat {
+        if screen == tab { return 0 }
+        if screen == previousTab {
+            return tabTransitionEdge == .trailing ? -width : width
+        }
+        return tabOrder(screen) > tabOrder(tab) ? width : -width
     }
 
     private func tabOrder(_ value: BudgetTab) -> Int {
