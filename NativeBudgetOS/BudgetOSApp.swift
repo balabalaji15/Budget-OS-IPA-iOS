@@ -5206,12 +5206,12 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var dragStartedAtTop = false
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // Refresh only after a clearly intentional, long downward pull.
-    // Higher distance + stronger resistance prevents accidental refreshes.
-    private let triggerDistance: CGFloat = 420
-    private let headerHeight: CGFloat = 132
-    private let refreshingHeaderHeight: CGFloat = 184
-    private let pullResistance: CGFloat = 0.28
+    // Keep the pull indicator compact and let it follow the finger gently.
+    // A deliberate pull is still required, but the UI should move only a little.
+    private let triggerDistance: CGFloat = 360
+    private let headerHeight: CGFloat = 46
+    private let refreshingHeaderHeight: CGFloat = 76
+    private let pullResistance: CGFloat = 0.12
 
     var body: some View {
         ScrollView(showsIndicators: false) {
