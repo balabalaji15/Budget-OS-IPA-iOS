@@ -52,6 +52,7 @@ final class BoraNotificationCenter {
     private func notificationSound(_ choice: String) -> UNNotificationSound? {
         guard choice != "None" else { return nil }
         guard choice != "Default" else { return .default }
+        prepareCustomSounds()
         let fileName = "BORA-\\(choice).wav"
         return UNNotificationSound(named: UNNotificationSoundName(fileName))
     }
@@ -74,7 +75,7 @@ final class BoraNotificationCenter {
             for (index, frequency) in frequencies.enumerated() {
                 for sample in 0..<segmentSamples {
                     let t = Double(sample) / Double(sampleRate)
-                    let fade = min(1.0, Double(sample) / 500.0, Double(segmentSamples - sample) / 900.0)
+                    let fade = min(1.0, min(Double(sample) / 500.0, Double(segmentSamples - sample) / 900.0))
                     let value = sin(2.0 * Double.pi * frequency * t) * max(0, fade) * 0.24
                     var frame = Int16(max(-1, min(1, value)) * Double(Int16.max)).littleEndian
                     withUnsafeBytes(of: &frame) { pcm.append(contentsOf: $0) }
