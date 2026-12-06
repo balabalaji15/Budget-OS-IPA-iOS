@@ -4837,7 +4837,7 @@ struct BudgetScreen: View {
                 .lineLimit(1).minimumScaleFactor(0.68)
         }
         .frame(width: 112, alignment: .leading)
-        .frame(minHeight: 66, alignment: .center)
+        .frame(minHeight: 0, alignment: .center)
     }
 
     private var byCategoryContent: some View {
