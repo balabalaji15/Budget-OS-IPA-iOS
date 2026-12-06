@@ -4316,12 +4316,19 @@ private struct SemiCircularGaugeArc: Shape {
     var progress: CGFloat
 
     func path(in rect: CGRect) -> Path {
+        // A true upper half-circle: consistent radius and symmetric endpoints.
+        let inset: CGFloat = 6
+        let radius = min((rect.width / 2) - inset, rect.height - inset)
+        guard radius > 0 else { return Path() }
+        let center = CGPoint(x: rect.midX, y: rect.maxY - inset)
         var arc = Path()
-        let start = CGPoint(x: rect.minX + rect.width * 0.045, y: rect.minY + rect.height * 0.84)
-        let end = CGPoint(x: rect.maxX - rect.width * 0.045, y: rect.minY + rect.height * 0.84)
-        let control = CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.30)
-        arc.move(to: start)
-        arc.addQuadCurve(to: end, control: control)
+        arc.addArc(
+            center: center,
+            radius: radius,
+            startAngle: .degrees(180),
+            endAngle: .degrees(0),
+            clockwise: false
+        )
         return arc.trimmedPath(from: 0, to: max(0, min(1, progress)))
     }
 }
