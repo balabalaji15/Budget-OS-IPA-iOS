@@ -3519,19 +3519,29 @@ struct BudgetOSRootView: View {
                         .padding(.bottom, 9)
                         .background(.clear)
 
-                        Group {
-                            switch tab {
-                            case .home: DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
-                            case .budget: BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
-                            case .spending: SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
-                            case .netWorth: NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
-                            }
+                        // Keep every main tab mounted so its local view state and scroll
+                        // position survive switching to another tab during this app session.
+                        ZStack {
+                            DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
+                                .opacity(tab == .home ? 1 : 0)
+                                .allowsHitTesting(tab == .home)
+                                .accessibilityHidden(tab != .home)
+
+                            BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
+                                .opacity(tab == .budget ? 1 : 0)
+                                .allowsHitTesting(tab == .budget)
+                                .accessibilityHidden(tab != .budget)
+
+                            SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
+                                .opacity(tab == .spending ? 1 : 0)
+                                .allowsHitTesting(tab == .spending)
+                                .accessibilityHidden(tab != .spending)
+
+                            NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
+                                .opacity(tab == .netWorth ? 1 : 0)
+                                .allowsHitTesting(tab == .netWorth)
+                                .accessibilityHidden(tab != .netWorth)
                         }
-                        .id(tab)
-                        .transition(.asymmetric(
-                            insertion: .move(edge: tabTransitionEdge).combined(with: .opacity),
-                            removal: .move(edge: tabTransitionEdge == .leading ? .trailing : .leading).combined(with: .opacity)
-                        ))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         bottomDock
