@@ -2200,52 +2200,54 @@ private struct QuickAddIconRail: View {
 
 struct QuickAddFloatingMenu: View {
     let onSelect: (NativeSheet) -> Void
+    @State private var selectedIndex: Int? = nil
 
     private let items: [(String, String, Color, NativeSheet)] = [
-        ("Add Income", "arrow.down.to.line", AppPalette.green, .income),
-        ("Add Expense", "arrow.up.to.line", AppPalette.pink, .expense),
+        ("Income", "arrow.down.to.line", AppPalette.green, .income),
+        ("Expense", "arrow.up.to.line", AppPalette.pink, .expense),
         ("Category", "square.grid.2x2", AppPalette.lavender, .category),
         ("Commitment", "calendar", Color(hex: 0x48C7F2), .bill),
         ("Asset & Loans", "square.stack.3d.up.fill", AppPalette.purple, .destination(.accountsHoldings))
     ]
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            VStack(spacing: 5) {
+        GlassEffectContainer(spacing: 10) {
+            VStack(alignment: .trailing, spacing: 7) {
                 ForEach(items.indices, id: \.self) { index in
                     let item = items[index]
                     Button {
+                        selectedIndex = index
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        onSelect(item.3)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Text(item.0)
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundStyle(AppPalette.text)
-                            Spacer(minLength: 8)
-                            Image(systemName: item.1)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(item.2)
-                                .frame(width: 38, height: 38)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .glassEffect(.regular.tint(item.2.opacity(0.14)).interactive(), in: Circle())
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                            onSelect(item.3)
                         }
-                        .padding(.leading, 12)
-                        .padding(.trailing, 5)
-                        .frame(height: 43)
-                        .contentShape(Capsule())
+                    } label: {
+                        HStack(spacing: 9) {
+                            Spacer(minLength: 0)
+                            if selectedIndex == index {
+                                Text(item.0)
+                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(AppPalette.text)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 8)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                                    .glassEffect(.regular.tint(item.2.opacity(0.12)), in: Capsule())
+                                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                            }
+                            Image(systemName: item.1)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(item.2)
+                                .frame(width: 46, height: 46)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .glassEffect(.regular.tint(item.2.opacity(selectedIndex == index ? 0.24 : 0.10)).interactive(), in: Circle())
+                                .scaleEffect(selectedIndex == index ? 1.12 : 1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .animation(.spring(response: 0.24, dampingFraction: 0.78), value: selectedIndex)
                 }
-            }
-            .padding(8)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)).interactive(),
-                         in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 25, style: .continuous)
-                    .stroke(AppPalette.stroke.opacity(0.55), lineWidth: 0.8)
-                    .allowsHitTesting(false)
             }
         }
     }
@@ -3516,30 +3518,32 @@ private struct BoraAmbientBackdrop: View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
                 AppPalette.background
-                if AppPalette.isPureBlackTheme {
-                    ZStack {
-                        RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.045), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
-                        RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.035), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
-                        RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.02), .clear], center: .top, startRadius: 0, endRadius: 390)
-                    }
-                    .frame(height: min(500, proxy.size.height * 0.42))
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .mask(LinearGradient(stops: [.init(color: .white, location: 0), .init(color: .white.opacity(0.78), location: 0.48), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                    .allowsHitTesting(false)
-                } else if !AppPalette.isLightTheme {
-                    RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.04), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
-                    RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.03), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
-                    RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.018), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 410)
-                }
+
+                // Shared BORA top ambience: intentionally independent of the selected accent theme.
                 LinearGradient(
-                    colors: [AppPalette.purple.opacity(0.10), AppPalette.purple.opacity(0.035), .clear],
+                    stops: [
+                        .init(color: Color(hex: 0x13090D), location: 0),
+                        .init(color: Color(hex: 0x1A0D1D), location: 0.28),
+                        .init(color: Color(hex: 0x110912).opacity(0.88), location: 0.62),
+                        .init(color: .clear, location: 1)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: min(420, proxy.size.height * 0.38))
+                .frame(height: min(440, proxy.size.height * 0.38))
+                .frame(maxHeight: .infinity, alignment: .top)
+
+                RadialGradient(
+                    colors: [Color(hex: 0x3A1748).opacity(0.16), .clear],
+                    center: .topTrailing,
+                    startRadius: 0,
+                    endRadius: 390
+                )
+                .frame(height: min(420, proxy.size.height * 0.36))
                 .frame(maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(false)
-            }.frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
     }
 }
@@ -3718,29 +3722,39 @@ struct BudgetOSRootView: View {
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
                             .animation(.spring(response: 0.52, dampingFraction: 0.86, blendDuration: 0.18), value: tab)
-                            .overlay(alignment: .bottom) {
-                                BottomDockBlur(style: .systemUltraThinMaterial)
-                                    .frame(height: 220)
-                                    .opacity(0.34)
-                                    .mask {
-                                        LinearGradient(
-                                            stops: [
-                                                .init(color: .clear, location: 0),
-                                                .init(color: .white.opacity(0.08), location: 0.24),
-                                                .init(color: .white.opacity(0.24), location: 0.55),
-                                                .init(color: .white.opacity(0.42), location: 0.78),
-                                                .init(color: .white.opacity(0.18), location: 0.90),
-                                                .init(color: .clear, location: 1)
-                                            ],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    }
-                                    .ignoresSafeArea(edges: .bottom)
-                                    .allowsHitTesting(false)
-                            }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .bottom) {
+                            ZStack {
+                                BottomDockBlur(style: .systemUltraThinMaterialDark)
+                                    .opacity(0.54)
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0),
+                                        .init(color: AppPalette.background.opacity(0.18), location: 0.34),
+                                        .init(color: AppPalette.background.opacity(0.56), location: 0.76),
+                                        .init(color: AppPalette.background.opacity(0.68), location: 1)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+                            .frame(height: 230)
+                            .mask {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0),
+                                        .init(color: .white.opacity(0.16), location: 0.18),
+                                        .init(color: .white.opacity(0.72), location: 0.64),
+                                        .init(color: .white, location: 1)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+                            .ignoresSafeArea(edges: .bottom)
+                            .allowsHitTesting(false)
+                        }
                         .overlay(alignment: .bottom) {
                             bottomDock
                                 .padding(.bottom, 8)
@@ -6537,8 +6551,19 @@ struct NetWorthScreen: View {
             }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
         }
         .background {
-            (AppPalette.isPureBlackTheme ? Color.black : AppPalette.background)
-                .ignoresSafeArea()
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: AppPalette.background.opacity(0.34), location: 0.30),
+                    .init(color: AppPalette.background.opacity(0.78), location: 0.72),
+                    .init(color: AppPalette.background, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 170)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
         }
         .onAppear { store.recordNetWorthSnapshot() }
     }
