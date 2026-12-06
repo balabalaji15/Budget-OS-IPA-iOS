@@ -3642,44 +3642,45 @@ struct BudgetOSRootView: View {
                         .padding(.bottom, 9)
                         .background(.clear)
 
-                        // Keep every main tab mounted so scroll positions and local state persist,
-// while restoring the original left/right page-slide navigation.
+                        // Keep tab screens mounted to preserve scroll position and local state.
+                        // Switch with a short cached-screen cross-fade; no horizontal movement.
                         GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
+                            ZStack {
                                 DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .home || previousTab == .home) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .opacity(tab == .home || previousTab == .home ? 1 : 0)
+                                    .zIndex(tab == .home ? 2 : (previousTab == .home ? 1 : 0))
                                     .allowsHitTesting(tab == .home)
                                     .accessibilityHidden(tab != .home)
 
                                 BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .offset(x: tab == .budget ? 0 : (tabOrder(.budget) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .budget || previousTab == .budget) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .opacity(tab == .budget || previousTab == .budget ? 1 : 0)
+                                    .zIndex(tab == .budget ? 2 : (previousTab == .budget ? 1 : 0))
                                     .allowsHitTesting(tab == .budget)
                                     .accessibilityHidden(tab != .budget)
 
                                 SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .offset(x: tab == .spending ? 0 : (tabOrder(.spending) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .spending || previousTab == .spending) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .opacity(tab == .spending || previousTab == .spending ? 1 : 0)
+                                    .zIndex(tab == .spending ? 2 : (previousTab == .spending ? 1 : 0))
                                     .allowsHitTesting(tab == .spending)
                                     .accessibilityHidden(tab != .spending)
 
                                 NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .offset(x: tab == .netWorth ? 0 : (tabOrder(.netWorth) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .netWorth || previousTab == .netWorth) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .opacity(tab == .netWorth || previousTab == .netWorth ? 1 : 0)
+                                    .zIndex(tab == .netWorth ? 2 : (previousTab == .netWorth ? 1 : 0))
                                     .allowsHitTesting(tab == .netWorth)
                                     .accessibilityHidden(tab != .netWorth)
                             }
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
+                            .animation(.easeOut(duration: 0.20), value: tab)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .bottom) {
@@ -3855,9 +3856,8 @@ struct BudgetOSRootView: View {
             }
         }
         .onChange(of: tab) { _, newTab in
-            // Keep the outgoing page only for the duration of the slide, then
-            // stop rendering its edge treatment so it cannot linger on later tabs.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.68) {
+            // Retain only the outgoing screen briefly for the 200 ms cross-fade.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
                 if tab == newTab { previousTab = newTab }
             }
         }
