@@ -3965,8 +3965,10 @@ struct BudgetOSRootView: View {
             }
             if quickActionPressing {
                 QuickAddIconRail(selectedIndex: quickActionSelectedIndex)
-                     .frame(width: 58, alignment: .trailing)
-                    .padding(.trailing, 17)
+                    // Keep the circular action rail directly above and centered
+                    // on the dock's circular plus button.
+                    .frame(width: 49, alignment: .trailing)
+                    .padding(.trailing, 12)
                     .padding(.bottom, 126)
                     .transition(.scale(scale: 0.88, anchor: .bottomTrailing).combined(with: .opacity))
                     .zIndex(45)
