@@ -2405,8 +2405,6 @@ struct NotificationSettingsScreen: View {
                     }
                     .padding(12)
                 }
-                .disabled(!enabled)
-                .opacity(enabled ? 1 : 0.55)
 
                 SettingsSectionCard("Alert timing") {
                     HStack(spacing: 11) {
