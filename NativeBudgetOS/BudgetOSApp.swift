@@ -3995,7 +3995,7 @@ struct BudgetOSRootView: View {
                     LongPressGesture(minimumDuration: 0.28)
                         .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
                         .onChanged { value in
-                            guard case .second(true, let drag) = value else { return }
+                            guard case .second(true, let drag) = value, let drag else { return }
                             if !quickActionPressing {
                                 didUseQuickActionHold = true
                                 showQuickAdd = false
@@ -4008,7 +4008,7 @@ struct BudgetOSRootView: View {
                             }
                         }
                         .onEnded { value in
-                            guard case .second(true, let drag) = value else {
+                            guard case .second(true, let drag) = value, let drag else {
                                 quickActionPressing = false
                                 return
                             }
