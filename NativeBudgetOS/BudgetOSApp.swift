@@ -120,63 +120,64 @@ final class BoraNotificationCenter: NSObject {
         var scheduled = 0
         let maximumScheduled = 48
 
-        func nextReminderDate(day: Int) -> Date? {
-            let current = calendar.dateComponents([.year, .month], from: now)
-            guard let monthStart = calendar.date(from: current),
-                  let range = calendar.range(of: .day, in: .month, for: monthStart) else { return nil }
-            let safeDay = min(max(1, day), range.count)
-            guard let dueDate = calendar.date(byAdding: .day, value: safeDay - 1, to: monthStart) else { return nil }
-            let reminderDate = calendar.date(byAdding: .day, value: safeDay > 1 ? -1 : 0, to: dueDate) ?? dueDate
-            var components = calendar.dateComponents([.year, .month, .day], from: reminderDate)
-            components.hour = 9
-            components.minute = 0
-            if let candidate = calendar.date(from: components), candidate > now { return candidate }
-            guard let nextMonth = calendar.date(byAdding: .month, value: 1, to: monthStart),
-                  let nextRange = calendar.range(of: .day, in: .month, for: nextMonth) else { return nil }
-            let nextDay = min(max(1, day), nextRange.count)
-            guard let nextDue = calendar.date(byAdding: .day, value: nextDay - 1, to: nextMonth) else { return nil }
-            let nextReminder = calendar.date(byAdding: .day, value: nextDay > 1 ? -1 : 0, to: nextDue) ?? nextDue
-            var nextComponents = calendar.dateComponents([.year, .month, .day], from: nextReminder)
-            nextComponents.hour = 9
-            nextComponents.minute = 0
-            return calendar.date(from: nextComponents)
+        func upcomingReminderDates(day: Int) -> [Date] {
+            var dates: [Date] = []
+            let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+            for offset in 0...2 {
+                guard let month = calendar.date(byAdding: .month, value: offset, to: monthStart),
+                      let range = calendar.range(of: .day, in: .month, for: month) else { continue }
+                let safeDay = min(max(1, day), range.count)
+                guard let dueDate = calendar.date(byAdding: .day, value: safeDay - 1, to: month) else { continue }
+                let reminderDate = calendar.date(byAdding: .day, value: safeDay > 1 ? -1 : 0, to: dueDate) ?? dueDate
+                var components = calendar.dateComponents([.year, .month, .day], from: reminderDate)
+                components.hour = 9
+                components.minute = 0
+                if let candidate = calendar.date(from: components), candidate > now {
+                    dates.append(candidate)
+                }
+                if dates.count == 2 { break }
+            }
+            return dates
         }
 
         for category in categories where category["fixedEnabled"] as? Bool == true {
-            guard scheduled < maximumScheduled,
-                  let id = category["id"] as? String, !id.isEmpty,
-                  let name = category["name"] as? String, !name.isEmpty,
-                  let date = nextReminderDate(day: category["dueDay"] as? Int ?? 1) else { continue }
+            guard let id = category["id"] as? String, !id.isEmpty,
+                  let name = category["name"] as? String, !name.isEmpty else { continue }
             let amount = number(category["budget"])
-            let content = UNMutableNotificationContent()
-            content.title = "Upcoming bill / EMI"
-            content.body = amount > 0 ? "\(name) is due soon · \(money(amount))" : "\(name) is due soon."
-            content.sound = sound
-            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-            let request = UNNotificationRequest(
-                identifier: "bora.commitment.category.\(id)",
-                content: content,
-                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            )
-            do { try await center.add(request); scheduled += 1 } catch { continue }
+            for date in upcomingReminderDates(day: category["dueDay"] as? Int ?? 1) where scheduled < maximumScheduled {
+                let content = UNMutableNotificationContent()
+                content.title = "Upcoming bill / EMI"
+                content.body = amount > 0 ? "\(name) is due soon · \(money(amount))" : "\(name) is due soon."
+                content.sound = sound
+                let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+                let monthKey = String(format: "%04d-%02d", calendar.component(.year, from: date), calendar.component(.month, from: date))
+                let request = UNNotificationRequest(
+                    identifier: "bora.commitment.category.\(id).\(monthKey)",
+                    content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                )
+                do { try await center.add(request); scheduled += 1 } catch { continue }
+            }
         }
 
-        for item in recurring where scheduled < maximumScheduled && (item["active"] as? Bool ?? true) && (item["scheduleType"] as? String != "income") {
+        for item in recurring where (item["active"] as? Bool ?? true) && (item["scheduleType"] as? String != "income") {
             guard let id = item["id"] as? String, !id.isEmpty,
-                  let name = item["name"] as? String, !name.isEmpty,
-                  let date = nextReminderDate(day: item["day"] as? Int ?? 1) else { continue }
+                  let name = item["name"] as? String, !name.isEmpty else { continue }
             let amount = number(item["amount"])
-            let content = UNMutableNotificationContent()
-            content.title = "Upcoming payment"
-            content.body = amount > 0 ? "\(name) is due soon · \(money(amount))" : "\(name) is due soon."
-            content.sound = sound
-            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-            let request = UNNotificationRequest(
-                identifier: "bora.commitment.recurring.\(id)",
-                content: content,
-                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            )
-            do { try await center.add(request); scheduled += 1 } catch { continue }
+            for date in upcomingReminderDates(day: item["day"] as? Int ?? 1) where scheduled < maximumScheduled {
+                let content = UNMutableNotificationContent()
+                content.title = "Upcoming payment"
+                content.body = amount > 0 ? "\(name) is due soon · \(money(amount))" : "\(name) is due soon."
+                content.sound = sound
+                let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+                let monthKey = String(format: "%04d-%02d", calendar.component(.year, from: date), calendar.component(.month, from: date))
+                let request = UNNotificationRequest(
+                    identifier: "bora.commitment.recurring.\(id).\(monthKey)",
+                    content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                )
+                do { try await center.add(request); scheduled += 1 } catch { continue }
+            }
         }
     }
 
@@ -4141,6 +4142,12 @@ struct BudgetOSRootView: View {
                 changeSyncTask = nil
             } else if phase == .active {
                 store.processDueScheduledEntries()
+                let latestSettings = store.db["settings"] as? [String: Any] ?? [:]
+                BoraNotificationCenter.shared.refreshAll(
+                    settings: latestSettings,
+                    categories: store.categories,
+                    recurring: store.recurring
+                )
                 if enteredBackground && store.appLockEnabled { isLocked = true }
                 enteredBackground = false
             }
