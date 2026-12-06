@@ -3549,35 +3549,21 @@ struct BudgetOSRootView: View {
 
                         bottomDock
                             .background {
-                                VStack(spacing: 0) {
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: AppPalette.background.opacity(0.00), location: 0.00),
-                                            .init(color: AppPalette.background.opacity(0.34), location: 0.24),
-                                            .init(color: AppPalette.background.opacity(0.76), location: 0.62),
-                                            .init(color: AppPalette.background.opacity(0.94), location: 1.00)
-                                        ],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                    .overlay {
-                                        Rectangle()
-                                            .fill(.ultraThinMaterial)
-                                            .mask {
-                                                LinearGradient(
-                                                    stops: [
-                                                        .init(color: .clear, location: 0.00),
-                                                        .init(color: .white.opacity(0.30), location: 0.25),
-                                                        .init(color: .white.opacity(0.82), location: 0.70),
-                                                        .init(color: .white, location: 1.00)
-                                                    ],
-                                                    startPoint: .top,
-                                                    endPoint: .bottom
-                                                )
-                                            }
+                                Rectangle()
+                                    .fill(.ultraThinMaterial)
+                                    .mask {
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: .clear, location: 0.00),
+                                                .init(color: .white.opacity(0.18), location: 0.18),
+                                                .init(color: .white.opacity(0.62), location: 0.62),
+                                                .init(color: .white, location: 1.00)
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
                                     }
-                                }
-                                .ignoresSafeArea(edges: .bottom)
+                                    .ignoresSafeArea(edges: .bottom)
                             }
                     }
                 }
@@ -3785,7 +3771,9 @@ struct BudgetOSRootView: View {
                         }
                     }
                     .padding(5)
-                    .background(.clear, in: Capsule())
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.34), lineWidth: 1))
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.07)), in: Capsule())
                     .contentShape(Capsule())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
@@ -4796,8 +4784,8 @@ struct BudgetScreen: View {
     private var budgetSummaryCard: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Monthly Income").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
-                Text(money(store.monthlyIncome)).font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+                Text("Monthly Income").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
+                Text(money(store.monthlyIncome)).font(.system(size: 23, weight: .bold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.72)
             }
             Spacer(minLength: 0)
             ZStack {
@@ -4809,8 +4797,8 @@ struct BudgetScreen: View {
                         .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                     Text("Used").font(.system(size: 9)).foregroundStyle(.white.opacity(0.8))
                 }
-            }.frame(width: 72, height: 72)
-            Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 62)
+            }.frame(width: 54, height: 54)
+            Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 48)
             VStack(alignment: .leading, spacing: 8) {
                 legendLine("Spent", money(store.expenses), AppPalette.lavender)
                 legendLine("Remaining", money(remaining), AppPalette.green)
@@ -4819,9 +4807,9 @@ struct BudgetScreen: View {
             .frame(width: 112, alignment: .leading)
             .frame(maxHeight: .infinity, alignment: .center)
         }
-        .padding(16)
+        .padding(12)
         .background {
-            RoundedRectangle(cornerRadius: 25, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(LinearGradient(colors: [Color(hex: 0x123D7C), Color(hex: 0x182F75), Color(hex: 0x7721A7)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay {
@@ -4835,8 +4823,8 @@ struct BudgetScreen: View {
                                              center: .trailing, startRadius: 0, endRadius: 220))
                 }
         }
-        .overlay(RoundedRectangle(cornerRadius: 25).stroke(.white.opacity(0.22), lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.22), lineWidth: 1))
+        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func legendLine(_ title: String, _ value: String, _ tint: Color) -> some View {
@@ -5844,6 +5832,26 @@ struct SpendingScreen: View {
                 }
                 .padding(.vertical, 1)
             }
+
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppPalette.muted)
+                TextField("Search transactions", text: $searchText)
+                    .font(.system(size: 12, weight: .medium))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(AppPalette.muted)
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(AppPalette.card.opacity(0.78), in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(AppPalette.stroke, lineWidth: 1))
 
             VStack(spacing: 0) {
                 HStack(alignment: .center, spacing: 8) {
