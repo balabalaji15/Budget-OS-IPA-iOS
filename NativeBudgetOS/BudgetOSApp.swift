@@ -6388,9 +6388,9 @@ struct NetWorthScreen: View {
         .background {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(AppPalette.isPureBlackTheme
-                      ? Color.black
-                      : LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+                      ? AnyShapeStyle(Color.black)
+                      : AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x123F88), Color(hex: 0x24236C), Color(hex: 0x7020A8)],
+                                                      startPoint: .topLeading, endPoint: .bottomTrailing)))
                 .overlay {
                     if !AppPalette.isPureBlackTheme {
                         RoundedRectangle(cornerRadius: 24, style: .continuous)
