@@ -2152,7 +2152,7 @@ struct QuickAddMenuScreen: View {
 
 
 
-private private struct QuickAddIconRail: View {
+private struct QuickAddIconRail: View {
     let selectedIndex: Int
     private let items: [(String, Color)] = [
         ("arrow.down.to.line", AppPalette.green),
