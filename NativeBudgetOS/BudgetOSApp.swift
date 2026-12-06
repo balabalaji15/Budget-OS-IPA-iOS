@@ -5203,14 +5203,15 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var isRefreshing = false
     @State private var didTriggerPullHaptic = false
     @State private var isAtTop = true
+    @State private var dragStartedAtTop = false
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // Require a deliberate, stronger pull to prevent accidental refreshes.
-    // The capsule can stretch visibly before the release threshold is reached.
-    private let triggerDistance: CGFloat = 300
+    // Refresh only after a clearly intentional, long downward pull.
+    // Higher distance + stronger resistance prevents accidental refreshes.
+    private let triggerDistance: CGFloat = 420
     private let headerHeight: CGFloat = 132
     private let refreshingHeaderHeight: CGFloat = 184
-    private let pullResistance: CGFloat = 0.38
+    private let pullResistance: CGFloat = 0.28
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -5245,22 +5246,26 @@ struct CloudRefreshableScrollView<Content: View>: View {
             }
         }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 10)
+            DragGesture(minimumDistance: 24)
                 .onChanged { gesture in
                     if !isDragging {
                         isDragging = true
+                        dragStartedAtTop = isAtTop
                         maxRawPull = 0
                     }
-                    guard isAtTop, gesture.translation.height > 0, !isRefreshing else { return }
+
+                    // Ignore horizontal swipes and gestures that began below the top.
+                    guard dragStartedAtTop,
+                          gesture.translation.height > 0,
+                          abs(gesture.translation.height) > abs(gesture.translation.width) * 1.15,
+                          !isRefreshing else { return }
 
                     let raw = max(0, gesture.translation.height)
                     maxRawPull = max(maxRawPull, raw)
 
-                    // Resistance keeps the liquid surface moving smoothly even with a fast finger drag.
+                    // Stronger resistance: the user must deliberately pull much farther.
                     let dampedPull = min(headerHeight, raw * pullResistance)
                     pullDistance = dampedPull
-                    // Expand the header with the finger so the glowing point/capsule
-                    // and the first content row remain fully visible during the pull.
                     refreshHeaderHeight = dampedPull > 0 ? max(26, dampedPull) : 0
 
                     if raw >= triggerDistance && !didTriggerPullHaptic {
@@ -5271,8 +5276,10 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     }
                 }
                 .onEnded { _ in
-                    let shouldRefresh = isAtTop && maxRawPull >= triggerDistance && !isRefreshing
+                    let shouldRefresh = dragStartedAtTop &&
+                        maxRawPull >= triggerDistance && !isRefreshing
                     isDragging = false
+                    dragStartedAtTop = false
 
                     if shouldRefresh {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
