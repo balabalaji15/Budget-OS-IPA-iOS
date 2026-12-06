@@ -3963,7 +3963,7 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        Capsule().fill(Color.gray.opacity(AppPalette.isLightTheme ? 0.10 : 0.075))
+                        Capsule().fill(AppPalette.purple.opacity(AppPalette.isLightTheme ? 0.045 : 0.075))
                     }
                     .glassEffect(.regular.tint(Color.gray.opacity(0.10)).interactive(), in: Capsule())
                     .contentShape(Capsule())
