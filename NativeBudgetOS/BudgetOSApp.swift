@@ -8852,35 +8852,17 @@ struct NativeCardModifier: ViewModifier {
         content
             .background {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(AppPalette.isPureBlackTheme ? Color(hex: 0x050507) : Color.clear)
-                    .overlay {
-                        if !AppPalette.isPureBlackTheme {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                }
-                        } else {
-                            // Match the Home metric cards: near-black surface, no purple fill.
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Color(hex: 0x08090D))
-                        }
-                    }
+                    .fill(AppPalette.isLightTheme ? AppPalette.card : Color(hex: 0x08090D))
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(
-                        LinearGradient(
-                            colors: AppPalette.isPureBlackTheme
-                                ? [Color(hex: 0x479CFF).opacity(0.13), Color(hex: 0x823CFF).opacity(0.17), Color(hex: 0xEF55C6).opacity(0.12)]
-                                : [AppPalette.stroke.opacity(0.9), AppPalette.stroke.opacity(0.55), AppPalette.stroke.opacity(0.85)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing
-                        ),
+                        AppPalette.isLightTheme
+                            ? AppPalette.stroke
+                            : Color(hex: 0x30323A).opacity(0.72),
                         lineWidth: 1
                     )
             }
-            .shadow(color: AppPalette.purple.opacity(AppPalette.isPureBlackTheme ? 0.025 : 0.025), radius: 10, x: 0, y: 2)
     }
 }
 
