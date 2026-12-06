@@ -3648,7 +3648,7 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .home || previousTab == .home) ? .easeInOut(duration: 0.24) : nil, value: tab)
+                                    .animation(.easeInOut(duration: 0.24), value: tab)
                                     .allowsHitTesting(tab == .home)
                                     .accessibilityHidden(tab != .home)
 
@@ -3656,7 +3656,7 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .budget ? 0 : (tabOrder(.budget) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .budget || previousTab == .budget) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .animation(.easeInOut(duration: 0.24), value: tab)
                                     .allowsHitTesting(tab == .budget)
                                     .accessibilityHidden(tab != .budget)
 
@@ -3664,7 +3664,7 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .spending ? 0 : (tabOrder(.spending) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .spending || previousTab == .spending) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .animation(.easeInOut(duration: 0.24), value: tab)
                                     .allowsHitTesting(tab == .spending)
                                     .accessibilityHidden(tab != .spending)
 
@@ -3672,7 +3672,7 @@ struct BudgetOSRootView: View {
                                     .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .netWorth ? 0 : (tabOrder(.netWorth) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
-                                    .animation((tab == .netWorth || previousTab == .netWorth) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
+                                    .animation(.easeInOut(duration: 0.24), value: tab)
                                     .allowsHitTesting(tab == .netWorth)
                                     .accessibilityHidden(tab != .netWorth)
                             }
