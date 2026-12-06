@@ -6313,7 +6313,10 @@ struct NetWorthScreen: View {
                 boraInsight
             }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
         }
-        .background(AppPalette.background.ignoresSafeArea())
+        .background {
+            (AppPalette.isPureBlackTheme ? Color.black : AppPalette.background)
+                .ignoresSafeArea()
+        }
         .onAppear { store.recordNetWorthSnapshot() }
     }
 
