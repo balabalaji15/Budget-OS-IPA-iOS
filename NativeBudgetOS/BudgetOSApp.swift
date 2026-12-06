@@ -3722,6 +3722,18 @@ struct BudgetOSRootView: View {
                                 BottomDockBlur(style: .systemUltraThinMaterial)
                                     .frame(height: 176)
                                     .opacity(0.58)
+                                    .overlay {
+                                        LinearGradient(
+                                            colors: [
+                                                AppPalette.purple.opacity(AppPalette.isLightTheme ? 0.035 : 0.085),
+                                                AppPalette.lavender.opacity(AppPalette.isLightTheme ? 0.025 : 0.055),
+                                                AppPalette.purple.opacity(AppPalette.isLightTheme ? 0.045 : 0.095)
+                                            ],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                        .allowsHitTesting(false)
+                                    }
                                     .mask {
                                         LinearGradient(
                                             stops: [
@@ -3962,9 +3974,9 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        Capsule().fill(Color.white.opacity(AppPalette.isLightTheme ? 0.18 : 0.035))
+                        Capsule().fill(AppPalette.purple.opacity(AppPalette.isLightTheme ? 0.045 : 0.075))
                     }
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.045)).interactive(), in: Capsule())
+                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)).interactive(), in: Capsule())
                     .contentShape(Capsule())
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
