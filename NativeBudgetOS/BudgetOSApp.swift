@@ -3500,18 +3500,18 @@ private struct BoraAmbientBackdrop: View {
                 AppPalette.background
                 if AppPalette.isPureBlackTheme {
                     ZStack {
-                        RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.38), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
-                        RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.32), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
-                        RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.20), .clear], center: .top, startRadius: 0, endRadius: 390)
+                        RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.16), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
+                        RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.13), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
+                        RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.08), .clear], center: .top, startRadius: 0, endRadius: 390)
                     }
                     .frame(height: min(500, proxy.size.height * 0.42))
                     .frame(maxHeight: .infinity, alignment: .top)
                     .mask(LinearGradient(stops: [.init(color: .white, location: 0), .init(color: .white.opacity(0.78), location: 0.48), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                     .allowsHitTesting(false)
                 } else if !AppPalette.isLightTheme {
-                    RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.32), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
-                    RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.27), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
-                    RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.14), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 410)
+                    RadialGradient(colors: [Color(hex: 0x4D1D82).opacity(0.14), .clear], center: .topLeading, startRadius: 0, endRadius: 420)
+                    RadialGradient(colors: [Color(hex: 0x073D83).opacity(0.12), .clear], center: .topTrailing, startRadius: 0, endRadius: 360)
+                    RadialGradient(colors: [Color(hex: 0x6B1C83).opacity(0.06), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 410)
                 }
             }.frame(width: proxy.size.width, height: proxy.size.height)
         }
@@ -3651,11 +3651,6 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .home || previousTab == .home) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
-                                    .overlay {
-                                        if previousTab == .home && tab != .home {
-                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
-                                        }
-                                    }
                                     .allowsHitTesting(tab == .home)
                                     .accessibilityHidden(tab != .home)
 
@@ -3664,11 +3659,6 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .budget ? 0 : (tabOrder(.budget) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .budget || previousTab == .budget) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
-                                    .overlay {
-                                        if previousTab == .budget && tab != .budget {
-                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
-                                        }
-                                    }
                                     .allowsHitTesting(tab == .budget)
                                     .accessibilityHidden(tab != .budget)
 
@@ -3677,11 +3667,6 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .spending ? 0 : (tabOrder(.spending) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .spending || previousTab == .spending) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
-                                    .overlay {
-                                        if previousTab == .spending && tab != .spending {
-                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
-                                        }
-                                    }
                                     .allowsHitTesting(tab == .spending)
                                     .accessibilityHidden(tab != .spending)
 
@@ -3690,11 +3675,6 @@ struct BudgetOSRootView: View {
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .netWorth ? 0 : (tabOrder(.netWorth) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .netWorth || previousTab == .netWorth) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
-                                    .overlay {
-                                        if previousTab == .netWorth && tab != .netWorth {
-                                            TabExitEdgeFade(edge: tabTransitionEdge == .trailing ? .leading : .trailing)
-                                        }
-                                    }
                                     .allowsHitTesting(tab == .netWorth)
                                     .accessibilityHidden(tab != .netWorth)
                             }
@@ -8963,13 +8943,9 @@ struct NativeCardModifier: ViewModifier {
                                         .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
                                 }
                         } else {
-                            // Keep the Pure Black surface black while borrowing the
-                            // dashboard's restrained purple/blue/pink ambient tint.
+                            // Match the Home metric cards: near-black surface, no purple fill.
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(LinearGradient(
-                                    colors: [Color(hex: 0x5424C8).opacity(0.105), Color(hex: 0x073D83).opacity(0.075), Color(hex: 0xA72CFF).opacity(0.055)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
-                                ))
+                                .fill(Color(hex: 0x08090D))
                         }
                     }
             }
@@ -8978,14 +8954,14 @@ struct NativeCardModifier: ViewModifier {
                     .stroke(
                         LinearGradient(
                             colors: AppPalette.isPureBlackTheme
-                                ? [Color(hex: 0x479CFF).opacity(0.22), Color(hex: 0x823CFF).opacity(0.34), Color(hex: 0xEF55C6).opacity(0.20)]
+                                ? [Color(hex: 0x479CFF).opacity(0.13), Color(hex: 0x823CFF).opacity(0.17), Color(hex: 0xEF55C6).opacity(0.12)]
                                 : [AppPalette.stroke.opacity(0.9), AppPalette.stroke.opacity(0.55), AppPalette.stroke.opacity(0.85)],
                             startPoint: .topLeading, endPoint: .bottomTrailing
                         ),
                         lineWidth: 1
                     )
             }
-            .shadow(color: AppPalette.purple.opacity(AppPalette.isPureBlackTheme ? 0.075 : 0.025), radius: 13, x: 0, y: 3)
+            .shadow(color: AppPalette.purple.opacity(AppPalette.isPureBlackTheme ? 0.025 : 0.025), radius: 10, x: 0, y: 2)
     }
 }
 
