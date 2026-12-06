@@ -3810,8 +3810,12 @@ struct BudgetOSRootView: View {
                     }
                     .padding(5)
                     .background {
-                        BottomDockBlur(style: .systemThinMaterialDark)
+                        BottomDockBlur(style: .systemChromeMaterialDark)
+                            .overlay {
+                                Capsule().fill(Color.black.opacity(0.16))
+                            }
                             .clipShape(Capsule())
+                            .compositingGroup()
                     }
                     .contentShape(Capsule())
                     .simultaneousGesture(
