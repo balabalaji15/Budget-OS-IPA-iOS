@@ -2263,6 +2263,7 @@ struct QuickAddMenuScreen: View {
 
 private struct QuickAddIconRail: View {
     let selectedIndex: Int
+    let showSelectedName: Bool
     private let items: [(String, String, Color)] = [
         ("Income", "arrow.down.to.line", AppPalette.green),
         ("Expense", "arrow.up.to.line", AppPalette.pink),
@@ -2277,7 +2278,7 @@ private struct QuickAddIconRail: View {
                 ForEach(items.indices, id: \.self) { index in
                     HStack(spacing: 9) {
                         Spacer(minLength: 0)
-                        if index == selectedIndex {
+                        if index == selectedIndex && showSelectedName {
                             Text(items[index].0)
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                                 .foregroundStyle(AppPalette.text)
@@ -2285,7 +2286,7 @@ private struct QuickAddIconRail: View {
                                 .padding(.vertical, 8)
                                 .background(.ultraThinMaterial, in: Capsule())
                                 .glassEffect(.regular.tint(items[index].2.opacity(0.12)), in: Capsule())
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                                .transition(.move(edge: .leading).combined(with: .opacity))
                         }
                         Image(systemName: items[index].1)
                             .font(.system(size: 18, weight: .semibold))
@@ -2299,7 +2300,8 @@ private struct QuickAddIconRail: View {
                             .scaleEffect(index == selectedIndex ? 1.12 : 1)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                    .animation(.spring(response: 0.24, dampingFraction: 0.78), value: selectedIndex)
+                    .animation(.spring(response: 0.32, dampingFraction: 0.82), value: selectedIndex)
+                    .animation(.spring(response: 0.36, dampingFraction: 0.84), value: showSelectedName)
                 }
             }
         }
@@ -3731,6 +3733,7 @@ struct BudgetOSRootView: View {
     @State private var showAccountSheet = false
     @State private var quickActionPressing = false
     @State private var quickActionSelectedIndex = 4
+    @State private var quickActionHasMoved = false
     @State private var isLocked = false
     @State private var didApplyInitialLock = false
     @State private var showLaunchSplash = true
@@ -3938,7 +3941,7 @@ struct BudgetOSRootView: View {
         }
         .overlay {
             if quickActionPressing {
-                QuickAddIconRail(selectedIndex: quickActionSelectedIndex)
+                QuickAddIconRail(selectedIndex: quickActionSelectedIndex, showSelectedName: quickActionHasMoved)
                     // Keep the circular action rail directly above and centered
                     // on the dock's circular plus button.
                     .frame(width: 49, alignment: .trailing)
@@ -4177,7 +4180,11 @@ struct BudgetOSRootView: View {
                         .onChanged { value in
                             guard case .second(true, let drag) = value, let drag else { return }
                             if !quickActionPressing {
+                                quickActionHasMoved = false
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            }
+                            if abs(drag.translation.height) > 12 {
+                                quickActionHasMoved = true
                             }
                             let index = Int(round(4 + (drag.translation.height + 95) / 53))
                             quickActionSelectedIndex = min(max(index, 0), 4)
@@ -4188,10 +4195,12 @@ struct BudgetOSRootView: View {
                         .onEnded { value in
                             guard case .second(true, let drag) = value, let drag else {
                                 quickActionPressing = false
+                                quickActionHasMoved = false
                                 return
                             }
                             let index = min(max(Int(round(4 + (drag.translation.height + 95) / 53)), 0), 4)
                             quickActionPressing = false
+                            quickActionHasMoved = false
                             openQuickAction(index)
                         }
                 )
