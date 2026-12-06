@@ -3813,6 +3813,7 @@ struct BudgetOSRootView: View {
                                 let index = min(max(rawIndex, 0), BudgetTab.allCases.count - 1)
                                 let destination = BudgetTab.allCases[index]
                                 if tab != destination {
+                                    previousTab = tab
                                     tabTransitionEdge = tabOrder(destination) > tabOrder(tab) ? .trailing : .leading
                                     withAnimation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2)) {
                                         tab = destination
@@ -3856,6 +3857,7 @@ struct BudgetOSRootView: View {
         Button {
             if tab != value {
                 UISelectionFeedbackGenerator().selectionChanged()
+                previousTab = tab
                 tabTransitionEdge = tabOrder(value) > tabOrder(tab) ? .trailing : .leading
             }
             withAnimation(.spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2)) { tab = value }
