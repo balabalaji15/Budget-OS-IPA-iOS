@@ -3720,7 +3720,7 @@ struct BudgetOSRootView: View {
                             .animation(.spring(response: 0.52, dampingFraction: 0.86, blendDuration: 0.18), value: tab)
                             .overlay(alignment: .bottom) {
                                 BottomDockBlur(style: .systemUltraThinMaterial)
-                                    .frame(height: 176)
+                                    .frame(height: 220)
                                     .opacity(0.34)
                                     .mask {
                                         LinearGradient(
@@ -3728,8 +3728,9 @@ struct BudgetOSRootView: View {
                                                 .init(color: .clear, location: 0),
                                                 .init(color: .white.opacity(0.08), location: 0.24),
                                                 .init(color: .white.opacity(0.24), location: 0.55),
-                                                .init(color: .white.opacity(0.42), location: 0.82),
-                                                .init(color: .white.opacity(0.30), location: 1)
+                                                .init(color: .white.opacity(0.42), location: 0.78),
+                                                .init(color: .white.opacity(0.18), location: 0.90),
+                                                .init(color: .clear, location: 1)
                                             ],
                                             startPoint: .top,
                                             endPoint: .bottom
