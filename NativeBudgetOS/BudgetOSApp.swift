@@ -3718,6 +3718,22 @@ struct BudgetOSRootView: View {
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
                             .animation(.spring(response: 0.52, dampingFraction: 0.86, blendDuration: 0.18), value: tab)
+                            .overlay(alignment: .bottom) {
+                                BottomDockBlur(style: .systemChromeMaterial)
+                                    .frame(height: 132)
+                                    .mask {
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: .clear, location: 0),
+                                                .init(color: .white.opacity(0.45), location: 0.38),
+                                                .init(color: .white, location: 1)
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    }
+                                    .allowsHitTesting(false)
+                            }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .bottom) {
