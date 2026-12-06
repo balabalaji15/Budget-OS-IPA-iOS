@@ -3537,6 +3537,7 @@ struct BudgetOSRootView: View {
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
                                 DashboardScreen(onOpen: open, onRefresh: { await syncFromCloudIfEnabled() })
+                                    .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .home ? 0 : (tabOrder(.home) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .home || previousTab == .home) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
@@ -3549,6 +3550,7 @@ struct BudgetOSRootView: View {
                                     .accessibilityHidden(tab != .home)
 
                                 BudgetScreen(onAdd: { sheet = .category }, onEdit: { sheet = .editCategory($0) }, onRefresh: { await syncFromCloudIfEnabled() })
+                                    .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .budget ? 0 : (tabOrder(.budget) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .budget || previousTab == .budget) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
@@ -3561,6 +3563,7 @@ struct BudgetOSRootView: View {
                                     .accessibilityHidden(tab != .budget)
 
                                 SpendingScreen(onRefresh: { await syncFromCloudIfEnabled() })
+                                    .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .spending ? 0 : (tabOrder(.spending) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .spending || previousTab == .spending) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
@@ -3573,6 +3576,7 @@ struct BudgetOSRootView: View {
                                     .accessibilityHidden(tab != .spending)
 
                                 NetWorthScreen(onAddAsset: { sheet = .asset }, onAddLiability: { sheet = .liability }, onManageHoldings: { sheet = .destination(.accountsHoldings) }, onRefresh: { await syncFromCloudIfEnabled() })
+                                    .contentMargins(.bottom, 104, for: .scrollContent)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
                                     .offset(x: tab == .netWorth ? 0 : (tabOrder(.netWorth) < tabOrder(tab) ? -geometry.size.width : geometry.size.width))
                                     .animation((tab == .netWorth || previousTab == .netWorth) ? .spring(response: 0.58, dampingFraction: 0.94, blendDuration: 0.2) : nil, value: tab)
