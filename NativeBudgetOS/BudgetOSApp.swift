@@ -2041,10 +2041,6 @@ struct SettingsScreen: View {
                         DestinationDetailScreen(destination: .emi)
                     }
                     settingsDivider
-                    settingsLink("Bora AI", "sparkles", "Your private on-device finance assistant") {
-                        DestinationDetailScreen(destination: .bora)
-                    }
-                    settingsDivider
                     settingsLink("Savings Goals", "target", "Set and track your savings targets") {
                         DestinationDetailScreen(destination: .goals)
                     }
@@ -4644,6 +4640,10 @@ struct DashboardScreen: View {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(LinearGradient(colors: [Color(hex: 0x253044).opacity(0.72), Color(hex: 0x171B35).opacity(0.70), Color(hex: 0x29152F).opacity(0.76)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                // Bora's voice-reactive colour field lives inside this card, behind its Liquid Glass surface.
+                BoraCardAmbientVoice()
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .allowsHitTesting(false)
                 Ellipse().fill(Color(hex: 0x26C8F5).opacity(0.55)).frame(width: 205, height: 125).blur(radius: 48).offset(x: -140, y: 42)
                 Ellipse().fill(Color(hex: 0x6954FF).opacity(0.62)).frame(width: 225, height: 125).blur(radius: 52).offset(x: 10, y: 16)
                 Ellipse().fill(Color(hex: 0xEA43D5).opacity(0.58)).frame(width: 190, height: 118).blur(radius: 48).offset(x: 142, y: 46)
