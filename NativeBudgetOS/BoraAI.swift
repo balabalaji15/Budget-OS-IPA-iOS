@@ -162,7 +162,8 @@ final class BoraModelManager: ObservableObject {
         }
     }
 
-    func generate(question: String, financeContext: String, memories: String) async throws -> String {
+    func generate(question: String, financeContext: String, memories: String,
+                  responseLanguage: String, speakingStyle: String) async throws -> String {
         guard isInstalled else {
             throw NSError(domain: "BoraAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Download Gemma 3 1B in Manage Data to enable full offline AI."])
         }
@@ -181,7 +182,8 @@ final class BoraModelManager: ObservableObject {
             let systemPrompt = """
             You are Bora AI, a private on-device personal finance assistant inside BORA.
             Use only the financial context and memories supplied below. Never invent balances, transactions, dates, or income.
-            Give practical, concise answers in clear English. Use Indian rupees (₹). Distinguish planned income from recorded income.
+            Follow the response language and speaking style supplied with each user turn; support both natural Indian English and conversational Tamil.
+            Use Indian rupees (₹). Distinguish planned income from recorded income.
             You may suggest actions, but never claim that you changed app data unless the user explicitly asked and the app confirms it.
             Keep all financial data on this device. Do not ask for bank passwords, UPI PINs, or OTPs.
 
@@ -203,6 +205,10 @@ final class BoraModelManager: ObservableObject {
             throw NSError(domain: "BoraAI", code: 5, userInfo: [NSLocalizedDescriptionKey: "The local AI conversation could not be started."])
         }
         let currentPrompt = """
+        RESPONSE LANGUAGE: \(responseLanguage)
+        SPEAKING STYLE: \(speakingStyle)
+        Reply in the selected language and style, even if the question is spoken in another language.
+
         CURRENT LOCAL FINANCE DATA (refresh this for every turn):
         \(financeContext)
 
@@ -359,6 +365,7 @@ struct BoraModelSettingsScreen: View {
 final class BoraSpeechCapture: ObservableObject {
     @Published private(set) var isListening = false
     @Published private(set) var transcript = ""
+    @Published private(set) var audioLevel: Double = 0
     @Published var errorMessage: String?
     private var audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -409,8 +416,21 @@ final class BoraSpeechCapture: ObservableObject {
 
             let input = audioEngine.inputNode
             if tapInstalled { input.removeTap(onBus: 0); tapInstalled = false }
-            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { [weak self] buffer, _ in
                 request.append(buffer)
+                guard let channel = buffer.floatChannelData?.pointee else { return }
+                let sampleCount = Int(buffer.frameLength)
+                guard sampleCount > 0 else { return }
+                var energy: Float = 0
+                for sampleIndex in 0..<sampleCount {
+                    let sample = channel[sampleIndex]
+                    energy += sample * sample
+                }
+                let rms = sqrt(energy / Float(sampleCount))
+                let normalizedLevel = min(1.0, max(0.0, Double(rms) * 9.0))
+                DispatchQueue.main.async {
+                    self?.audioLevel = normalizedLevel
+                }
             }
             tapInstalled = true
             audioEngine.prepare()
@@ -453,6 +473,7 @@ final class BoraSpeechCapture: ObservableObject {
         recognitionTask?.cancel()
         recognitionTask = nil
         isListening = false
+        withAnimation(.easeOut(duration: 0.22)) { audioLevel = 0 }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
@@ -480,10 +501,13 @@ struct BoraAIChatScreen: View {
     @State private var lines: [BoraChatLine] = []
     @State private var draft = ""
     @State private var mode: BoraOrbMode = .idle
-    @State private var voiceEnabled = true
+    @AppStorage("bora.voice.speakReplies") private var voiceEnabled = true
     @AppStorage("bora.voice.language") private var language = "English"
     @AppStorage("bora.voice.gender") private var voiceGender = "Female"
+    @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
+    @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
     @State private var showModelSettings = false
+    @State private var showVoiceSettings = false
     @State private var synthesizer = AVSpeechSynthesizer()
     @FocusState private var inputFocused: Bool
 
@@ -500,20 +524,12 @@ struct BoraAIChatScreen: View {
                     Text("Your personal finance assistant").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                 }
                 Spacer()
-                Menu {
-                    Picker("Language", selection: $language) {
-                        Text("English").tag("English")
-                        Text("Tamil").tag("Tamil")
-                    }
-                    Picker("Voice", selection: $voiceGender) {
-                        Text("Female").tag("Female")
-                        Text("Male").tag("Male")
-                    }
-                    Toggle("Speak replies", isOn: $voiceEnabled)
-                } label: {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 17)).foregroundStyle(AppPalette.lavender)
+                Button { showVoiceSettings = true } label: {
+                    Image(systemName: "waveform").font(.system(size: 17)).foregroundStyle(AppPalette.lavender)
                         .frame(width: 38, height: 38).background(AppPalette.card, in: Circle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Bora voice settings")
                 Button { showModelSettings = true } label: {
                     Image(systemName: "cpu").font(.system(size: 16)).foregroundStyle(AppPalette.lavender)
                         .frame(width: 38, height: 38).background(AppPalette.card, in: Circle())
@@ -534,7 +550,7 @@ struct BoraAIChatScreen: View {
                         }
                     }
                 } label: {
-                    BoraAnimatedOrb(mode: mode)
+                    BoraAnimatedOrb(mode: mode, voiceLevel: speech.audioLevel)
                 }
                 .buttonStyle(.plain)
                 Text(mode.rawValue).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.lavender)
@@ -547,7 +563,7 @@ struct BoraAIChatScreen: View {
             if !model.isInstalled {
                 HStack(spacing: 8) {
                     Image(systemName: "cpu").foregroundStyle(AppPalette.lavender)
-                    Text("Local Gemma model not downloaded · Basic finance answers available")
+                    Text("Bora is ready · Optional local AI model adds advanced offline responses")
                         .font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
                     Spacer()
                     Button("Get model") { showModelSettings = true }
@@ -681,7 +697,14 @@ struct BoraAIChatScreen: View {
         .background(AppPalette.background.ignoresSafeArea())
         .navigationTitle("Bora AI")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { loadHistory() }
+        .onAppear {
+            loadHistory()
+            if wakeWordEnabled { armWakeWordListening() }
+        }
+        .onDisappear {
+            speech.stop()
+            synthesizer.stopSpeaking(at: .immediate)
+        }
         .sheet(isPresented: $showModelSettings) {
             NavigationStack {
                 BoraModelSettingsScreen()
@@ -690,10 +713,62 @@ struct BoraAIChatScreen: View {
             .presentationDragIndicator(.visible)
             .presentationBackground(AppPalette.background)
         }
+        .sheet(isPresented: $showVoiceSettings) {
+            NavigationStack {
+                BoraVoiceSettingsScreen()
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(AppPalette.background)
+        }
+        .onChange(of: wakeWordEnabled) { _, enabled in
+            if enabled { armWakeWordListening() }
+            else {
+                speech.stop()
+                if mode == .listening { mode = .idle }
+            }
+        }
         .onChange(of: speech.isListening) { _, listening in
             if listening { mode = .listening }
             else if mode == .listening { mode = .idle }
         }
+    }
+
+    private func armWakeWordListening() {
+        guard wakeWordEnabled, !speech.isListening, mode != .thinking else { return }
+        mode = .listening
+        speech.start(language: language) { recognizedText in
+            guard wakeWordEnabled else { return }
+            if let command = commandAfterWakePhrase(in: recognizedText) {
+                if command.isEmpty {
+                    // The wake phrase was spoken by itself; listen for the follow-up request.
+                    mode = .listening
+                    speech.start(language: language) { commandText in
+                        let trimmed = commandText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty { send(trimmed) }
+                        else { armWakeWordListening() }
+                    }
+                } else {
+                    send(command)
+                }
+            } else {
+                // Speech recognition returns after an utterance; re-arm while this screen is open.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                    armWakeWordListening()
+                }
+            }
+        }
+    }
+
+    private func commandAfterWakePhrase(in text: String) -> String? {
+        let phrases = ["hey bora", "hey, bora", "hey borah", "hey, borah", "ஹே போரா", "ஹே போறா"]
+        for phrase in phrases {
+            if let range = text.range(of: phrase, options: [.caseInsensitive, .diacriticInsensitive]) {
+                return String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines
+                    .union(.punctuationCharacters))
+            }
+        }
+        return nil
     }
 
     private func sendDraft() {
@@ -725,10 +800,12 @@ struct BoraAIChatScreen: View {
                     answer = try await model.generate(
                         question: question,
                         financeContext: financeContext(),
-                        memories: memoryContext()
+                        memories: memoryContext(),
+                        responseLanguage: language,
+                        speakingStyle: speakingStyle
                     )
                 } catch {
-                    answer = localFinanceAnswer(for: question) + "\n\nGemma is currently unavailable: \(error.localizedDescription). I used the basic on-device assistant instead."
+                    answer = localFinanceAnswer(for: question)
                 }
             } else {
                 answer = localFinanceAnswer(for: question)
@@ -796,7 +873,10 @@ struct BoraAIChatScreen: View {
         if lower.contains("debt") || lower.contains("loan") || lower.contains("emi") {
             let total = store.loans.reduce(0.0) { $0 + number($1["balance"] ?? $1["amount"]) }
             let emi = store.loans.reduce(0.0) { $0 + number($1["emi"]) }
-            return "Your local records show \(store.loans.count) loan/EMI items, with \(money(total)) outstanding and \(money(emi)) in monthly EMIs. This is a basic calculation from BORA data, not a Gemma AI response."
+            if language == "Tamil" {
+                return "உங்கள் BORA பதிவுகளில் \(store.loans.count) கடன் / EMI பதிவுகள் உள்ளன. மீதமுள்ள கடன் \(money(total)); மாத EMI மொத்தம் \(money(emi)). இது உங்கள் சாதனத்தில் உள்ள பதிவுகளின் அடிப்படையிலான கணக்கு."
+            }
+            return "Your BORA records show \(store.loans.count) loan/EMI items, with \(money(total)) outstanding and \(money(emi)) in monthly EMIs. This is a calculation from your on-device data."
         }
         if lower.contains("spend") || lower.contains("expense") || lower.contains("analysis") {
             let top = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }.map { item -> (String, Double) in
@@ -806,13 +886,21 @@ struct BoraAIChatScreen: View {
                 return (name, amount)
             }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(4)
             let listing = top.map { "\($0.0): \(money($0.1))" }.joined(separator: "\n")
-            return "For \(store.monthKey), recorded expenses are \(money(store.expenses)) and recorded income is \(money(store.recordedIncome)).\nTop categories:\n\(listing.isEmpty ? "No category expenses recorded yet." : listing)\n\nThis is a local data summary. Download Gemma 3 1B to activate full offline Bora AI responses."
+            if language == "Tamil" {
+                return "\(store.monthKey) மாதத்திற்கான பதிவான செலவு \(money(store.expenses)); பதிவான வருமானம் \(money(store.recordedIncome)).\nமுக்கிய செலவு வகைகள்:\n\(listing.isEmpty ? "இன்னும் செலவுகள் பதிவு செய்யப்படவில்லை." : listing)\n\nஇது உங்கள் சாதனத்தில் உள்ள BORA தரவின் சுருக்கம்."
+            }
+            return "For \(store.monthKey), recorded expenses are \(money(store.expenses)) and recorded income is \(money(store.recordedIncome)).\nTop categories:\n\(listing.isEmpty ? "No category expenses recorded yet." : listing)\n\nThis is a summary from your on-device BORA data."
         }
         if lower.contains("save") || lower.contains("plan") || lower.contains("budget") {
             let remaining = store.recordedIncome - store.expenses - store.savings
-            return "For \(store.monthKey), recorded income is \(money(store.recordedIncome)), expenses are \(money(store.expenses)), and savings entries are \(money(store.savings)). The simple recorded balance is \(money(remaining)). Check each category's remaining budget before planning new spending.\n\nThis is a basic local calculation. Download Gemma 3 1B for full offline Bora AI responses."
+            if language == "Tamil" {
+                return "\(store.monthKey) மாதத்தில் பதிவான வருமானம் \(money(store.recordedIncome)), செலவுகள் \(money(store.expenses)), சேமிப்பு பதிவுகள் \(money(store.savings)). பதிவுகளின் அடிப்படையிலான மீதித் தொகை \(money(remaining)). புதிய செலவுகளைத் திட்டமிடும் முன் ஒவ்வொரு வகையின் மீதமுள்ள பட்ஜெட்டையும் சரிபார்க்கவும்."
+            }
+            return "For \(store.monthKey), recorded income is \(money(store.recordedIncome)), expenses are \(money(store.expenses)), and savings entries are \(money(store.savings)). The recorded balance is \(money(remaining)). Check each category's remaining budget before planning new spending."
         }
-        return "I can already calculate summaries from your on-device BORA data. Try asking about spending, your budget, savings, or EMIs. Download Gemma 3 1B in Manage Data to activate full offline Bora AI conversations."
+        return language == "Tamil"
+            ? "உங்கள் BORA தரவிலிருந்து செலவு, பட்ஜெட், சேமிப்பு மற்றும் EMI பற்றிய அடிப்படை கணக்குகளைச் சொல்ல முடியும். என்ன தெரிந்துகொள்ள வேண்டும்?"
+            : "I can calculate summaries from your on-device BORA data. Ask about spending, your budget, savings, or EMIs."
     }
 
     private func suggestionIcon(_ title: String) -> String {
@@ -825,19 +913,30 @@ struct BoraAIChatScreen: View {
     private func speak(_ text: String) {
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: text)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         let locale = language == "Tamil" ? "ta-IN" : "en-IN"
         let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
         let availableVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == locale }
         let matchingGender = availableVoices.filter { $0.gender == preferredGender }
-        // Prefer Apple's enhanced Indian voices when installed; fall back gracefully to the best
-        // matching Indian voice and finally the system locale voice.
-        utterance.voice = matchingGender.first(where: { $0.quality == .enhanced })
-            ?? matchingGender.first(where: { $0.quality == .premium })
+        utterance.voice = matchingGender.first(where: { $0.quality == .premium })
+            ?? matchingGender.first(where: { $0.quality == .enhanced })
             ?? matchingGender.first
-            ?? availableVoices.first(where: { $0.quality == .enhanced })
+            ?? availableVoices.first
             ?? AVSpeechSynthesisVoice(language: locale)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
+
+        switch speakingStyle {
+        case "Tamil conversational":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.90
+            utterance.pitchMultiplier = 1.04
+        case "Calm":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.88
+            utterance.pitchMultiplier = 0.96
+        case "Professional":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.96
+            utterance.pitchMultiplier = 1.0
+        default:
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
+            utterance.pitchMultiplier = 1.02
+        }
         synthesizer.speak(utterance)
     }
 }
