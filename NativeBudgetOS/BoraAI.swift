@@ -697,7 +697,7 @@ struct BoraCardAmbientVoice: View {
     @AppStorage("bora.voice.gender") private var voiceGender = "Female"
     @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
     @AppStorage("bora.voice.manualActivationNonce") private var manualActivationNonce = 0
-    @AppStorage("bora.voice.activationRecoveryApplied") private var activationRecoveryApplied = false
+    @AppStorage("bora.voice.permissionRecovery141Applied") private var permissionRecovery141Applied = false
     @State private var isDashboardVisible = false
     @State private var wakePhraseDetected = false
     @State private var isActive = false
@@ -749,15 +749,13 @@ struct BoraCardAmbientVoice: View {
         .onAppear {
             isDashboardVisible = true
 
-            // Recovery guard: an older build could persist Hey Bora as ON and
-            // immediately relaunch the microphone at every app launch. Reset it
-            // once after this safety update so BORA can always open normally.
-            if !activationRecoveryApplied {
-                activationRecoveryApplied = true
-                if wakeWordEnabled {
-                    wakeWordEnabled = false
-                    speech.stop()
-                }
+            // Versioned recovery: older builds may have persisted Hey Bora as ON
+            // before the corrected privacy descriptions were shipped. Reset that
+            // preference once for build 141 before any automatic audio startup.
+            if !permissionRecovery141Applied {
+                permissionRecovery141Applied = true
+                wakeWordEnabled = false
+                speech.stop()
             } else {
                 armIfEnabled()
             }
