@@ -9477,7 +9477,7 @@ private enum BoraBankSMSImporter {
             "amount": amount,
             "category": category,
             "date": formatter.string(from: Date()),
-            "note": String("Bank SMS · " + message, prefix: 200),
+            "note": String(("Bank SMS · " + message).prefix(200)),
             "paymentMethod": "Bank SMS",
             "bankSMSFingerprint": fingerprint
         ])
