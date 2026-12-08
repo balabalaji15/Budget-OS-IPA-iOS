@@ -373,6 +373,7 @@ final class BoraSpeechCapture: ObservableObject {
     private var recognitionTask: SFSpeechRecognitionTask?
     private var speechRecognizer: SFSpeechRecognizer?
     private var onFinalTranscript: ((String) -> Void)?
+    private var tapInstalled = false
     private var isRequestingPermission = false
     private var isStartingCapture = false
     private var audioSessionIsActive = false
@@ -486,6 +487,7 @@ final class BoraSpeechCapture: ObservableObject {
                 }
             }
 
+            tapInstalled = true
             engine.prepare()
             try engine.start()
             isListening = true
@@ -532,7 +534,10 @@ final class BoraSpeechCapture: ObservableObject {
 
         if let engine = audioEngine {
             if engine.isRunning { engine.stop() }
-            engine.inputNode.removeTap(onBus: 0)
+            if tapInstalled {
+                engine.inputNode.removeTap(onBus: 0)
+                tapInstalled = false
+            }
         }
         audioEngine = nil
 
@@ -542,6 +547,7 @@ final class BoraSpeechCapture: ObservableObject {
         recognitionTask?.cancel()
         recognitionTask = nil
         speechRecognizer = nil
+        onFinalTranscript = nil
 
         isListening = false
         withAnimation(.easeOut(duration: 0.22)) { audioLevel = 0 }
