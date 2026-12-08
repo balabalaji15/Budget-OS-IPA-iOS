@@ -616,7 +616,7 @@ struct BoraVoiceSettingsScreen: View {
 
 // MARK: - Bora ambient voice field embedded in the dashboard balance card
 
-private struct BoraCardAmbientVoice: View {
+struct BoraCardAmbientVoice: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var speech = BoraSpeechCapture()
     @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
