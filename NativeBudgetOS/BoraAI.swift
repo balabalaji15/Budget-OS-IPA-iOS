@@ -857,11 +857,14 @@ struct BoraAIChatScreen: View {
             .presentationBackground(AppPalette.background)
         }
         .onChange(of: wakeWordEnabled) { _, enabled in
-            if enabled { armWakeWordListening() }
-            else {
+            if enabled && !showVoiceSettings { armWakeWordListening() }
+            else if !enabled {
                 speech.stop()
                 if mode == .listening { mode = .idle }
             }
+        }
+        .onChange(of: showVoiceSettings) { _, showing in
+            if !showing && wakeWordEnabled { armWakeWordListening() }
         }
         .onChange(of: speech.isListening) { _, listening in
             if listening { mode = .listening }
@@ -949,8 +952,13 @@ struct BoraAIChatScreen: View {
             appendLine(role: "assistant", text: answer)
             mode = .speaking
             if voiceEnabled { speak(answer) }
-            try? await Task.sleep(for: .seconds(3))
+            let spokenWordCount = answer.split(whereSeparator: { $0.isWhitespace }).count
+            let estimatedSpeechDuration = voiceEnabled
+                ? min(30.0, max(3.0, Double(spokenWordCount) * 0.36))
+                : 0.8
+            try? await Task.sleep(for: .seconds(estimatedSpeechDuration))
             if mode == .speaking { mode = .idle }
+            if wakeWordEnabled { armWakeWordListening() }
         }
     }
 
@@ -1076,7 +1084,7 @@ struct BoraAIChatScreen: View {
     }
 }
 
-private struct BoraAnimatedOrb: View {
+private private struct BoraAnimatedOrb: View {
     let mode: BoraOrbMode
     var voiceLevel: Double = 0
 
