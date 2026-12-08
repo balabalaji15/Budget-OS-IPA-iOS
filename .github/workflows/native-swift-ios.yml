@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build-native-ios:
     if: github.ref == 'refs/heads/new-bora' || github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'new-bora'
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Show Xcode version
