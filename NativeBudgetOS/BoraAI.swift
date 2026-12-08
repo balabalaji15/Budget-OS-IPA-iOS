@@ -636,6 +636,7 @@ struct BoraAIChatScreen: View {
     @State private var lines: [BoraChatLine] = []
     @State private var draft = ""
     @State private var mode: BoraOrbMode = .idle
+    @State private var waitingForWakeWord = false
     @AppStorage("bora.voice.speakReplies") private var voiceEnabled = true
     @AppStorage("bora.voice.language") private var language = "English"
     @AppStorage("bora.voice.gender") private var voiceGender = "Female"
@@ -676,8 +677,12 @@ struct BoraAIChatScreen: View {
                 Button {
                     UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                     AudioServicesPlaySystemSound(1104)
-                    if speech.isListening { speech.stop() }
-                    else {
+                    if speech.isListening {
+                        waitingForWakeWord = false
+                        speech.stop()
+                        mode = .idle
+                    } else {
+                        waitingForWakeWord = false
                         mode = .listening
                         speech.start(language: language) { text in
                             draft = text
@@ -688,7 +693,9 @@ struct BoraAIChatScreen: View {
                     BoraAnimatedOrb(mode: mode, voiceLevel: speech.audioLevel)
                 }
                 .buttonStyle(.plain)
-                Text(mode.rawValue).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                Text(waitingForWakeWord ? "Say “Hey Bora”" : mode.rawValue)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppPalette.lavender)
                 BoraWaveform(active: mode != .idle)
                     .frame(height: 24)
             }
@@ -859,6 +866,7 @@ struct BoraAIChatScreen: View {
         .onChange(of: wakeWordEnabled) { _, enabled in
             if enabled && !showVoiceSettings { armWakeWordListening() }
             else if !enabled {
+                waitingForWakeWord = false
                 speech.stop()
                 if mode == .listening { mode = .idle }
             }
@@ -867,19 +875,22 @@ struct BoraAIChatScreen: View {
             if !showing && wakeWordEnabled { armWakeWordListening() }
         }
         .onChange(of: speech.isListening) { _, listening in
-            if listening { mode = .listening }
-            else if mode == .listening { mode = .idle }
+            if listening && !waitingForWakeWord { mode = .listening }
+            else if !listening && mode == .listening && !waitingForWakeWord { mode = .idle }
         }
     }
 
     private func armWakeWordListening() {
         guard wakeWordEnabled, !speech.isListening, mode != .thinking else { return }
-        mode = .listening
+        // The orb remains in its single-colour standby state until the wake phrase is detected.
+        waitingForWakeWord = true
+        mode = .idle
         speech.start(language: language) { recognizedText in
+            waitingForWakeWord = false
             guard wakeWordEnabled else { return }
             if let command = commandAfterWakePhrase(in: recognizedText) {
                 if command.isEmpty {
-                    // The wake phrase was spoken by itself; listen for the follow-up request.
+                    // The wake phrase was spoken by itself; activate the colour nodes and listen for the request.
                     mode = .listening
                     speech.start(language: language) { commandText in
                         let trimmed = commandText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -890,7 +901,8 @@ struct BoraAIChatScreen: View {
                     send(command)
                 }
             } else {
-                // Speech recognition returns after an utterance; re-arm while this screen is open.
+                // Re-arm after this utterance without lighting the active orb.
+                waitingForWakeWord = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
                     armWakeWordListening()
                 }
