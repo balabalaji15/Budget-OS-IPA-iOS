@@ -10,7 +10,6 @@ import Security
 import UserNotifications
 import AVFoundation
 import AppIntents
-import AppIntents
 
 // MARK: - Native app entry
 
@@ -2588,7 +2587,7 @@ struct NotificationSettingsScreen: View {
                     VStack(alignment: .leading, spacing: 10) {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Connect with Apple Shortcuts").font(.system(size: 12, weight: .semibold))
-                            Text("Create a Personal Automation in Shortcuts: choose Message, set the sender filter if needed, select Run Immediately, pass Message Content into BORA's Import Bank Message action, then save. BORA can import and notify without opening its interface.")
+                            Text("BORA adds its Import Bank Message action to Shortcuts when the app is installed. To finish the one-time setup, open Shortcuts → Automation → + → Message, choose the bank sender if you want, select Run Immediately, add BORA’s “Import Bank Message with BORA” action, set Bank Message to Message Content, then save. iOS requires you to approve this personal automation.")
                                 .font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                         }
                         Button {
@@ -9506,7 +9505,7 @@ struct ImportBoraBankSMSIntent: AppIntent {
     static var description = IntentDescription("Read a bank transaction message supplied by an Apple Shortcuts automation and add the transaction to BORA.")
     static var openAppWhenRun = false
 
-    @Parameter(title: "Bank Message")
+    @Parameter(title: "Bank Message", description: "The message text supplied by your Messages automation.")
     var bankMessage: String
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -9541,7 +9540,7 @@ struct BoraBankSMSShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: ImportBoraBankSMSIntent(),
-            phrases: ["Import a bank message with \(.applicationName)", "Add a bank transaction with \(.applicationName)"],
+            phrases: ["Import a bank SMS with \(.applicationName)", "Import a bank message with \(.applicationName)", "Add a bank transaction with \(.applicationName)"],
             shortTitle: "Import Bank SMS",
             systemImageName: "message.badge"
         )
