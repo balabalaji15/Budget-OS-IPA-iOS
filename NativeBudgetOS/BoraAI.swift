@@ -683,6 +683,7 @@ struct BoraCardAmbientVoice: View {
     @AppStorage("bora.voice.gender") private var voiceGender = "Female"
     @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
     @AppStorage("bora.voice.manualActivationNonce") private var manualActivationNonce = 0
+    @AppStorage("bora.voice.activationRecoveryApplied") private var activationRecoveryApplied = false
     @State private var isDashboardVisible = false
     @State private var wakePhraseDetected = false
     @State private var isActive = false
@@ -733,7 +734,19 @@ struct BoraCardAmbientVoice: View {
         }
         .onAppear {
             isDashboardVisible = true
-            armIfEnabled()
+
+            // Recovery guard: an older build could persist Hey Bora as ON and
+            // immediately relaunch the microphone at every app launch. Reset it
+            // once after this safety update so BORA can always open normally.
+            if !activationRecoveryApplied {
+                activationRecoveryApplied = true
+                if wakeWordEnabled {
+                    wakeWordEnabled = false
+                    speech.stop()
+                }
+            } else {
+                armIfEnabled()
+            }
         }
         .onDisappear {
             isDashboardVisible = false
@@ -751,8 +764,12 @@ struct BoraCardAmbientVoice: View {
             synthesizer.stopSpeaking(at: .immediate)
             wakePhraseDetected = false
             isActive = false
-            if enabled && isDashboardVisible && scenePhase == .active {
-                armIfEnabled()
+
+            // Changing the preference in Settings must never start the audio
+            // engine underneath that screen. Listening is armed only when the
+            // dashboard becomes visible again.
+            if !enabled {
+                isActive = false
             }
         }
         .onChange(of: language) { _, _ in
@@ -1035,7 +1052,7 @@ struct BoraVoiceSettingsScreen: View {
                     Toggle("Enable Hey Bora", isOn: $wakeWordEnabled)
                         .font(.system(size: 14, weight: .semibold))
                         .tint(AppPalette.purple)
-                    Text("When enabled, BORA listens for “Hey Bora” only while the dashboard is visible. Hold the Remaining Balance card to start voice manually. BORA stops listening when you leave the dashboard or the app. If voice recognition or permissions are unavailable, text chat remains available.")
+                    Text("Turn this on, then return to the dashboard. BORA starts listening for “Hey Bora” only when the dashboard is visible—not while Settings is open. Hold the Remaining Balance card to start voice manually. If voice recognition or permissions are unavailable, text chat remains available.")
                         .font(.system(size: 11))
                         .foregroundStyle(AppPalette.muted)
                         .fixedSize(horizontal: false, vertical: true)
