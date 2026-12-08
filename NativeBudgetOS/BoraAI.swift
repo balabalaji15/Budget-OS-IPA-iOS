@@ -806,6 +806,7 @@ struct BoraAIChatScreen: View {
                     .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
                     .onSubmit { sendDraft() }
                 Button {
+                    waitingForWakeWord = false
                     if speech.isListening {
                         speech.stop()
                         mode = .idle
