@@ -4483,6 +4483,8 @@ struct DashboardScreen: View {
     @State private var detailSheet: DashboardDetailKind?
     @State private var balanceCardIsPressed = false
     @State private var balanceCardDrag = CGSize.zero
+    @State private var balanceCardLongPressTriggered = false
+    @AppStorage("bora.voice.manualActivationNonce") private var manualActivationNonce = 0
 
     private var expenseCategories: [[String: Any]] {
         store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }
@@ -4700,6 +4702,11 @@ struct DashboardScreen: View {
                 .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
                 .onChanged { value in
                     guard case .second(true, let drag) = value, let drag else { return }
+                    if !balanceCardLongPressTriggered {
+                        balanceCardLongPressTriggered = true
+                        manualActivationNonce += 1
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    }
                     balanceCardIsPressed = true
                     balanceCardDrag = CGSize(
                         width: min(max(drag.translation.width, -28), 28),
@@ -4707,6 +4714,7 @@ struct DashboardScreen: View {
                     )
                 }
                 .onEnded { _ in
+                    balanceCardLongPressTriggered = false
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.46, blendDuration: 0.18)) {
                         balanceCardIsPressed = false
                         balanceCardDrag = .zero
