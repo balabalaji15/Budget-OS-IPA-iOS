@@ -4037,19 +4037,6 @@ struct BudgetOSRootView: View {
                     .environmentObject(drive)
             }
         }
-        .overlay {
-            if quickActionPressing {
-                QuickAddIconRail(selectedIndex: quickActionSelectedIndex, showSelectedName: quickActionHasMoved)
-                    // Keep the circular action rail directly above and centered
-                    // on the dock's circular plus button.
-                    .frame(width: 49, alignment: .trailing)
-                    .padding(.trailing, 12)
-                    .padding(.bottom, 126)
-                    .transition(.scale(scale: 0.88, anchor: .bottomTrailing).combined(with: .opacity))
-                    .zIndex(45)
-                    .allowsHitTesting(false)
-            }
-        }
         .sheet(item: $sheet) { item in
             NativeFormSheet(kind: item)
                 .environmentObject(store)
@@ -4276,6 +4263,18 @@ struct BudgetOSRootView: View {
                         }
                         .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
                         .glassEffect(.regular.tint(AppPalette.purple.opacity(0.2)).interactive(), in: Circle())
+                        .overlay(alignment: .bottomTrailing) {
+                            if quickActionPressing {
+                                QuickAddIconRail(selectedIndex: quickActionSelectedIndex, showSelectedName: quickActionHasMoved)
+                                    .frame(width: 49, alignment: .trailing)
+                                    // Anchor the last action to the plus button itself,
+                                    // so the rail always expands vertically above it.
+                                    .offset(y: -57)
+                                    .transition(.scale(scale: 0.88, anchor: .bottomTrailing).combined(with: .opacity))
+                                    .zIndex(45)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
                 .simultaneousGesture(
