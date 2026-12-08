@@ -407,6 +407,7 @@ final class BoraSpeechCapture: ObservableObject {
 
             guard recognizer.supportsOnDeviceRecognition else {
                 errorMessage = "On-device speech recognition is not available for this language on this iPhone. You can still type to Bora AI."
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
                 return
             }
             let request = SFSpeechAudioBufferRecognitionRequest()
@@ -567,7 +568,7 @@ struct BoraVoiceSettingsScreen: View {
                     Label("Apple AVSpeechSynthesizer", systemImage: "waveform")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppPalette.lavender)
-                    Text("Bora uses Apple's built-in speech engine and available voices, without a third-party voice SDK. iOS manages enhanced voice downloads; Bora cannot silently install system voice packs.")
+                    Text("Bora uses Apple's built-in speech engine and available voices, without a third-party voice SDK. To add enhanced Tamil or English voices, download them in iPhone Settings → Accessibility → Spoken Content → Voices; Bora will use an installed voice automatically. iOS controls those downloads.")
                         .font(.system(size: 10))
                         .foregroundStyle(AppPalette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -877,6 +878,12 @@ struct BoraAIChatScreen: View {
         .onChange(of: speech.isListening) { _, listening in
             if listening && !waitingForWakeWord { mode = .listening }
             else if !listening && mode == .listening && !waitingForWakeWord { mode = .idle }
+        }
+        .onChange(of: speech.errorMessage) { _, error in
+            if error != nil {
+                waitingForWakeWord = false
+                if mode == .listening { mode = .idle }
+            }
         }
     }
 
