@@ -86,6 +86,11 @@ jobs:
           set -euo pipefail
           APP_PATH="build/BudgetOS.xcarchive/Products/Applications/BudgetOS.app"
           test -d "$APP_PATH"
+          MICROPHONE_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP_PATH/Info.plist")
+          SPEECH_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP_PATH/Info.plist")
+          test -n "$MICROPHONE_DESCRIPTION"
+          test -n "$SPEECH_DESCRIPTION"
+          echo "Verified microphone and speech permission descriptions in archived BORA app."
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/BudgetOS.app
           cd build/ipa
@@ -93,6 +98,12 @@ jobs:
           cd ../..
           test -s BudgetOS-Native-Swift-unsigned.ipa
           unzip -l BudgetOS-Native-Swift-unsigned.ipa | grep -q 'Payload/BudgetOS.app/Info.plist'
+          IPA_CHECK_DIR="$(mktemp -d)"
+          unzip -q BudgetOS-Native-Swift-unsigned.ipa -d "$IPA_CHECK_DIR"
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$IPA_CHECK_DIR/Payload/BudgetOS.app/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$IPA_CHECK_DIR/Payload/BudgetOS.app/Info.plist" >/dev/null
+          rm -rf "$IPA_CHECK_DIR"
+          echo "Verified both privacy permission descriptions inside the packaged IPA."
       - uses: actions/upload-artifact@v4
         with:
           name: BORA-Native-Swift-${{ github.run_number }}
