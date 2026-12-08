@@ -2030,6 +2030,12 @@ struct SettingsScreen: View {
                     }
                 }
 
+                settingsGroup("BORA SETTINGS") {
+                    settingsLink("Bora Settings", "waveform", "Voice, language, speaking style, and Hey Bora activation") {
+                        BoraVoiceSettingsScreen()
+                    }
+                }
+
                 settingsGroup("FINANCE TOOLS") {
                     settingsLink("EMI Tracker", "calendar", "Track and manage your EMIs") {
                         DestinationDetailScreen(destination: .emi)
@@ -3775,32 +3781,33 @@ private struct BoraAmbientBackdrop: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
-                // Keep the lower backdrop true black; the colour ambience lives only at the top.
                 Color.black
 
-                // Match the Remaining Balance card's blue, violet and pink glow at a restrained 18%.
-                ZStack {
-                    Ellipse()
-                        .fill(Color(hex: 0x26C8F5).opacity(0.18))
-                        .frame(width: 250, height: 150)
-                        .blur(radius: 68)
-                        .offset(x: -145, y: 38)
-
-                    Ellipse()
-                        .fill(Color(hex: 0x6954FF).opacity(0.18))
-                        .frame(width: 270, height: 150)
-                        .blur(radius: 72)
-                        .offset(x: 0, y: 20)
-
-                    Ellipse()
-                        .fill(Color(hex: 0xEA43D5).opacity(0.18))
-                        .frame(width: 235, height: 145)
-                        .blur(radius: 68)
-                        .offset(x: 150, y: 42)
+                // Full-width horizontal blend: no off-screen ellipses, so neither edge is cut.
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(hex: 0x26C8F5).opacity(0.18), location: 0),
+                        .init(color: Color(hex: 0x6954FF).opacity(0.18), location: 0.50),
+                        .init(color: Color(hex: 0xEA43D5).opacity(0.18), location: 1)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(height: min(500, proxy.size.height * 0.44))
+                .mask {
+                    // Strongest at the status-bar edge; fades smoothly to transparent below.
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white, location: 0),
+                            .init(color: .white.opacity(0.82), location: 0.24),
+                            .init(color: .white.opacity(0.42), location: 0.58),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 }
-                .frame(height: min(440, proxy.size.height * 0.38))
                 .frame(maxHeight: .infinity, alignment: .top)
-                .clipped()
                 .allowsHitTesting(false)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -4018,7 +4025,8 @@ struct BudgetOSRootView: View {
                         }
                         .overlay(alignment: .bottom) {
                             bottomDock
-                                .padding(.bottom, 8)
+                                // Keep the dock visually close to the screen edge without crowding the home indicator.
+                                .padding(.bottom, 3)
                         }
                     }
                 }
@@ -4302,7 +4310,7 @@ struct BudgetOSRootView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 7)
-            .padding(.bottom, 8)
+            .padding(.bottom, 5)
         }
     }
 
