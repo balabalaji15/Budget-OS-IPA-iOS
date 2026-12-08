@@ -367,72 +367,112 @@ final class BoraSpeechCapture: ObservableObject {
     @Published private(set) var transcript = ""
     @Published private(set) var audioLevel: Double = 0
     @Published var errorMessage: String?
-    private var audioEngine = AVAudioEngine()
+
+    private var audioEngine: AVAudioEngine?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var speechRecognizer: SFSpeechRecognizer?
     private var onFinalTranscript: ((String) -> Void)?
-    private var tapInstalled = false
     private var isRequestingPermission = false
+    private var isStartingCapture = false
+    private var audioSessionIsActive = false
+    private var permissionGeneration = 0
     private var captureGeneration = 0
 
     func start(language: String, onFinal: @escaping (String) -> Void) {
-        guard !isListening, !isRequestingPermission else { return }
+        guard !isListening, !isRequestingPermission, !isStartingCapture else { return }
+
+        permissionGeneration += 1
+        let requestID = permissionGeneration
         isRequestingPermission = true
         errorMessage = nil
         transcript = ""
         onFinalTranscript = onFinal
+
         SFSpeechRecognizer.requestAuthorization { [weak self] authorization in
-            guard let self else { return }
-            AVAudioApplication.requestRecordPermission { permitted in
-                DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
+                guard let self, requestID == self.permissionGeneration else { return }
+                guard authorization == .authorized else {
                     self.isRequestingPermission = false
-                    guard authorization == .authorized, permitted else {
-                        self.errorMessage = "Allow Speech Recognition and Microphone access in iPhone Settings to use Bora voice input."
-                        return
-                    }
-                    guard !self.isListening else { return }
-                    self.beginCapture(language: language)
+                    self.errorMessage = "Allow Speech Recognition in iPhone Settings to use Bora voice input."
+                    return
                 }
+                self.requestMicrophonePermission(requestID: requestID, language: language)
             }
         }
     }
 
+    private func requestMicrophonePermission(requestID: Int, language: String) {
+        let completion: (Bool) -> Void = { [weak self] permitted in
+            Task { @MainActor [weak self] in
+                guard let self, requestID == self.permissionGeneration else { return }
+                self.isRequestingPermission = false
+                guard permitted else {
+                    self.errorMessage = "Allow Microphone access in iPhone Settings to use Bora voice input."
+                    return
+                }
+                guard !self.isListening, !self.isStartingCapture else { return }
+                self.beginCapture(language: language)
+            }
+        }
+
+        if #available(iOS 17.0, *) {
+            AVAudioApplication.requestRecordPermission(completion)
+        } else {
+            AVAudioSession.sharedInstance().requestRecordPermission(completion)
+        }
+    }
+
     private func beginCapture(language: String) {
-        guard !isListening, !audioEngine.isRunning else { return }
+        guard !isListening, !isStartingCapture else { return }
+        isStartingCapture = true
+        defer { isStartingCapture = false }
+
         captureGeneration += 1
         let generation = captureGeneration
+
         do {
             let locale = language == "Tamil" ? Locale(identifier: "ta-IN") : Locale(identifier: "en-IN")
             guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
                 errorMessage = "Speech recognition is not available for the selected language right now."
                 return
             }
-            speechRecognizer = recognizer
             guard recognizer.supportsOnDeviceRecognition else {
                 errorMessage = "On-device speech recognition is not available for this language on this iPhone. You can still type to Bora AI."
                 return
             }
+
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
+            audioSessionIsActive = true
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
             request.requiresOnDeviceRecognition = true
             recognitionRequest = request
 
-            let input = audioEngine.inputNode
-            if tapInstalled { input.removeTap(onBus: 0); tapInstalled = false }
+            // Use a fresh engine for each capture. Reusing an engine after a cancelled
+            // recognition task can leave its input tap or audio graph in an invalid state.
+            let engine = AVAudioEngine()
+            audioEngine = engine
+
+            let input = engine.inputNode
             let inputFormat = input.outputFormat(forBus: 0)
             guard inputFormat.channelCount > 0, inputFormat.sampleRate > 0 else {
-                throw NSError(domain: "BoraSpeechCapture", code: 1, userInfo: [NSLocalizedDescriptionKey: "The microphone is not available on this device."])
+                throw NSError(
+                    domain: "BoraSpeechCapture",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "The microphone is not available on this device."]
+                )
             }
+
             input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
                 request.append(buffer)
                 guard let channel = buffer.floatChannelData?.pointee else { return }
                 let sampleCount = Int(buffer.frameLength)
                 guard sampleCount > 0 else { return }
+
                 var energy: Float = 0
                 for sampleIndex in 0..<sampleCount {
                     let sample = channel[sampleIndex]
@@ -440,26 +480,32 @@ final class BoraSpeechCapture: ObservableObject {
                 }
                 let rms = sqrt(energy / Float(sampleCount))
                 let normalizedLevel = min(1.0, max(0.0, Double(rms) * 9.0))
-                DispatchQueue.main.async {
-                    self?.audioLevel = normalizedLevel
+                Task { @MainActor [weak self] in
+                    guard let self, generation == self.captureGeneration else { return }
+                    self.audioLevel = normalizedLevel
                 }
             }
-            tapInstalled = true
-            audioEngine.prepare()
-            try audioEngine.start()
+
+            engine.prepare()
+            try engine.start()
             isListening = true
+            speechRecognizer = recognizer
 
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-                DispatchQueue.main.async {
+                Task { @MainActor [weak self] in
                     guard let self, generation == self.captureGeneration else { return }
+
                     if let result {
                         self.transcript = result.bestTranscription.formattedString
                         if result.isFinal {
-                            let final = self.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let finalText = self.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let callback = self.onFinalTranscript
                             self.finishCapture()
-                            if !final.isEmpty { self.onFinalTranscript?(final) }
+                            if !finalText.isEmpty { callback?(finalText) }
+                            return
                         }
                     }
+
                     if let error, self.isListening {
                         self.errorMessage = error.localizedDescription
                         self.finishCapture()
@@ -472,157 +518,43 @@ final class BoraSpeechCapture: ObservableObject {
         }
     }
 
-    func stop() { finishCapture() }
+    func stop() {
+        // Invalidate permission callbacks too. A late iOS permission response must
+        // never start the microphone after the user has disabled Hey Bora or left the screen.
+        permissionGeneration += 1
+        isRequestingPermission = false
+        onFinalTranscript = nil
+        finishCapture()
+    }
 
     private func finishCapture() {
         captureGeneration += 1
-        if audioEngine.isRunning { audioEngine.stop() }
-        if tapInstalled {
-            audioEngine.inputNode.removeTap(onBus: 0)
-            tapInstalled = false
+
+        if let engine = audioEngine {
+            if engine.isRunning { engine.stop() }
+            engine.inputNode.removeTap(onBus: 0)
         }
+        audioEngine = nil
+
         recognitionRequest?.endAudio()
         recognitionRequest = nil
+
         recognitionTask?.cancel()
         recognitionTask = nil
+        speechRecognizer = nil
+
         isListening = false
         withAnimation(.easeOut(duration: 0.22)) { audioLevel = 0 }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-}
 
-struct BoraVoiceSettingsScreen: View {
-    @AppStorage("bora.voice.language") private var language = "English"
-    @AppStorage("bora.voice.gender") private var voiceGender = "Female"
-    @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
-    @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
-    @AppStorage("bora.voice.speakReplies") private var speakReplies = true
-    @State private var previewSynthesizer = AVSpeechSynthesizer()
-    @State private var previewStatus = ""
-
-    private var voiceLocale: String { language == "Tamil" ? "ta-IN" : "en-IN" }
-    private var availableVoiceCount: Int {
-        AVSpeechSynthesisVoice.speechVoices().filter { $0.language == voiceLocale }.count
-    }
-
-    var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 15) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Make Bora sound like you")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppPalette.text)
-                    Text("Choose a language, voice and speaking style for Bora's replies.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(AppPalette.muted)
-                }
-                .padding(.bottom, 2)
-
-                settingsCard(title: "VOICE") {
-                    Picker("Voice", selection: $voiceGender) {
-                        Text("Female").tag("Female")
-                        Text("Male").tag("Male")
-                    }
-                    .pickerStyle(.segmented)
-                    Toggle("Speak replies aloud", isOn: $speakReplies)
-                        .tint(AppPalette.purple)
-                    Button(action: previewVoice) {
-                        Label("Preview voice", systemImage: "play.circle.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AppPalette.lavender)
-                    }
-                    .buttonStyle(.plain)
-                    Text("\(availableVoiceCount) matching iOS voice option(s) currently available for this language.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(AppPalette.muted)
-                    if !previewStatus.isEmpty {
-                        Text(previewStatus)
-                            .font(.system(size: 10))
-                            .foregroundStyle(AppPalette.green)
-                    }
-                }
-
-                settingsCard(title: "LANGUAGE") {
-                    Picker("Reply language", selection: $language) {
-                        Text("English (India)").tag("English")
-                        Text("Tamil").tag("Tamil")
-                    }
-                    .pickerStyle(.segmented)
-                    Text("Bora uses the selected language for speech recognition and spoken replies; text replies follow the same preference.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(AppPalette.muted)
-                }
-
-                settingsCard(title: "SPEAKING STYLE") {
-                    Picker("Style", selection: $speakingStyle) {
-                        Text("Natural").tag("Natural")
-                        Text("Friendly").tag("Friendly")
-                        Text("Tamil conversational").tag("Tamil conversational")
-                        Text("Calm").tag("Calm")
-                        Text("Professional").tag("Professional")
-                    }
-                    .pickerStyle(.menu)
-                    .tint(AppPalette.lavender)
-                    Text("The selected style guides Bora's wording and native voice delivery.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(AppPalette.muted)
-                }
-
-                settingsCard(title: "WAKE WORD") {
-                    Toggle("Enable “Hey Bora”", isOn: $wakeWordEnabled)
-                        .tint(AppPalette.purple)
-                    Text("When enabled, Bora listens for “Hey Bora” while the Bora AI screen is open and active. Microphone and Speech Recognition permission are required; listening stops when you leave the screen.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(AppPalette.muted)
-                }
-
-                settingsCard(title: "NATIVE IOS VOICES") {
-                    Label("Apple AVSpeechSynthesizer", systemImage: "waveform")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AppPalette.lavender)
-                    Text("Bora uses Apple's built-in speech engine and available voices, without a third-party voice SDK. To add enhanced Tamil or English voices, download them in iPhone Settings → Accessibility → Spoken Content → Voices; Bora will use an installed voice automatically. iOS controls those downloads.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(AppPalette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        if audioSessionIsActive {
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            } catch {
+                // Audio-session deactivation can fail during an interruption; it must
+                // not take down the app or prevent a later capture attempt.
             }
-            .padding(16)
+            audioSessionIsActive = false
         }
-        .background(AppPalette.background.ignoresSafeArea())
-        .navigationTitle("Bora Settings")
-        .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { previewSynthesizer.stopSpeaking(at: .immediate) }
-    }
-
-    private func settingsCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.system(size: 10, weight: .bold))
-                .tracking(1.0)
-                .foregroundStyle(AppPalette.muted)
-            content()
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
-    }
-
-    private func previewVoice() {
-        previewSynthesizer.stopSpeaking(at: .immediate)
-        let sample = language == "Tamil"
-            ? "வணக்கம்! நான் போரா. உங்கள் பட்ஜெட்டை ஒழுங்காகத் திட்டமிட உதவுகிறேன்."
-            : "Hello! I'm Bora. Let's plan your budget together."
-        let utterance = AVSpeechUtterance(string: sample)
-        let choices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == voiceLocale }
-        let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
-        utterance.voice = choices.first(where: { $0.gender == preferredGender && $0.quality == .premium })
-            ?? choices.first(where: { $0.gender == preferredGender && $0.quality == .enhanced })
-            ?? choices.first(where: { $0.gender == preferredGender })
-            ?? AVSpeechSynthesisVoice(language: voiceLocale)
-        utterance.rate = speakingStyle == "Calm" ? AVSpeechUtteranceDefaultSpeechRate * 0.88 : AVSpeechUtteranceDefaultSpeechRate * 0.94
-        previewSynthesizer.speak(utterance)
-        previewStatus = "Playing the selected native iOS voice."
     }
 }
 
