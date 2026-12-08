@@ -363,6 +363,9 @@ struct BoraModelSettingsScreen: View {
 
 @MainActor
 final class BoraSpeechCapture: ObservableObject {
+    // Only one view in BORA may own the microphone at a time.
+    private static var activeCapture: BoraSpeechCapture?
+
     @Published private(set) var isListening = false
     @Published private(set) var transcript = ""
     @Published private(set) var audioLevel: Double = 0
@@ -373,33 +376,64 @@ final class BoraSpeechCapture: ObservableObject {
     private var recognitionTask: SFSpeechRecognitionTask?
     private var speechRecognizer: SFSpeechRecognizer?
     private var onFinalTranscript: ((String) -> Void)?
+    private var onPartialTranscript: ((String) -> Void)?
     private var tapInstalled = false
     private var isRequestingPermission = false
     private var isStartingCapture = false
     private var audioSessionIsActive = false
+    private var inputHasEnded = false
     private var permissionGeneration = 0
     private var captureGeneration = 0
+    private var silenceTimer: Timer?
+    private var finalizationTimer: Timer?
+    private var captureStartedAt: Date?
+    private var lastVoiceActivityAt: Date?
+    private var hasDetectedSpeech = false
 
-    func start(language: String, onFinal: @escaping (String) -> Void) {
+    func start(
+        language: String,
+        onPartial: ((String) -> Void)? = nil,
+        onFinal: @escaping (String) -> Void
+    ) {
         guard !isListening, !isRequestingPermission, !isStartingCapture else { return }
+
+        if let active = Self.activeCapture, active !== self {
+            active.stop()
+        }
+        Self.activeCapture = self
 
         permissionGeneration += 1
         let requestID = permissionGeneration
         isRequestingPermission = true
         errorMessage = nil
         transcript = ""
+        onPartialTranscript = onPartial
         onFinalTranscript = onFinal
+        hasDetectedSpeech = false
+        captureStartedAt = nil
+        lastVoiceActivityAt = nil
+        inputHasEnded = false
 
-        SFSpeechRecognizer.requestAuthorization { [weak self] authorization in
-            Task { @MainActor [weak self] in
-                guard let self, requestID == self.permissionGeneration else { return }
-                guard authorization == .authorized else {
-                    self.isRequestingPermission = false
-                    self.errorMessage = "Allow Speech Recognition in iPhone Settings to use Bora voice input."
-                    return
+        let authorization = SFSpeechRecognizer.authorizationStatus()
+        if authorization == .authorized {
+            requestMicrophonePermission(requestID: requestID, language: language)
+        } else if authorization == .notDetermined {
+            SFSpeechRecognizer.requestAuthorization { [weak self] status in
+                Task { @MainActor [weak self] in
+                    guard let self, requestID == self.permissionGeneration else { return }
+                    guard status == .authorized else {
+                        self.isRequestingPermission = false
+                        self.errorMessage = "Allow Speech Recognition in iPhone Settings to use Bora voice input."
+                        self.finishCapture(deliverTranscript: false)
+                        return
+                    }
+                    self.requestMicrophonePermission(requestID: requestID, language: language)
                 }
-                self.requestMicrophonePermission(requestID: requestID, language: language)
             }
+        } else {
+            isRequestingPermission = false
+            errorMessage = "Speech Recognition is disabled for BORA. Enable it in iPhone Settings to use voice input."
+            finishCapture(deliverTranscript: false)
         }
     }
 
@@ -410,6 +444,7 @@ final class BoraSpeechCapture: ObservableObject {
                 self.isRequestingPermission = false
                 guard permitted else {
                     self.errorMessage = "Allow Microphone access in iPhone Settings to use Bora voice input."
+                    self.finishCapture(deliverTranscript: false)
                     return
                 }
                 guard !self.isListening, !self.isStartingCapture else { return }
@@ -436,10 +471,12 @@ final class BoraSpeechCapture: ObservableObject {
             let locale = language == "Tamil" ? Locale(identifier: "ta-IN") : Locale(identifier: "en-IN")
             guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
                 errorMessage = "Speech recognition is not available for the selected language right now."
+                finishCapture(deliverTranscript: false)
                 return
             }
             guard recognizer.supportsOnDeviceRecognition else {
                 errorMessage = "On-device speech recognition is not available for this language on this iPhone. You can still type to Bora AI."
+                finishCapture(deliverTranscript: false)
                 return
             }
 
@@ -453,11 +490,8 @@ final class BoraSpeechCapture: ObservableObject {
             request.requiresOnDeviceRecognition = true
             recognitionRequest = request
 
-            // Use a fresh engine for each capture. Reusing an engine after a cancelled
-            // recognition task can leave its input tap or audio graph in an invalid state.
             let engine = AVAudioEngine()
             audioEngine = engine
-
             let input = engine.inputNode
             let inputFormat = input.outputFormat(forBus: 0)
             guard inputFormat.channelCount > 0, inputFormat.sampleRate > 0 else {
@@ -481,85 +515,157 @@ final class BoraSpeechCapture: ObservableObject {
                 }
                 let rms = sqrt(energy / Float(sampleCount))
                 let normalizedLevel = min(1.0, max(0.0, Double(rms) * 9.0))
+
                 Task { @MainActor [weak self] in
                     guard let self, generation == self.captureGeneration else { return }
                     self.audioLevel = normalizedLevel
+                    if normalizedLevel > 0.045 {
+                        self.hasDetectedSpeech = true
+                        self.lastVoiceActivityAt = Date()
+                    }
                 }
             }
 
             tapInstalled = true
             engine.prepare()
             try engine.start()
-            isListening = true
             speechRecognizer = recognizer
+            isListening = true
+            captureStartedAt = Date()
+
+            // The audio buffer request is streaming. End audio after a spoken pause,
+            // then wait briefly for Speech to return its final transcript.
+            silenceTimer?.invalidate()
+            silenceTimer = Timer.scheduledTimer(withTimeInterval: 0.20, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.checkForEndOfUtterance(generation: generation)
+                }
+            }
 
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor [weak self] in
                     guard let self, generation == self.captureGeneration else { return }
-
                     if let result {
                         self.transcript = result.bestTranscription.formattedString
+                        self.onPartialTranscript?(self.transcript)
                         if result.isFinal {
-                            let finalText = self.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let callback = self.onFinalTranscript
-                            self.finishCapture()
-                            if !finalText.isEmpty { callback?(finalText) }
+                            self.finishCapture(deliverTranscript: true)
                             return
                         }
                     }
-
                     if let error, self.isListening {
-                        self.errorMessage = error.localizedDescription
-                        self.finishCapture()
+                        let detail = error.localizedDescription
+                        let hasText = !self.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if !hasText { self.errorMessage = "Voice recognition stopped: \(detail)" }
+                        self.finishCapture(deliverTranscript: true)
                     }
                 }
             }
         } catch {
             errorMessage = "Couldn't start the microphone: \(error.localizedDescription)"
-            finishCapture()
+            finishCapture(deliverTranscript: false)
         }
     }
 
-    func stop() {
-        // Invalidate permission callbacks too. A late iOS permission response must
-        // never start the microphone after the user has disabled Hey Bora or left the screen.
-        permissionGeneration += 1
-        isRequestingPermission = false
-        onFinalTranscript = nil
-        finishCapture()
+    private func checkForEndOfUtterance(generation: Int) {
+        guard isListening, generation == captureGeneration, !inputHasEnded else { return }
+        if hasDetectedSpeech, let lastVoiceActivityAt,
+           Date().timeIntervalSince(lastVoiceActivityAt) >= 1.25 {
+            endAudioInput(generation: generation)
+            return
+        }
+        if !hasDetectedSpeech, let captureStartedAt,
+           Date().timeIntervalSince(captureStartedAt) >= 9 {
+            endAudioInput(generation: generation)
+            return
+        }
+        if let captureStartedAt, Date().timeIntervalSince(captureStartedAt) >= 35 {
+            endAudioInput(generation: generation)
+        }
     }
 
-    private func finishCapture() {
-        captureGeneration += 1
+    private func endAudioInput(generation: Int) {
+        guard isListening, generation == captureGeneration, !inputHasEnded else { return }
+        inputHasEnded = true
+        silenceTimer?.invalidate()
+        silenceTimer = nil
 
         if let engine = audioEngine {
-            if engine.isRunning { engine.stop() }
             if tapInstalled {
                 engine.inputNode.removeTap(onBus: 0)
                 tapInstalled = false
             }
+            if engine.isRunning { engine.stop() }
+        }
+        audioEngine = nil
+
+        recognitionRequest?.endAudio()
+        deactivateAudioSession()
+
+        finalizationTimer?.invalidate()
+        finalizationTimer = Timer.scheduledTimer(withTimeInterval: 2.2, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, generation == self.captureGeneration else { return }
+                self.finishCapture(deliverTranscript: true)
+            }
+        }
+    }
+
+    func stop() {
+        permissionGeneration += 1
+        isRequestingPermission = false
+        finishCapture(deliverTranscript: false)
+    }
+
+    private func deactivateAudioSession() {
+        guard audioSessionIsActive else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        } catch {
+            // An interruption can prevent deactivation; keep the app usable.
+        }
+        audioSessionIsActive = false
+    }
+
+    private func finishCapture(deliverTranscript: Bool) {
+        captureGeneration += 1
+        silenceTimer?.invalidate()
+        silenceTimer = nil
+        finalizationTimer?.invalidate()
+        finalizationTimer = nil
+
+        if let engine = audioEngine {
+            if tapInstalled {
+                engine.inputNode.removeTap(onBus: 0)
+                tapInstalled = false
+            }
+            if engine.isRunning { engine.stop() }
         }
         audioEngine = nil
 
         recognitionRequest?.endAudio()
         recognitionRequest = nil
-
         recognitionTask?.cancel()
         recognitionTask = nil
         speechRecognizer = nil
-        onFinalTranscript = nil
+        deactivateAudioSession()
 
+        let finalText = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let callback = onFinalTranscript
+        onFinalTranscript = nil
+        onPartialTranscript = nil
         isListening = false
+        inputHasEnded = false
+        hasDetectedSpeech = false
+        captureStartedAt = nil
+        lastVoiceActivityAt = nil
         withAnimation(.easeOut(duration: 0.22)) { audioLevel = 0 }
 
-        if audioSessionIsActive {
-            do {
-                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            } catch {
-                // Audio-session deactivation can fail during an interruption; it must
-                // not take down the app or prevent a later capture attempt.
-            }
-            audioSessionIsActive = false
+        if Self.activeCapture === self {
+            Self.activeCapture = nil
+        }
+        if deliverTranscript {
+            callback?(finalText)
         }
     }
 }
@@ -567,13 +673,22 @@ final class BoraSpeechCapture: ObservableObject {
 // MARK: - Bora ambient voice field embedded in the dashboard balance card
 
 struct BoraCardAmbientVoice: View {
+    @EnvironmentObject private var store: BudgetStore
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var speech = BoraSpeechCapture()
+    @ObservedObject private var model = BoraModelManager.shared
     @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
     @AppStorage("bora.voice.language") private var language = "English"
+    @AppStorage("bora.voice.speakReplies") private var speakReplies = true
+    @AppStorage("bora.voice.gender") private var voiceGender = "Female"
+    @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
+    @AppStorage("bora.voice.manualActivationNonce") private var manualActivationNonce = 0
+    @State private var isDashboardVisible = false
     @State private var wakePhraseDetected = false
     @State private var isActive = false
     @State private var listeningGeneration = 0
+    @State private var interactionGeneration = 0
+    @State private var synthesizer = AVSpeechSynthesizer()
 
     private let cyan = Color(hex: 0x26C8F5)
     private let violet = Color(hex: 0x6954FF)
@@ -594,7 +709,6 @@ struct BoraCardAmbientVoice: View {
                             x: proxy.size.width * (0.18 + 0.055 * sin(time * speed + 0.2)),
                             y: proxy.size.height * (0.62 + 0.12 * cos(time * speed + 0.4))
                         )
-
                     Ellipse()
                         .fill(violet.opacity(isActive ? 0.38 + level * 0.25 : 0.075))
                         .frame(width: proxy.size.width * 0.66, height: proxy.size.height * 0.94)
@@ -603,7 +717,6 @@ struct BoraCardAmbientVoice: View {
                             x: proxy.size.width * (0.52 + 0.10 * sin(time * speed * 0.82 + 2.0)),
                             y: proxy.size.height * (0.42 + 0.16 * cos(time * speed + 1.4))
                         )
-
                     Ellipse()
                         .fill(pink.opacity(isActive ? 0.34 + level * 0.25 : 0.055))
                         .frame(width: proxy.size.width * 0.56, height: proxy.size.height * 0.88)
@@ -618,21 +731,32 @@ struct BoraCardAmbientVoice: View {
                 .animation(.easeInOut(duration: 0.28), value: isActive)
             }
         }
-        .onAppear { armIfEnabled() }
+        .onAppear {
+            isDashboardVisible = true
+            armIfEnabled()
+        }
         .onDisappear {
+            isDashboardVisible = false
             listeningGeneration += 1
+            interactionGeneration += 1
             speech.stop()
+            synthesizer.stopSpeaking(at: .immediate)
             isActive = false
+            wakePhraseDetected = false
         }
         .onChange(of: wakeWordEnabled) { _, enabled in
             listeningGeneration += 1
+            interactionGeneration += 1
             speech.stop()
+            synthesizer.stopSpeaking(at: .immediate)
             wakePhraseDetected = false
             isActive = false
-            if enabled && scenePhase == .active { armIfEnabled() }
+            if enabled && isDashboardVisible && scenePhase == .active {
+                armIfEnabled()
+            }
         }
         .onChange(of: language) { _, _ in
-            if wakeWordEnabled && scenePhase == .active {
+            if wakeWordEnabled && isDashboardVisible && scenePhase == .active {
                 listeningGeneration += 1
                 speech.stop()
                 armIfEnabled()
@@ -640,48 +764,255 @@ struct BoraCardAmbientVoice: View {
         }
         .onChange(of: scenePhase) { _, phase in
             listeningGeneration += 1
+            interactionGeneration += 1
             speech.stop()
-            if phase == .active && wakeWordEnabled {
+            if phase == .active && isDashboardVisible && wakeWordEnabled {
                 armIfEnabled()
             } else {
+                synthesizer.stopSpeaking(at: .immediate)
                 isActive = false
+                wakePhraseDetected = false
+            }
+        }
+        .onChange(of: manualActivationNonce) { _, _ in
+            guard isDashboardVisible, scenePhase == .active else { return }
+            listeningGeneration += 1
+            speech.stop()
+            wakePhraseDetected = true
+            isActive = true
+            listenForCommand(generation: listeningGeneration)
+        }
+        .onChange(of: speech.errorMessage) { _, error in
+            if error != nil {
+                isActive = false
+                wakePhraseDetected = false
             }
         }
     }
 
     private func armIfEnabled() {
-        guard wakeWordEnabled, scenePhase == .active, !speech.isListening else { return }
+        guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, !speech.isListening else { return }
         listeningGeneration += 1
         let generation = listeningGeneration
-        speech.start(language: language) { finalText in
-            guard wakeWordEnabled, scenePhase == .active, generation == listeningGeneration else { return }
-            let normalized = finalText.lowercased()
-            let heardWakePhrase = normalized.contains("hey bora")
-                || normalized.contains("hey, bora")
-                || normalized.contains("hey borah")
-                || normalized.contains("ஹே போரா")
-                || normalized.contains("ஹே போறா")
-
-            if heardWakePhrase {
+        speech.start(language: language, onPartial: { partialText in
+            guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
+            if commandAfterWakePhrase(in: partialText) != nil {
                 wakePhraseDetected = true
                 isActive = true
-            } else if wakePhraseDetected {
-                // Keep the colour field active while the user speaks after the wake phrase.
-                isActive = true
             }
-
-            let wasAlreadyAwake = wakePhraseDetected && !heardWakePhrase
-            let rearmDelay = wasAlreadyAwake ? 1.8 : 0.25
-            DispatchQueue.main.asyncAfter(deadline: .now() + rearmDelay) {
-                guard generation == listeningGeneration, wakeWordEnabled, scenePhase == .active else { return }
-                if wasAlreadyAwake {
-                    isActive = false
-                    wakePhraseDetected = false
+        }) { finalText in
+            guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
+            guard let command = commandAfterWakePhrase(in: finalText) else {
+                wakePhraseDetected = false
+                isActive = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    guard generation == listeningGeneration, wakeWordEnabled, isDashboardVisible, scenePhase == .active else { return }
+                    armIfEnabled()
                 }
-                // Re-arm quickly after "Hey Bora" so the next spoken request is captured.
-                armIfEnabled()
+                return
+            }
+            wakePhraseDetected = true
+            isActive = true
+            if command.isEmpty {
+                listenForCommand(generation: generation)
+            } else {
+                processVoiceQuestion(command)
             }
         }
+    }
+
+    private func listenForCommand(generation: Int) {
+        guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
+        speech.start(language: language, onPartial: { partialText in
+            guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
+            if !partialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                isActive = true
+            }
+        }) { commandText in
+            guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
+            let command = commandText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !command.isEmpty else {
+                wakePhraseDetected = false
+                isActive = false
+                if wakeWordEnabled { armIfEnabled() }
+                return
+            }
+            processVoiceQuestion(command)
+        }
+    }
+
+    private func commandAfterWakePhrase(in text: String) -> String? {
+        let phrases = ["hey bora", "hey, bora", "hey borah", "hey, borah", "ஹே போரா", "ஹே போறா"]
+        for phrase in phrases {
+            if let range = text.range(of: phrase, options: [.caseInsensitive, .diacriticInsensitive]) {
+                return String(text[range.upperBound...]).trimmingCharacters(
+                    in: .whitespacesAndNewlines.union(.punctuationCharacters)
+                )
+            }
+        }
+        return nil
+    }
+
+    private func processVoiceQuestion(_ rawText: String) {
+        let question = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else {
+            wakePhraseDetected = false
+            isActive = false
+            if wakeWordEnabled { armIfEnabled() }
+            return
+        }
+
+        interactionGeneration += 1
+        let generation = interactionGeneration
+        speech.stop()
+        isActive = true
+        appendChatLine(role: "user", text: question)
+
+        Task { @MainActor in
+            let answer: String
+            if model.isInstalled {
+                do {
+                    answer = try await model.generate(
+                        question: question,
+                        financeContext: financeContext(),
+                        memories: memoryContext(),
+                        responseLanguage: language == "Tamil"
+                            ? "Tamil (தமிழ்). Reply fully in Tamil whenever the user's message is Tamil; preserve English technical terms only when necessary."
+                            : "English, but mirror Tamil if the user's spoken message is Tamil.",
+                        speakingStyle: speakingStyle
+                    )
+                } catch {
+                    answer = localFinanceAnswer(for: question)
+                }
+            } else {
+                answer = localFinanceAnswer(for: question)
+            }
+
+            guard generation == interactionGeneration, isDashboardVisible, scenePhase == .active else { return }
+            appendChatLine(role: "assistant", text: answer)
+            isActive = true
+            if speakReplies { speak(answer) }
+
+            let wordCount = answer.split(whereSeparator: { $0.isWhitespace }).count
+            let duration = speakReplies ? min(30.0, max(3.0, Double(wordCount) * 0.36)) : 0.8
+            try? await Task.sleep(for: .seconds(duration))
+            guard generation == interactionGeneration, isDashboardVisible, scenePhase == .active else { return }
+            wakePhraseDetected = false
+            isActive = false
+            if wakeWordEnabled { armIfEnabled() }
+        }
+    }
+
+    private func financeContext() -> String {
+        let categoryLines = store.categories
+            .filter { ($0["kind"] as? String ?? "expense") == "expense" }
+            .map { category -> String in
+                let name = category["name"] as? String ?? "Other"
+                let budget = store.budgetAmount(for: category)
+                let spent = store.monthEntries
+                    .filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
+                    .reduce(0.0) { $0 + number($1["amount"]) }
+                return "\(name): budget \(money(budget)), spent \(money(spent)), remaining \(money(budget - spent))"
+            }
+        let loanLines = store.loans.map {
+            "\(($0["name"] as? String) ?? "Loan"): outstanding \(money(number($0["balance"] ?? $0["amount"]))), monthly EMI \(money(number($0["emi"])))"
+        }
+        return """
+        Selected month: \(store.monthKey)
+        Recorded income: \(money(store.recordedIncome))
+        Expenses: \(money(store.expenses))
+        Savings entries: \(money(store.savings))
+        Assets: \(money(store.assetsTotal))
+        Liabilities and loans: \(money(store.liabilitiesTotal))
+        Budget categories:
+        \(categoryLines.joined(separator: "\n"))
+        Loans:
+        \(loanLines.joined(separator: "\n"))
+        Savings goals: \(store.goals.count)
+        """
+    }
+
+    private func memoryContext() -> String {
+        let rows = store.db["boraMemory"] as? [[String: Any]] ?? []
+        return rows.suffix(20).compactMap { $0["text"] as? String }.joined(separator: "\n")
+    }
+
+    private func appendChatLine(role: String, text: String) {
+        var stored = store.db["chatHistory"] as? [[String: Any]] ?? []
+        stored.append([
+            "id": UUID().uuidString,
+            "source": "boraAI",
+            "role": role,
+            "text": text,
+            "date": Date().ISO8601Format()
+        ])
+        store.db["chatHistory"] = Array(stored.suffix(120))
+        store.persist()
+    }
+
+    private func localFinanceAnswer(for question: String) -> String {
+        let lower = question.lowercased()
+        if lower.contains("debt") || lower.contains("loan") || lower.contains("emi") {
+            let total = store.loans.reduce(0.0) { $0 + number($1["balance"] ?? $1["amount"]) }
+            let emi = store.loans.reduce(0.0) { $0 + number($1["emi"]) }
+            if language == "Tamil" {
+                return "உங்கள் BORA பதிவுகளில் \(store.loans.count) கடன் / EMI பதிவுகள் உள்ளன. மீதமுள்ள கடன் \(money(total)); மாத EMI மொத்தம் \(money(emi)). இது உங்கள் சாதனத்தில் உள்ள பதிவுகளின் அடிப்படையிலான கணக்கு."
+            }
+            return "Your BORA records show \(store.loans.count) loan/EMI items, with \(money(total)) outstanding and \(money(emi)) in monthly EMIs. This is a calculation from your on-device data."
+        }
+        if lower.contains("spend") || lower.contains("expense") || lower.contains("analysis") {
+            let top = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }.map { item -> (String, Double) in
+                let name = item["name"] as? String ?? "Other"
+                let amount = store.monthEntries.filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
+                    .reduce(0.0) { $0 + number($1["amount"]) }
+                return (name, amount)
+            }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(4)
+            let listing = top.map { "\($0.0): \(money($0.1))" }.joined(separator: "\n")
+            if language == "Tamil" {
+                return "\(store.monthKey) மாதத்திற்கான பதிவான செலவு \(money(store.expenses)); பதிவான வருமானம் \(money(store.recordedIncome)).\nமுக்கிய செலவு வகைகள்:\n\(listing.isEmpty ? "இன்னும் செலவுகள் பதிவு செய்யப்படவில்லை." : listing)\n\nஇது உங்கள் சாதனத்தில் உள்ள BORA தரவின் சுருக்கம்."
+            }
+            return "For \(store.monthKey), recorded expenses are \(money(store.expenses)) and recorded income is \(money(store.recordedIncome)).\nTop categories:\n\(listing.isEmpty ? "No category expenses recorded yet." : listing)\n\nThis is a summary from your on-device BORA data."
+        }
+        if lower.contains("save") || lower.contains("plan") || lower.contains("budget") {
+            let remaining = store.recordedIncome - store.expenses - store.savings
+            if language == "Tamil" {
+                return "\(store.monthKey) மாதத்தில் பதிவான வருமானம் \(money(store.recordedIncome)), செலவுகள் \(money(store.expenses)), சேமிப்பு பதிவுகள் \(money(store.savings)). பதிவுகளின் அடிப்படையிலான மீதித் தொகை \(money(remaining)). புதிய செலவுகளைத் திட்டமிடும் முன் ஒவ்வொரு வகையின் மீதமுள்ள பட்ஜெட்டையும் சரிபார்க்கவும்."
+            }
+            return "For \(store.monthKey), recorded income is \(money(store.recordedIncome)), expenses are \(money(store.expenses)), and savings entries are \(money(store.savings)). The recorded balance is \(money(remaining)). Check each category's remaining budget before planning new spending."
+        }
+        return language == "Tamil"
+            ? "உங்கள் BORA தரவிலிருந்து செலவு, பட்ஜெட், சேமிப்பு மற்றும் EMI பற்றிய அடிப்படை கணக்குகளைச் சொல்ல முடியும். என்ன தெரிந்துகொள்ள வேண்டும்?"
+            : "I can calculate summaries from your on-device BORA data. Ask about spending, your budget, savings, or EMIs."
+    }
+
+    private func speak(_ text: String) {
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: text)
+        let locale = language == "Tamil" ? "ta-IN" : "en-IN"
+        let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
+        let availableVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == locale }
+        let matchingGender = availableVoices.filter { $0.gender == preferredGender }
+        utterance.voice = matchingGender.first(where: { $0.quality == .premium })
+            ?? matchingGender.first(where: { $0.quality == .enhanced })
+            ?? matchingGender.first
+            ?? availableVoices.first
+            ?? AVSpeechSynthesisVoice(language: locale)
+
+        switch speakingStyle {
+        case "Tamil conversational":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.90
+            utterance.pitchMultiplier = 1.04
+        case "Calm":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.88
+            utterance.pitchMultiplier = 0.96
+        case "Professional":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.96
+            utterance.pitchMultiplier = 1.0
+        default:
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
+            utterance.pitchMultiplier = 1.02
+        }
+        synthesizer.speak(utterance)
     }
 }
 
@@ -786,7 +1117,7 @@ struct BoraAIChatScreen: View {
     @State private var lines: [BoraChatLine] = []
     @State private var draft = ""
     @State private var mode: BoraOrbMode = .idle
-    @State private var waitingForWakeWord = false
+
     @AppStorage("bora.voice.speakReplies") private var voiceEnabled = true
     @AppStorage("bora.voice.language") private var language = "English"
     @AppStorage("bora.voice.gender") private var voiceGender = "Female"
@@ -828,11 +1159,11 @@ struct BoraAIChatScreen: View {
                     UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                     AudioServicesPlaySystemSound(1104)
                     if speech.isListening {
-                        waitingForWakeWord = false
+
                         speech.stop()
                         mode = .idle
                     } else {
-                        waitingForWakeWord = false
+
                         mode = .listening
                         speech.start(language: language) { text in
                             draft = text
@@ -843,7 +1174,7 @@ struct BoraAIChatScreen: View {
                     BoraAnimatedOrb(mode: mode, voiceLevel: speech.audioLevel)
                 }
                 .buttonStyle(.plain)
-                Text(waitingForWakeWord ? "Say “Hey Bora”" : mode.rawValue)
+                Text(mode.rawValue)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppPalette.lavender)
                 BoraWaveform(active: mode != .idle)
@@ -954,7 +1285,7 @@ struct BoraAIChatScreen: View {
                     .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
                     .onSubmit { sendDraft() }
                 Button {
-                    waitingForWakeWord = false
+
                     if speech.isListening {
                         speech.stop()
                         mode = .idle
@@ -992,7 +1323,6 @@ struct BoraAIChatScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             loadHistory()
-            if wakeWordEnabled { armWakeWordListening() }
         }
         .onDisappear {
             speech.stop()
@@ -1015,91 +1345,37 @@ struct BoraAIChatScreen: View {
             .presentationBackground(AppPalette.background)
         }
         .onChange(of: wakeWordEnabled) { _, enabled in
-            if enabled && !showVoiceSettings { armWakeWordListening() }
-            else if !enabled {
-                waitingForWakeWord = false
+            if !enabled {
                 speech.stop()
                 if mode == .listening { mode = .idle }
             }
         }
         .onChange(of: showVoiceSettings) { _, showing in
             if showing {
-                waitingForWakeWord = false
                 speech.stop()
                 if mode == .listening { mode = .idle }
-            } else if wakeWordEnabled {
-                armWakeWordListening()
             }
         }
         .onChange(of: showModelSettings) { _, showing in
             if showing {
-                waitingForWakeWord = false
                 speech.stop()
                 if mode == .listening { mode = .idle }
-            } else if wakeWordEnabled {
-                armWakeWordListening()
             }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
-                waitingForWakeWord = false
                 speech.stop()
+                synthesizer.stopSpeaking(at: .immediate)
                 if mode == .listening { mode = .idle }
-            } else if wakeWordEnabled {
-                armWakeWordListening()
             }
         }
         .onChange(of: speech.isListening) { _, listening in
-            if listening && !waitingForWakeWord { mode = .listening }
-            else if !listening && mode == .listening && !waitingForWakeWord { mode = .idle }
+            if listening { mode = .listening }
+            else if mode == .listening { mode = .idle }
         }
         .onChange(of: speech.errorMessage) { _, error in
-            if error != nil {
-                waitingForWakeWord = false
-                if mode == .listening { mode = .idle }
-            }
+            if error != nil, mode == .listening { mode = .idle }
         }
-    }
-
-    private func armWakeWordListening() {
-        guard wakeWordEnabled, !speech.isListening, mode != .thinking else { return }
-        // The orb remains in its single-colour standby state until the wake phrase is detected.
-        waitingForWakeWord = true
-        mode = .idle
-        speech.start(language: language) { recognizedText in
-            waitingForWakeWord = false
-            guard wakeWordEnabled else { return }
-            if let command = commandAfterWakePhrase(in: recognizedText) {
-                if command.isEmpty {
-                    // The wake phrase was spoken by itself; activate the colour nodes and listen for the request.
-                    mode = .listening
-                    speech.start(language: language) { commandText in
-                        let trimmed = commandText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty { send(trimmed) }
-                        else { armWakeWordListening() }
-                    }
-                } else {
-                    send(command)
-                }
-            } else {
-                // Re-arm after this utterance without lighting the active orb.
-                waitingForWakeWord = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                    armWakeWordListening()
-                }
-            }
-        }
-    }
-
-    private func commandAfterWakePhrase(in text: String) -> String? {
-        let phrases = ["hey bora", "hey, bora", "hey borah", "hey, borah", "ஹே போரா", "ஹே போறா"]
-        for phrase in phrases {
-            if let range = text.range(of: phrase, options: [.caseInsensitive, .diacriticInsensitive]) {
-                return String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines
-                    .union(.punctuationCharacters))
-            }
-        }
-        return nil
     }
 
     private func sendDraft() {
@@ -1151,7 +1427,6 @@ struct BoraAIChatScreen: View {
                 : 0.8
             try? await Task.sleep(for: .seconds(estimatedSpeechDuration))
             if mode == .speaking { mode = .idle }
-            if wakeWordEnabled { armWakeWordListening() }
         }
     }
 
