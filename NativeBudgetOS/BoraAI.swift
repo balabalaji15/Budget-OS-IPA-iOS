@@ -1161,7 +1161,7 @@ struct BoraVoiceSettingsScreen: View {
                         .buttonStyle(.plain)
                     }
 
-                    Text("iOS controls these privacy switches. BORA cannot create or change them directly. After BORA requests access, iOS makes the permission controls available in its Settings privacy pages and, where supported, the BORA app settings page.")
+                    Text("To change access later, open iPhone Settings → Privacy & Security → Microphone or Speech Recognition. BORA can also open its app settings page, but iOS controls where each privacy switch appears.")
                         .font(.system(size: 10))
                         .foregroundStyle(AppPalette.muted)
                         .fixedSize(horizontal: false, vertical: true)
