@@ -4472,11 +4472,12 @@ struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.openURL) private var openURL
     @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
-    @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
     @State private var comparison = "This Month"
     @State private var detailSheet: DashboardDetailKind?
+    @State private var balanceCardIsPressed = false
+    @State private var balanceCardDrag = CGSize.zero
 
     private var expenseCategories: [[String: Any]] {
         store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }
@@ -4600,13 +4601,8 @@ struct DashboardScreen: View {
                 Text("Remaining Balance").font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.88))
                 Spacer()
-                Button { hideRemainingValue.toggle() } label: {
-                    Image(systemName: hideRemainingValue ? "eye.slash" : "eye")
-                        .font(.system(size: 17, weight: .medium)).foregroundStyle(.white)
-                        .frame(width: 36, height: 36).background(.white.opacity(0.13), in: Circle())
-                }.buttonStyle(.plain)
             }
-            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 36, color: .white)
+            AnimatedMoneyText(amount: remaining, hidden: false, fontSize: 36, color: .white)
                 .font(.system(size: 36, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 .lineLimit(1).minimumScaleFactor(0.72)
             HStack(spacing: 8) {
@@ -4634,7 +4630,47 @@ struct DashboardScreen: View {
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
             .stroke(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.12), .white.opacity(0.48)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-        .glassEffect(.regular.tint(Color(hex: 0x8A75FF).opacity(0.12)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        // A full-card native Liquid Glass layer, matching the selected dock surface.
+        .glassEffect(
+            .regular.tint(Color(hex: 0x8A75FF).opacity(0.12)).interactive(),
+            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+        )
+        // Gentle elastic response while the card is held and dragged.
+        .scaleEffect(
+            x: balanceCardIsPressed ? 1.008 : 1,
+            y: balanceCardIsPressed ? 0.992 : 1
+        )
+        .offset(x: balanceCardDrag.width * 0.10, y: balanceCardDrag.height * 0.10)
+        .rotation3DEffect(
+            .degrees(Double(balanceCardDrag.width) * 0.035),
+            axis: (x: 0, y: 1, z: 0),
+            perspective: 0.65
+        )
+        .rotation3DEffect(
+            .degrees(Double(balanceCardDrag.height) * -0.025),
+            axis: (x: 1, y: 0, z: 0),
+            perspective: 0.65
+        )
+        .animation(.spring(response: 0.30, dampingFraction: 0.58, blendDuration: 0.16), value: balanceCardDrag)
+        .animation(.spring(response: 0.26, dampingFraction: 0.62), value: balanceCardIsPressed)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.12)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+                .onChanged { value in
+                    guard case .second(true, let drag) = value, let drag else { return }
+                    balanceCardIsPressed = true
+                    balanceCardDrag = CGSize(
+                        width: min(max(drag.translation.width, -28), 28),
+                        height: min(max(drag.translation.height, -24), 24)
+                    )
+                }
+                .onEnded { _ in
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.46, blendDuration: 0.18)) {
+                        balanceCardIsPressed = false
+                        balanceCardDrag = .zero
+                    }
+                }
+        )
         .shadow(color: Color(hex: 0x805BFF).opacity(0.20), radius: 22, y: 9)
     }
 
