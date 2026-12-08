@@ -373,20 +373,25 @@ final class BoraSpeechCapture: ObservableObject {
     private var speechRecognizer: SFSpeechRecognizer?
     private var onFinalTranscript: ((String) -> Void)?
     private var tapInstalled = false
+    private var isRequestingPermission = false
+    private var captureGeneration = 0
 
     func start(language: String, onFinal: @escaping (String) -> Void) {
-        guard !isListening else { return }
+        guard !isListening, !isRequestingPermission else { return }
+        isRequestingPermission = true
         errorMessage = nil
         transcript = ""
         onFinalTranscript = onFinal
         SFSpeechRecognizer.requestAuthorization { [weak self] authorization in
-            AVAudioSession.sharedInstance().requestRecordPermission { permitted in
+            guard let self else { return }
+            AVAudioApplication.requestRecordPermission { permitted in
                 DispatchQueue.main.async {
-                    guard let self else { return }
+                    self.isRequestingPermission = false
                     guard authorization == .authorized, permitted else {
                         self.errorMessage = "Allow Speech Recognition and Microphone access in iPhone Settings to use Bora voice input."
                         return
                     }
+                    guard !self.isListening else { return }
                     self.beginCapture(language: language)
                 }
             }
@@ -394,6 +399,9 @@ final class BoraSpeechCapture: ObservableObject {
     }
 
     private func beginCapture(language: String) {
+        guard !isListening, !audioEngine.isRunning else { return }
+        captureGeneration += 1
+        let generation = captureGeneration
         do {
             let locale = language == "Tamil" ? Locale(identifier: "ta-IN") : Locale(identifier: "en-IN")
             guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
@@ -417,7 +425,11 @@ final class BoraSpeechCapture: ObservableObject {
 
             let input = audioEngine.inputNode
             if tapInstalled { input.removeTap(onBus: 0); tapInstalled = false }
-            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { [weak self] buffer, _ in
+            let inputFormat = input.outputFormat(forBus: 0)
+            guard inputFormat.channelCount > 0, inputFormat.sampleRate > 0 else {
+                throw NSError(domain: "BoraSpeechCapture", code: 1, userInfo: [NSLocalizedDescriptionKey: "The microphone is not available on this device."])
+            }
+            input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
                 request.append(buffer)
                 guard let channel = buffer.floatChannelData?.pointee else { return }
                 let sampleCount = Int(buffer.frameLength)
@@ -440,7 +452,7 @@ final class BoraSpeechCapture: ObservableObject {
 
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 DispatchQueue.main.async {
-                    guard let self else { return }
+                    guard let self, generation == self.captureGeneration else { return }
                     if let result {
                         self.transcript = result.bestTranscription.formattedString
                         if result.isFinal {
@@ -464,6 +476,7 @@ final class BoraSpeechCapture: ObservableObject {
     func stop() { finishCapture() }
 
     private func finishCapture() {
+        captureGeneration += 1
         if audioEngine.isRunning { audioEngine.stop() }
         if tapInstalled {
             audioEngine.inputNode.removeTap(onBus: 0)
