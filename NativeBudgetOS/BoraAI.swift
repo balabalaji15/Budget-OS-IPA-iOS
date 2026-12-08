@@ -4,6 +4,7 @@ import AVFoundation
 import Speech
 import AudioToolbox
 import Security
+import UIKit
 
 // MARK: - Bora AI local model manager
 
@@ -366,6 +367,15 @@ final class BoraSpeechCapture: ObservableObject {
     // Only one view in BORA may own the microphone at a time.
     private static var activeCapture: BoraSpeechCapture?
 
+    private static var hasRequiredPermissionUsageDescriptions: Bool {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let microphoneDescription = (info["NSMicrophoneUsageDescription"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let speechDescription = (info["NSSpeechRecognitionUsageDescription"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !microphoneDescription.isEmpty && !speechDescription.isEmpty
+    }
+
     @Published private(set) var isListening = false
     @Published private(set) var transcript = ""
     @Published private(set) var audioLevel: Double = 0
@@ -396,6 +406,10 @@ final class BoraSpeechCapture: ObservableObject {
         onFinal: @escaping (String) -> Void
     ) {
         guard !isListening, !isRequestingPermission, !isStartingCapture else { return }
+        guard Self.hasRequiredPermissionUsageDescriptions else {
+            errorMessage = "This BORA build is missing microphone or speech permission descriptions. Install the corrected build before enabling voice."
+            return
+        }
 
         if let active = Self.activeCapture, active !== self {
             active.stop()
@@ -801,6 +815,9 @@ struct BoraCardAmbientVoice: View {
         }
         .onChange(of: speech.errorMessage) { _, error in
             if error != nil {
+                // Do not persist a broken Hey Bora state and re-enter a launch crash loop.
+                if wakeWordEnabled { wakeWordEnabled = false }
+                speech.stop()
                 isActive = false
                 wakePhraseDetected = false
             }
@@ -1042,6 +1059,29 @@ struct BoraVoiceSettingsScreen: View {
     @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
     @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var speechAuthorization: SFSpeechRecognizerAuthorizationStatus = .notDetermined
+    @State private var speechStatusText = "Not requested"
+    @State private var microphoneGranted = false
+    @State private var microphoneStatusText = "Not requested"
+    @State private var isRequestingPermissions = false
+    @State private var permissionMessage = ""
+
+    private var hasRequiredUsageDescriptions: Bool {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let microphoneDescription = (info["NSMicrophoneUsageDescription"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let speechDescription = (info["NSSpeechRecognitionUsageDescription"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !microphoneDescription.isEmpty && !speechDescription.isEmpty
+    }
+
+    private var shouldOfferOpenSettings: Bool {
+        speechAuthorization == .denied ||
+        speechAuthorization == .restricted ||
+        microphoneStatusText == "Denied"
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
@@ -1049,11 +1089,82 @@ struct BoraVoiceSettingsScreen: View {
                     Label("HEY BORA", systemImage: "waveform")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(AppPalette.lavender)
-                    Toggle("Enable Hey Bora", isOn: $wakeWordEnabled)
-                        .font(.system(size: 14, weight: .semibold))
-                        .tint(AppPalette.purple)
-                    Text("Turn this on, then return to the dashboard. BORA starts listening for “Hey Bora” only when the dashboard is visible—not while Settings is open. Hold the Remaining Balance card to start voice manually. If voice recognition or permissions are unavailable, text chat remains available.")
-                        .font(.system(size: 11))
+
+                    Toggle("Enable Hey Bora", isOn: Binding(
+                        get: { wakeWordEnabled },
+                        set: { requestedValue in
+                            if requestedValue {
+                                Task { await requestPermissionsAndEnable() }
+                            } else {
+                                wakeWordEnabled = false
+                                permissionMessage = "Hey Bora is turned off."
+                            }
+                        }
+                    ))
+                    .font(.system(size: 14, weight: .semibold))
+                    .tint(AppPalette.purple)
+                    .disabled(isRequestingPermissions)
+
+                    if isRequestingPermissions {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(AppPalette.lavender)
+                            Text("Requesting iPhone permissions…")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(AppPalette.muted)
+                        }
+                    } else {
+                        Text("When you enable this, iPhone will ask for Speech Recognition and Microphone access. Hey Bora listens only while the dashboard is visible. Hold the Remaining Balance card to start voice manually.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppPalette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(15)
+                .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppPalette.stroke, lineWidth: 1))
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("IPHONE PERMISSIONS")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(AppPalette.lavender)
+
+                    permissionRow(
+                        title: "Speech Recognition",
+                        subtitle: "Recognise the Hey Bora phrase and transcribe commands",
+                        status: speechStatusText,
+                        granted: speechAuthorization == .authorized,
+                        symbol: "waveform"
+                    )
+                    Divider().overlay(AppPalette.stroke).padding(.leading, 42)
+                    permissionRow(
+                        title: "Microphone",
+                        subtitle: "Capture your spoken commands",
+                        status: microphoneStatusText,
+                        granted: microphoneGranted,
+                        symbol: "mic"
+                    )
+
+                    if !permissionMessage.isEmpty {
+                        Text(permissionMessage)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(shouldOfferOpenSettings ? AppPalette.pink : AppPalette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if shouldOfferOpenSettings {
+                        Button(action: openBORASettings) {
+                            Label("Open BORA in iPhone Settings", systemImage: "gearshape")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(AppPalette.lavender)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                                .background(AppPalette.purple.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Text("iOS controls these privacy switches. BORA cannot create or change them directly. After BORA requests access, iOS makes the permission controls available in its Settings privacy pages and, where supported, the BORA app settings page.")
+                        .font(.system(size: 10))
                         .foregroundStyle(AppPalette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1107,6 +1218,135 @@ struct BoraVoiceSettingsScreen: View {
         .background(AppPalette.background)
         .navigationTitle("Bora Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { refreshPermissionStatus() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshPermissionStatus() }
+        }
+    }
+
+    private func permissionRow(
+        title: String,
+        subtitle: String,
+        status: String,
+        granted: Bool,
+        symbol: String
+    ) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(AppPalette.lavender)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 12, weight: .semibold))
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+            }
+            Spacer(minLength: 8)
+            Text(status)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(granted ? AppPalette.green : AppPalette.muted)
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func refreshPermissionStatus() {
+        speechAuthorization = SFSpeechRecognizer.authorizationStatus()
+        speechStatusText = speechStatusDescription(speechAuthorization)
+
+        if #available(iOS 17.0, *) {
+            let permission = AVAudioApplication.shared.recordPermission
+            microphoneGranted = permission == .granted
+            switch permission {
+            case .granted: microphoneStatusText = "Allowed"
+            case .denied: microphoneStatusText = "Denied"
+            case .undetermined: microphoneStatusText = "Not requested"
+            @unknown default: microphoneStatusText = "Unavailable"
+            }
+        } else {
+            let permission = AVAudioSession.sharedInstance().recordPermission
+            microphoneGranted = permission == .granted
+            switch permission {
+            case .granted: microphoneStatusText = "Allowed"
+            case .denied: microphoneStatusText = "Denied"
+            case .undetermined: microphoneStatusText = "Not requested"
+            @unknown default: microphoneStatusText = "Unavailable"
+            }
+        }
+    }
+
+    private func speechStatusDescription(_ status: SFSpeechRecognizerAuthorizationStatus) -> String {
+        switch status {
+        case .authorized: "Allowed"
+        case .denied: "Denied"
+        case .restricted: "Restricted"
+        case .notDetermined: "Not requested"
+        @unknown default: "Unavailable"
+        }
+    }
+
+    private func requestSpeechPermission() async -> SFSpeechRecognizerAuthorizationStatus {
+        let current = SFSpeechRecognizer.authorizationStatus()
+        guard current == .notDetermined else { return current }
+
+        return await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { status in
+                continuation.resume(returning: status)
+            }
+        }
+    }
+
+    private func requestMicrophonePermission() async -> Bool {
+        if #available(iOS 17.0, *) {
+            let current = AVAudioApplication.shared.recordPermission
+            guard current == .undetermined else { return current == .granted }
+            return await AVAudioApplication.requestRecordPermission()
+        } else {
+            let current = AVAudioSession.sharedInstance().recordPermission
+            guard current == .undetermined else { return current == .granted }
+            return await withCheckedContinuation { continuation in
+                AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                    continuation.resume(returning: granted)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func requestPermissionsAndEnable() async {
+        guard !isRequestingPermissions else { return }
+        isRequestingPermissions = true
+        permissionMessage = ""
+        defer {
+            isRequestingPermissions = false
+            refreshPermissionStatus()
+        }
+
+        guard hasRequiredUsageDescriptions else {
+            wakeWordEnabled = false
+            permissionMessage = "This installed BORA build is missing the microphone or speech permission descriptions. Install the corrected build before enabling Hey Bora."
+            return
+        }
+
+        let speechStatus = await requestSpeechPermission()
+        speechAuthorization = speechStatus
+
+        // Request microphone permission as well, even if Speech Recognition was
+        // previously denied, so iOS can present and register both permissions.
+        let microphoneIsGranted = await requestMicrophonePermission()
+        microphoneGranted = microphoneIsGranted
+
+        guard speechStatus == .authorized && microphoneIsGranted else {
+            wakeWordEnabled = false
+            permissionMessage = "Both permissions are required. Allow Speech Recognition and Microphone for BORA in iPhone Settings, then try again."
+            return
+        }
+
+        wakeWordEnabled = true
+        permissionMessage = "Both permissions are allowed. Return to the dashboard to use Hey Bora."
+    }
+
+    private func openBORASettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 }
 
