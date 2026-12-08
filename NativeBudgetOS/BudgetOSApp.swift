@@ -3775,45 +3775,36 @@ private struct BoraAmbientBackdrop: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
-                AppPalette.background
+                // Keep the lower backdrop true black; the colour ambience lives only at the top.
+                Color.black
 
-                // Shared BORA top ambience: intentionally independent of the selected accent theme.
-                LinearGradient(
-                    stops: [
-                        .init(color: Color(hex: 0x13090D).opacity(0.5), location: 0),
-                        .init(color: Color(hex: 0x1A0D1D).opacity(0.5), location: 0.28),
-                        .init(color: Color(hex: 0x110912).opacity(0.44), location: 0.62),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                // Match the Remaining Balance card's blue, violet and pink glow at a restrained 18%.
+                ZStack {
+                    Ellipse()
+                        .fill(Color(hex: 0x26C8F5).opacity(0.18))
+                        .frame(width: 250, height: 150)
+                        .blur(radius: 68)
+                        .offset(x: -145, y: 38)
+
+                    Ellipse()
+                        .fill(Color(hex: 0x6954FF).opacity(0.18))
+                        .frame(width: 270, height: 150)
+                        .blur(radius: 72)
+                        .offset(x: 0, y: 20)
+
+                    Ellipse()
+                        .fill(Color(hex: 0xEA43D5).opacity(0.18))
+                        .frame(width: 235, height: 145)
+                        .blur(radius: 68)
+                        .offset(x: 150, y: 42)
+                }
                 .frame(height: min(440, proxy.size.height * 0.38))
                 .frame(maxHeight: .infinity, alignment: .top)
-
-                RadialGradient(
-                    colors: [Color(hex: 0x3A1748).opacity(0.08), .clear],
-                    center: .topTrailing,
-                    startRadius: 0,
-                    endRadius: 390
-                )
-                .frame(height: min(420, proxy.size.height * 0.36))
-                .frame(maxHeight: .infinity, alignment: .top)
-
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: Color(hex: 0x110912).opacity(0.22), location: 0.48),
-                        .init(color: Color(hex: 0x1A0D1D).opacity(0.5), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: min(360, proxy.size.height * 0.32))
-                .frame(maxHeight: .infinity, alignment: .bottom)
+                .clipped()
                 .allowsHitTesting(false)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .background(Color.black)
         }
     }
 }
