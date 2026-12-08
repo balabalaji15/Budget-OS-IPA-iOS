@@ -418,7 +418,7 @@ final class BoraSpeechCapture: ObservableObject {
         }
 
         if #available(iOS 17.0, *) {
-            AVAudioApplication.requestRecordPermission(completion)
+            AVAudioApplication.requestRecordPermission(completionHandler: completion)
         } else {
             AVAudioSession.sharedInstance().requestRecordPermission(completion)
         }
@@ -682,6 +682,83 @@ struct BoraCardAmbientVoice: View {
                 armIfEnabled()
             }
         }
+    }
+}
+
+// MARK: - Bora voice and activation settings
+
+struct BoraVoiceSettingsScreen: View {
+    @AppStorage("bora.voice.speakReplies") private var speakReplies = true
+    @AppStorage("bora.voice.language") private var language = "English"
+    @AppStorage("bora.voice.gender") private var voiceGender = "Female"
+    @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
+    @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("HEY BORA", systemImage: "waveform")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AppPalette.lavender)
+                    Toggle("Enable Hey Bora", isOn: $wakeWordEnabled)
+                        .font(.system(size: 14, weight: .semibold))
+                        .tint(AppPalette.purple)
+                    Text("When enabled, BORA listens for the wake phrase only while the dashboard is active. Microphone and speech permissions are requested when needed. If voice recognition is unavailable, you can continue using text.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(15)
+                .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppPalette.stroke, lineWidth: 1))
+
+                VStack(alignment: .leading, spacing: 13) {
+                    Text("VOICE PREFERENCES")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(AppPalette.lavender)
+
+                    Toggle("Speak replies aloud", isOn: $speakReplies)
+                        .font(.system(size: 13, weight: .medium))
+                        .tint(AppPalette.purple)
+
+                    Divider().overlay(AppPalette.stroke)
+
+                    Picker("Response language", selection: $language) {
+                        Text("English").tag("English")
+                        Text("Tamil").tag("Tamil")
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .tint(AppPalette.lavender)
+
+                    Divider().overlay(AppPalette.stroke)
+
+                    Picker("Voice", selection: $voiceGender) {
+                        Text("Female").tag("Female")
+                        Text("Male").tag("Male")
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .tint(AppPalette.lavender)
+
+                    Divider().overlay(AppPalette.stroke)
+
+                    Picker("Speaking style", selection: $speakingStyle) {
+                        Text("Friendly").tag("Friendly")
+                        Text("Professional").tag("Professional")
+                        Text("Concise").tag("Concise")
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .tint(AppPalette.lavender)
+                }
+                .padding(15)
+                .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppPalette.stroke, lineWidth: 1))
+            }
+            .padding(16)
+        }
+        .background(AppPalette.background)
+        .navigationTitle("Bora Settings")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
