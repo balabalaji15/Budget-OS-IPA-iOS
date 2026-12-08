@@ -614,6 +614,125 @@ struct BoraVoiceSettingsScreen: View {
     }
 }
 
+// MARK: - Bora ambient voice field embedded in the dashboard balance card
+
+private struct BoraCardAmbientVoice: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var speech = BoraSpeechCapture()
+    @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
+    @AppStorage("bora.voice.language") private var language = "English"
+    @State private var wakePhraseDetected = false
+    @State private var isActive = false
+    @State private var listeningGeneration = 0
+
+    private let cyan = Color(hex: 0x26C8F5)
+    private let violet = Color(hex: 0x6954FF)
+    private let pink = Color(hex: 0xEA43D5)
+
+    var body: some View {
+        GeometryReader { proxy in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let level = min(max(speech.audioLevel, 0), 1)
+                let speed = 0.24 + level * 1.65
+                ZStack {
+                    Ellipse()
+                        .fill(cyan.opacity(isActive ? 0.34 + level * 0.24 : 0.055))
+                        .frame(width: proxy.size.width * 0.57, height: proxy.size.height * 0.88)
+                        .blur(radius: isActive ? 34 : 48)
+                        .position(
+                            x: proxy.size.width * (0.18 + 0.055 * sin(time * speed + 0.2)),
+                            y: proxy.size.height * (0.62 + 0.12 * cos(time * speed + 0.4))
+                        )
+
+                    Ellipse()
+                        .fill(violet.opacity(isActive ? 0.38 + level * 0.25 : 0.075))
+                        .frame(width: proxy.size.width * 0.66, height: proxy.size.height * 0.94)
+                        .blur(radius: isActive ? 38 : 52)
+                        .position(
+                            x: proxy.size.width * (0.52 + 0.10 * sin(time * speed * 0.82 + 2.0)),
+                            y: proxy.size.height * (0.42 + 0.16 * cos(time * speed + 1.4))
+                        )
+
+                    Ellipse()
+                        .fill(pink.opacity(isActive ? 0.34 + level * 0.25 : 0.055))
+                        .frame(width: proxy.size.width * 0.56, height: proxy.size.height * 0.88)
+                        .blur(radius: isActive ? 35 : 48)
+                        .position(
+                            x: proxy.size.width * (0.84 + 0.06 * sin(time * speed * 0.94 + 4.0)),
+                            y: proxy.size.height * (0.62 + 0.13 * cos(time * speed * 0.88 + 3.0))
+                        )
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .opacity(isActive ? 1 : 0.72)
+                .animation(.easeInOut(duration: 0.28), value: isActive)
+            }
+        }
+        .onAppear { armIfEnabled() }
+        .onDisappear {
+            listeningGeneration += 1
+            speech.stop()
+            isActive = false
+        }
+        .onChange(of: wakeWordEnabled) { _, enabled in
+            listeningGeneration += 1
+            speech.stop()
+            wakePhraseDetected = false
+            isActive = false
+            if enabled && scenePhase == .active { armIfEnabled() }
+        }
+        .onChange(of: language) { _, _ in
+            if wakeWordEnabled && scenePhase == .active {
+                listeningGeneration += 1
+                speech.stop()
+                armIfEnabled()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            listeningGeneration += 1
+            speech.stop()
+            if phase == .active && wakeWordEnabled {
+                armIfEnabled()
+            } else {
+                isActive = false
+            }
+        }
+    }
+
+    private func armIfEnabled() {
+        guard wakeWordEnabled, scenePhase == .active, !speech.isListening else { return }
+        listeningGeneration += 1
+        let generation = listeningGeneration
+        speech.start(language: language) { finalText in
+            guard wakeWordEnabled, scenePhase == .active, generation == listeningGeneration else { return }
+            let normalized = finalText.lowercased()
+            let heardWakePhrase = normalized.contains("hey bora")
+                || normalized.contains("hey, bora")
+                || normalized.contains("hey borah")
+                || normalized.contains("ஹே போரா")
+                || normalized.contains("ஹே போறா")
+
+            if heardWakePhrase {
+                wakePhraseDetected = true
+                isActive = true
+            } else if wakePhraseDetected {
+                // Keep the colour field active while the user speaks after the wake phrase.
+                isActive = true
+            }
+
+            let shouldStayActive = wakePhraseDetected
+            DispatchQueue.main.asyncAfter(deadline: .now() + (shouldStayActive ? 1.8 : 0.25)) {
+                guard generation == listeningGeneration, wakeWordEnabled, scenePhase == .active else { return }
+                if shouldStayActive {
+                    isActive = false
+                    wakePhraseDetected = false
+                }
+                armIfEnabled()
+            }
+        }
+    }
+}
+
 // MARK: - Bora AI chat and animated orb
 
 private enum BoraOrbMode: String {
@@ -1129,7 +1248,7 @@ struct BoraAIChatScreen: View {
     }
 }
 
-private private struct BoraAnimatedOrb: View {
+private struct BoraAnimatedOrb: View {
     let mode: BoraOrbMode
     var voiceLevel: Double = 0
 
