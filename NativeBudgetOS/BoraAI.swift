@@ -1082,7 +1082,6 @@ private struct BoraAnimatedOrb: View {
 
     @State private var rotates = false
     @State private var pulses = false
-    @State private var dotsDrift = false
 
     private let activeColours = [
         Color(hex: 0x26C8F5),
@@ -1098,16 +1097,6 @@ private struct BoraAnimatedOrb: View {
         case .listening: voiceLevel > 0.12 ? 0.42 : 0.95
         case .idle: 2.25
         }
-    }
-
-    private func nodeOffset(_ index: Int) -> CGSize {
-        let baseAngle = Double(index) * (2.0 * Double.pi / 3.0)
-        let driftAngle = dotsDrift ? 0.38 + Double(index) * 0.14 : -0.30 - Double(index) * 0.10
-        let radius = 65.0 + min(voiceLevel, 1.0) * 18.0
-        return CGSize(
-            width: cos(baseAngle + driftAngle) * radius,
-            height: sin(baseAngle + driftAngle) * radius
-        )
     }
 
     var body: some View {
@@ -1146,19 +1135,29 @@ private struct BoraAnimatedOrb: View {
                     .shadow(color: (isActive ? activeColours[index] : Color(hex: 0x76619A)).opacity(0.62), radius: 9)
             }
 
-            // Three colour nodes stay muted while idle, then drift and brighten with voice activity.
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(activeColours[index])
-                    .frame(
-                        width: 9 + CGFloat(min(voiceLevel, 1.0)) * 8,
-                        height: 9 + CGFloat(min(voiceLevel, 1.0)) * 8
-                    )
-                    .shadow(color: activeColours[index].opacity(0.92), radius: 12)
-                    .offset(nodeOffset(index))
-                    .opacity(isActive ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.56), value: voiceLevel)
-                    .animation(.spring(response: 0.80, dampingFraction: 0.68), value: dotsDrift)
+            // Three colour nodes move continuously while active; microphone level changes their pace and radius.
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let level = min(max(voiceLevel, 0), 1)
+                let pace = mode == .listening ? 1.25 + level * 5.0 : mode == .speaking ? 2.25 : mode == .thinking ? 1.0 : 0.5
+
+                ForEach(0..<3, id: \.self) { index in
+                    let phase = Double(index) * (2.0 * Double.pi / 3.0)
+                    let angle = phase + sin(time * pace + Double(index) * 1.8) * 0.72 + time * (mode == .speaking ? 0.24 : 0.10)
+                    let radius = 62.0 + level * 20.0 + sin(time * pace * 0.8 + Double(index)) * 7.0
+                    Circle()
+                        .fill(activeColours[index])
+                        .frame(
+                            width: 9 + CGFloat(level) * 8,
+                            height: 9 + CGFloat(level) * 8
+                        )
+                        .shadow(color: activeColours[index].opacity(0.92), radius: 12 + level * 5)
+                        .offset(
+                            x: CGFloat(cos(angle) * radius),
+                            y: CGFloat(sin(angle) * radius)
+                        )
+                        .opacity(isActive ? 1 : 0)
+                }
             }
 
             Circle()
@@ -1191,14 +1190,10 @@ private struct BoraAnimatedOrb: View {
         .onAppear {
             withAnimation(.linear(duration: 13).repeatForever(autoreverses: false)) { rotates = true }
             withAnimation(.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)) { pulses = true }
-            withAnimation(.easeInOut(duration: isActive ? 0.8 : 2.4).repeatForever(autoreverses: true)) { dotsDrift = true }
         }
         .onChange(of: mode) { _, newMode in
             withAnimation(.easeInOut(duration: newMode == .thinking ? 0.72 : newMode == .speaking ? 0.48 : newMode == .listening ? 0.9 : 2.25).repeatForever(autoreverses: true)) {
                 pulses.toggle()
-            }
-            withAnimation(.easeInOut(duration: newMode == .listening ? 0.70 : 1.8).repeatForever(autoreverses: true)) {
-                dotsDrift.toggle()
             }
         }
     }
