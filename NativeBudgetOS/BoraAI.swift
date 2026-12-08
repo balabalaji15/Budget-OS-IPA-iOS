@@ -409,15 +409,14 @@ final class BoraSpeechCapture: ObservableObject {
                 return
             }
             speechRecognizer = recognizer
+            guard recognizer.supportsOnDeviceRecognition else {
+                errorMessage = "On-device speech recognition is not available for this language on this iPhone. You can still type to Bora AI."
+                return
+            }
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
 
-            guard recognizer.supportsOnDeviceRecognition else {
-                errorMessage = "On-device speech recognition is not available for this language on this iPhone. You can still type to Bora AI."
-                try? session.setActive(false, options: .notifyOthersOnDeactivation)
-                return
-            }
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
             request.requiresOnDeviceRecognition = true
@@ -1118,7 +1117,7 @@ struct BoraAIChatScreen: View {
                         question: question,
                         financeContext: financeContext(),
                         memories: memoryContext(),
-                        responseLanguage: language,
+                        responseLanguage: language == "Tamil" ? "Tamil (தமிழ்). Reply fully in Tamil whenever the user's message is Tamil; preserve English technical terms only when necessary." : "English, but mirror Tamil if the user's spoken message is Tamil.",
                         speakingStyle: speakingStyle
                     )
                 } catch {
