@@ -3994,15 +3994,16 @@ struct BudgetOSRootView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .bottom) {
+                            let dockFadeColor = AppPalette.isLightTheme ? AppPalette.background : Color.black
                             ZStack {
                                 BottomDockBlur(style: .systemUltraThinMaterialDark)
                                     .opacity(0.54)
                                 LinearGradient(
                                     stops: [
                                         .init(color: .clear, location: 0),
-                                        .init(color: AppPalette.background.opacity(0.18), location: 0.34),
-                                        .init(color: AppPalette.background.opacity(0.56), location: 0.76),
-                                        .init(color: AppPalette.background.opacity(0.68), location: 1)
+                                        .init(color: dockFadeColor.opacity(0.18), location: 0.34),
+                                        .init(color: dockFadeColor.opacity(0.72), location: 0.76),
+                                        .init(color: dockFadeColor, location: 1)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
