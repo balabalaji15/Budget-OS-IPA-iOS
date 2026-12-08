@@ -4480,6 +4480,7 @@ struct DashboardScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.openURL) private var openURL
     @AppStorage("budgetos.hideIncomeValue") private var hideIncomeValue = false
+    @AppStorage("budgetos.hideRemainingValue") private var hideRemainingValue = false
     let onOpen: (NativeDestination) -> Void
     let onRefresh: () async -> Void
     @State private var comparison = "This Month"
@@ -4609,8 +4610,23 @@ struct DashboardScreen: View {
                 Text("Remaining Balance").font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.88))
                 Spacer()
+                Button {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) {
+                        hideRemainingValue.toggle()
+                    }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Image(systemName: hideRemainingValue ? "eye.slash" : "eye")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(.white.opacity(0.13), in: Circle())
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(hideRemainingValue ? "Reveal remaining balance" : "Hide remaining balance")
             }
-            AnimatedMoneyText(amount: remaining, hidden: false, fontSize: 36, color: .white)
+            AnimatedMoneyText(amount: remaining, hidden: hideRemainingValue, fontSize: 36, color: .white)
                 .font(.system(size: 36, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 .lineLimit(1).minimumScaleFactor(0.72)
             HStack(spacing: 8) {
@@ -9261,8 +9277,14 @@ private struct AnimatedMoneyText: View {
                 animatedAmount = newValue
             }
         }
-        .onChange(of: hidden) { _, _ in
+        .onChange(of: hidden) { _, isHidden in
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            guard !isHidden else { return }
+            // Re-count from zero each time the user reveals the value.
+            animatedAmount = 0
+            withAnimation(.easeOut(duration: 0.72).delay(0.04)) {
+                animatedAmount = amount
+            }
         }
     }
 }
