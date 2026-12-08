@@ -88,6 +88,11 @@ workflows:
           APP_PATH="build/BORA.xcarchive/Products/Applications/BudgetOS.app"
           test -d "$APP_PATH"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+          MICROPHONE_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP_PATH/Info.plist")
+          SPEECH_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP_PATH/Info.plist")
+          test -n "$MICROPHONE_DESCRIPTION"
+          test -n "$SPEECH_DESCRIPTION"
+          echo "Validated microphone and speech permission descriptions in the archived BORA app."
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/BudgetOS.app
           (
