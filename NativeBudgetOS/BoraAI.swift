@@ -1273,92 +1273,101 @@ private struct BoraAnimatedOrb: View {
         }
     }
 
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: isActive
-                            ? [Color(hex: 0x26C8F5).opacity(0.34), Color(hex: 0x6954FF).opacity(0.22), Color(hex: 0xEA43D5).opacity(0.15), .clear]
-                            : [Color(hex: 0x6954FF).opacity(0.28), Color(hex: 0x6954FF).opacity(0.08), .clear],
-                        center: .center,
-                        startRadius: 14,
-                        endRadius: 100
-                    )
+    private var orbGlow: some View {
+        Circle()
+            .fill(
+                RadialGradient(
+                    colors: isActive
+                        ? [Color(hex: 0x26C8F5).opacity(0.34), Color(hex: 0x6954FF).opacity(0.22), Color(hex: 0xEA43D5).opacity(0.15), .clear]
+                        : [Color(hex: 0x6954FF).opacity(0.28), Color(hex: 0x6954FF).opacity(0.08), .clear],
+                    center: .center,
+                    startRadius: 14,
+                    endRadius: 100
                 )
-                .frame(width: 205, height: 205)
-                .blur(radius: 12)
-                .scaleEffect(pulses ? 1.08 : 0.91)
+            )
+            .frame(width: 205, height: 205)
+            .blur(radius: 12)
+            .scaleEffect(pulses ? 1.08 : 0.91)
+    }
+
+    private var orbitRings: some View {
+        ForEach(0..<3, id: \.self) { index in
+            Circle()
+                .trim(from: index == 0 ? 0.03 : 0.22, to: index == 1 ? 0.78 : 0.94)
+                .stroke(
+                    AngularGradient(
+                        colors: isActive
+                            ? [activeColours[0], activeColours[1], activeColours[2], activeColours[0]]
+                            : [Color(hex: 0x76619A), Color(hex: 0x76619A), Color(hex: 0x76619A)],
+                        center: .center
+                    ),
+                    style: StrokeStyle(lineWidth: index == 0 ? 3.4 : 1.5, lineCap: .round)
+                )
+                .frame(width: CGFloat(138 - index * 16), height: CGFloat(138 - index * 16))
+                .rotationEffect(.degrees(rotates ? Double(360 + index * 60) : Double(index * 60)))
+                .opacity(isActive ? 0.92 : 0.30)
+                .blur(radius: index == 0 ? 0 : 0.4)
+                .shadow(color: (isActive ? activeColours[index] : Color(hex: 0x76619A)).opacity(0.62), radius: 9)
+        }
+    }
+
+    private var movingNodes: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            let level = min(max(voiceLevel, 0), 1)
+            let pace = mode == .listening ? 1.25 + level * 5.0 : mode == .speaking ? 2.25 : mode == .thinking ? 1.0 : 0.5
 
             ForEach(0..<3, id: \.self) { index in
+                let phase = Double(index) * (2.0 * Double.pi / 3.0)
+                let angle = phase + sin(time * pace + Double(index) * 1.8) * 0.72 + time * (mode == .speaking ? 0.24 : 0.10)
+                let radius = 62.0 + level * 20.0 + sin(time * pace * 0.8 + Double(index)) * 7.0
                 Circle()
-                    .trim(from: index == 0 ? 0.03 : 0.22, to: index == 1 ? 0.78 : 0.94)
-                    .stroke(
-                        AngularGradient(
-                            colors: isActive
-                                ? [activeColours[0], activeColours[1], activeColours[2], activeColours[0]]
-                                : [Color(hex: 0x76619A), Color(hex: 0x76619A), Color(hex: 0x76619A)],
-                            center: .center
-                        ),
-                        style: StrokeStyle(lineWidth: index == 0 ? 3.4 : 1.5, lineCap: .round)
-                    )
-                    .frame(width: CGFloat(138 - index * 16), height: CGFloat(138 - index * 16))
-                    .rotationEffect(.degrees(rotates ? Double(360 + index * 60) : Double(index * 60)))
-                    .opacity(isActive ? 0.92 : 0.30)
-                    .blur(radius: index == 0 ? 0 : 0.4)
-                    .shadow(color: (isActive ? activeColours[index] : Color(hex: 0x76619A)).opacity(0.62), radius: 9)
+                    .fill(activeColours[index])
+                    .frame(width: 9 + CGFloat(level) * 8, height: 9 + CGFloat(level) * 8)
+                    .shadow(color: activeColours[index].opacity(0.92), radius: 12 + CGFloat(level) * 5)
+                    .offset(x: CGFloat(cos(angle) * radius), y: CGFloat(sin(angle) * radius))
+                    .opacity(isActive ? 1 : 0)
             }
+        }
+    }
 
-            // Three colour nodes move continuously while active; microphone level changes their pace and radius.
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                let level = min(max(voiceLevel, 0), 1)
-                let pace = mode == .listening ? 1.25 + level * 5.0 : mode == .speaking ? 2.25 : mode == .thinking ? 1.0 : 0.5
-
-                ForEach(0..<3, id: \.self) { index in
-                    let phase = Double(index) * (2.0 * Double.pi / 3.0)
-                    let angle = phase + sin(time * pace + Double(index) * 1.8) * 0.72 + time * (mode == .speaking ? 0.24 : 0.10)
-                    let radius = 62.0 + level * 20.0 + sin(time * pace * 0.8 + Double(index)) * 7.0
-                    Circle()
-                        .fill(activeColours[index])
-                        .frame(
-                            width: 9 + CGFloat(level) * 8,
-                            height: 9 + CGFloat(level) * 8
-                        )
-                        .shadow(color: activeColours[index].opacity(0.92), radius: 12 + CGFloat(level) * 5)
-                        .offset(
-                            x: CGFloat(cos(angle) * radius),
-                            y: CGFloat(sin(angle) * radius)
-                        )
-                        .opacity(isActive ? 1 : 0)
-                }
-            }
-
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: isActive
-                            ? [Color(hex: 0xC5A6FF), Color(hex: 0x563091), Color(hex: 0x10091E)]
-                            : [Color(hex: 0xA78BDA), Color(hex: 0x49306F), Color(hex: 0x10091E)],
-                        center: .init(x: 0.34, y: 0.28),
-                        startRadius: 4,
-                        endRadius: 75
-                    )
+    private var orbCore: some View {
+        Circle()
+            .fill(
+                RadialGradient(
+                    colors: isActive
+                        ? [Color(hex: 0xC5A6FF), Color(hex: 0x563091), Color(hex: 0x10091E)]
+                        : [Color(hex: 0xA78BDA), Color(hex: 0x49306F), Color(hex: 0x10091E)],
+                    center: .init(x: 0.34, y: 0.28),
+                    startRadius: 4,
+                    endRadius: 75
                 )
-                .frame(width: 104, height: 104)
-                .overlay { Circle().stroke(.white.opacity(0.45), lineWidth: 1) }
-                .shadow(color: (isActive ? Color(hex: 0x6954FF) : Color(hex: 0x6954FF)).opacity(0.72), radius: 18)
-                .scaleEffect(pulses ? 1.045 + CGFloat(voiceLevel) * 0.025 : 0.96)
+            )
+            .frame(width: 104, height: 104)
+            .overlay { Circle().stroke(.white.opacity(0.45), lineWidth: 1) }
+            .shadow(color: Color(hex: 0x6954FF).opacity(0.72), radius: 18)
+            .scaleEffect(pulses ? 1.045 + CGFloat(voiceLevel) * 0.025 : 0.96)
+    }
 
-            Image(systemName: mode == .listening ? "waveform" : mode == .thinking ? "sparkles" : mode == .speaking ? "waveform.circle.fill" : "sparkle")
-                .font(.system(size: 39, weight: .light))
-                .foregroundStyle(
-                    isActive
-                        ? LinearGradient(colors: [.white, activeColours[0], activeColours[2]], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        : LinearGradient(colors: [.white, Color(hex: 0xC7B5F1)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
-                .shadow(color: isActive ? activeColours[2] : Color(hex: 0x6954FF), radius: 12)
-                .contentTransition(.symbolEffect(.replace))
+    private var orbSymbol: some View {
+        Image(systemName: mode == .listening ? "waveform" : mode == .thinking ? "sparkles" : mode == .speaking ? "waveform.circle.fill" : "sparkle")
+            .font(.system(size: 39, weight: .light))
+            .foregroundStyle(
+                isActive
+                    ? LinearGradient(colors: [.white, activeColours[0], activeColours[2]], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    : LinearGradient(colors: [.white, Color(hex: 0xC7B5F1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .shadow(color: isActive ? activeColours[2] : Color(hex: 0x6954FF), radius: 12)
+            .contentTransition(.symbolEffect(.replace))
+    }
+
+    var body: some View {
+        ZStack {
+            orbGlow
+            orbitRings
+            movingNodes
+            orbCore
+            orbSymbol
         }
         .frame(width: 205, height: 205)
         .onAppear {
@@ -1366,7 +1375,14 @@ private struct BoraAnimatedOrb: View {
             withAnimation(.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)) { pulses = true }
         }
         .onChange(of: mode) { _, newMode in
-            withAnimation(.easeInOut(duration: newMode == .thinking ? 0.72 : newMode == .speaking ? 0.48 : newMode == .listening ? 0.9 : 2.25).repeatForever(autoreverses: true)) {
+            let duration: Double
+            switch newMode {
+            case .thinking: duration = 0.72
+            case .speaking: duration = 0.48
+            case .listening: duration = 0.9
+            case .idle: duration = 2.25
+            }
+            withAnimation(.easeInOut(duration: duration).repeatForever(autoreverses: true)) {
                 pulses.toggle()
             }
         }
