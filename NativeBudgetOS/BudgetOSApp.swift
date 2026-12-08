@@ -4600,6 +4600,40 @@ struct DashboardScreen: View {
         }
     }
 
+    private var balanceCardBackground: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [
+                        Color(hex: 0x253044).opacity(0.72),
+                        Color(hex: 0x171B35).opacity(0.70),
+                        Color(hex: 0x29152F).opacity(0.76)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+            BoraCardAmbientVoice()
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .allowsHitTesting(false)
+            balanceCardGlow
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private var balanceCardGlow: some View {
+        ZStack {
+            Ellipse().fill(Color(hex: 0x26C8F5).opacity(0.55))
+                .frame(width: 205, height: 125).blur(radius: 48).offset(x: -140, y: 42)
+            Ellipse().fill(Color(hex: 0x6954FF).opacity(0.62))
+                .frame(width: 225, height: 125).blur(radius: 52).offset(x: 10, y: 16)
+            Ellipse().fill(Color(hex: 0xEA43D5).opacity(0.58))
+                .frame(width: 190, height: 118).blur(radius: 48).offset(x: 142, y: 46)
+            Ellipse().fill(Color.white.opacity(0.14))
+                .frame(width: 260, height: 55).blur(radius: 38).offset(x: 0, y: -56)
+        }
+    }
+
     private var balanceCard: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
@@ -4634,23 +4668,7 @@ struct DashboardScreen: View {
             }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
         }
         .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: 0x253044).opacity(0.72), Color(hex: 0x171B35).opacity(0.70), Color(hex: 0x29152F).opacity(0.76)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                // Bora's voice-reactive colour field lives inside this card, behind its Liquid Glass surface.
-                BoraCardAmbientVoice()
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .allowsHitTesting(false)
-                Ellipse().fill(Color(hex: 0x26C8F5).opacity(0.55)).frame(width: 205, height: 125).blur(radius: 48).offset(x: -140, y: 42)
-                Ellipse().fill(Color(hex: 0x6954FF).opacity(0.62)).frame(width: 225, height: 125).blur(radius: 52).offset(x: 10, y: 16)
-                Ellipse().fill(Color(hex: 0xEA43D5).opacity(0.58)).frame(width: 190, height: 118).blur(radius: 48).offset(x: 142, y: 46)
-                Ellipse().fill(Color.white.opacity(0.14)).frame(width: 260, height: 55).blur(radius: 38).offset(x: 0, y: -56)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        }
+        .background { balanceCardBackground }
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
             .stroke(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.12), .white.opacity(0.48)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
