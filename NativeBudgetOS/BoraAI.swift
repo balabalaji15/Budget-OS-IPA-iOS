@@ -632,6 +632,7 @@ private struct BoraChatLine: Identifiable {
 struct BoraAIChatScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var model = BoraModelManager.shared
     @StateObject private var speech = BoraSpeechCapture()
     @State private var lines: [BoraChatLine] = []
@@ -873,7 +874,31 @@ struct BoraAIChatScreen: View {
             }
         }
         .onChange(of: showVoiceSettings) { _, showing in
-            if !showing && wakeWordEnabled { armWakeWordListening() }
+            if showing {
+                waitingForWakeWord = false
+                speech.stop()
+                if mode == .listening { mode = .idle }
+            } else if wakeWordEnabled {
+                armWakeWordListening()
+            }
+        }
+        .onChange(of: showModelSettings) { _, showing in
+            if showing {
+                waitingForWakeWord = false
+                speech.stop()
+                if mode == .listening { mode = .idle }
+            } else if wakeWordEnabled {
+                armWakeWordListening()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                waitingForWakeWord = false
+                speech.stop()
+                if mode == .listening { mode = .idle }
+            } else if wakeWordEnabled {
+                armWakeWordListening()
+            }
         }
         .onChange(of: speech.isListening) { _, listening in
             if listening && !waitingForWakeWord { mode = .listening }
