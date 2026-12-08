@@ -1,14 +1,17 @@
-name: BORA Native Swift iOS (Experiment)
+name: BORA Native Swift iOS (new-bora)
 on:
+  push:
+    branches:
+      - new-bora
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: budgetos-native-swift-${{ github.ref }}
+  group: bora-native-swift-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build-native-ios:
-    if: github.ref == 'refs/heads/experiment/swift-native-ios' || github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'experiment/swift-native-ios'
+    if: github.ref == 'refs/heads/new-bora' || github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'new-bora'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -22,12 +25,18 @@ jobs:
           plutil -lint NativeBudgetOS/Info.plist
       - name: Resolve LiteRT-LM Swift package
         run: xcodebuild -resolvePackageDependencies -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS
-      - name: Prepare 1024px BORA iOS app icon
+      - name: Prepare 1024px BORA iOS app icon (preserve PNG alpha)
         run: |
           set -euo pipefail
+          SOURCE_ICON="Picsart_26-12-06_05-44-51-833.png"
           ICON="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
-          sips -z 1024 1024 "$ICON" --out /tmp/BudgetOS-AppIcon-1024.png >/dev/null
+          test -s "$SOURCE_ICON"
+          sips -z 1024 1024 "$SOURCE_ICON" --out /tmp/BudgetOS-AppIcon-1024.png >/dev/null
+          sips -g pixelWidth -g pixelHeight -g hasAlpha /tmp/BudgetOS-AppIcon-1024.png
+          sips -g hasAlpha /tmp/BudgetOS-AppIcon-1024.png | grep -Eq 'hasAlpha: yes'
           cp /tmp/BudgetOS-AppIcon-1024.png "$ICON"
+          sips -g pixelWidth -g pixelHeight -g hasAlpha "$ICON"
+          sips -g hasAlpha "$ICON" | grep -Eq 'hasAlpha: yes'
       - name: Build for iPhone Simulator
         run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/SimulatorDerivedData ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
       - name: Launch BORA and collect simulator diagnostics
