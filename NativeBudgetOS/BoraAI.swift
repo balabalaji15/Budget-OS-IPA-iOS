@@ -481,7 +481,7 @@ final class BoraSpeechCapture: ObservableObject {
             }
 
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
             audioSessionIsActive = true
 
@@ -1035,7 +1035,7 @@ struct BoraVoiceSettingsScreen: View {
                     Toggle("Enable Hey Bora", isOn: $wakeWordEnabled)
                         .font(.system(size: 14, weight: .semibold))
                         .tint(AppPalette.purple)
-                    Text("When enabled, BORA listens for the wake phrase only while the dashboard is active. Microphone and speech permissions are requested when needed. If voice recognition is unavailable, you can continue using text.")
+                    Text("When enabled, BORA listens for “Hey Bora” only while the dashboard is visible. Hold the Remaining Balance card to start voice manually. BORA stops listening when you leave the dashboard or the app. If voice recognition or permissions are unavailable, text chat remains available.")
                         .font(.system(size: 11))
                         .foregroundStyle(AppPalette.muted)
                         .fixedSize(horizontal: false, vertical: true)
