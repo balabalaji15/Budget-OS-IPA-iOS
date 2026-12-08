@@ -720,13 +720,15 @@ private struct BoraCardAmbientVoice: View {
                 isActive = true
             }
 
-            let shouldStayActive = wakePhraseDetected
-            DispatchQueue.main.asyncAfter(deadline: .now() + (shouldStayActive ? 1.8 : 0.25)) {
+            let wasAlreadyAwake = wakePhraseDetected && !heardWakePhrase
+            let rearmDelay = wasAlreadyAwake ? 1.8 : 0.25
+            DispatchQueue.main.asyncAfter(deadline: .now() + rearmDelay) {
                 guard generation == listeningGeneration, wakeWordEnabled, scenePhase == .active else { return }
-                if shouldStayActive {
+                if wasAlreadyAwake {
                     isActive = false
                     wakePhraseDetected = false
                 }
+                // Re-arm quickly after "Hey Bora" so the next spoken request is captured.
                 armIfEnabled()
             }
         }
