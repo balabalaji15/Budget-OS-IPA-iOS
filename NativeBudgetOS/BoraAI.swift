@@ -478,6 +478,141 @@ final class BoraSpeechCapture: ObservableObject {
     }
 }
 
+struct BoraVoiceSettingsScreen: View {
+    @AppStorage("bora.voice.language") private var language = "English"
+    @AppStorage("bora.voice.gender") private var voiceGender = "Female"
+    @AppStorage("bora.voice.speakingStyle") private var speakingStyle = "Friendly"
+    @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
+    @AppStorage("bora.voice.speakReplies") private var speakReplies = true
+    @State private var previewSynthesizer = AVSpeechSynthesizer()
+    @State private var previewStatus = ""
+
+    private var voiceLocale: String { language == "Tamil" ? "ta-IN" : "en-IN" }
+    private var availableVoiceCount: Int {
+        AVSpeechSynthesisVoice.speechVoices().filter { $0.language == voiceLocale }.count
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 15) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Make Bora sound like you")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text)
+                    Text("Choose a language, voice and speaking style for Bora's replies.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppPalette.muted)
+                }
+                .padding(.bottom, 2)
+
+                settingsCard(title: "VOICE") {
+                    Picker("Voice", selection: $voiceGender) {
+                        Text("Female").tag("Female")
+                        Text("Male").tag("Male")
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Speak replies aloud", isOn: $speakReplies)
+                        .tint(AppPalette.purple)
+                    Button(action: previewVoice) {
+                        Label("Preview voice", systemImage: "play.circle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppPalette.lavender)
+                    }
+                    .buttonStyle(.plain)
+                    Text("\(availableVoiceCount) matching iOS voice option(s) currently available for this language.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(AppPalette.muted)
+                    if !previewStatus.isEmpty {
+                        Text(previewStatus)
+                            .font(.system(size: 10))
+                            .foregroundStyle(AppPalette.green)
+                    }
+                }
+
+                settingsCard(title: "LANGUAGE") {
+                    Picker("Reply language", selection: $language) {
+                        Text("English (India)").tag("English")
+                        Text("Tamil").tag("Tamil")
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Bora uses the selected language for speech recognition and spoken replies; text replies follow the same preference.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(AppPalette.muted)
+                }
+
+                settingsCard(title: "SPEAKING STYLE") {
+                    Picker("Style", selection: $speakingStyle) {
+                        Text("Natural").tag("Natural")
+                        Text("Friendly").tag("Friendly")
+                        Text("Tamil conversational").tag("Tamil conversational")
+                        Text("Calm").tag("Calm")
+                        Text("Professional").tag("Professional")
+                    }
+                    .pickerStyle(.menu)
+                    .tint(AppPalette.lavender)
+                    Text("The selected style guides Bora's wording and native voice delivery.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(AppPalette.muted)
+                }
+
+                settingsCard(title: "WAKE WORD") {
+                    Toggle("Enable “Hey Bora”", isOn: $wakeWordEnabled)
+                        .tint(AppPalette.purple)
+                    Text("When enabled, Bora listens for “Hey Bora” while the Bora AI screen is open and active. Microphone and Speech Recognition permission are required; listening stops when you leave the screen.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(AppPalette.muted)
+                }
+
+                settingsCard(title: "NATIVE IOS VOICES") {
+                    Label("Apple AVSpeechSynthesizer", systemImage: "waveform")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppPalette.lavender)
+                    Text("Bora uses Apple's built-in speech engine and available voices, without a third-party voice SDK. iOS manages enhanced voice downloads; Bora cannot silently install system voice packs.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(AppPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(16)
+        }
+        .background(AppPalette.background.ignoresSafeArea())
+        .navigationTitle("Bora Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { previewSynthesizer.stopSpeaking(at: .immediate) }
+    }
+
+    private func settingsCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.system(size: 10, weight: .bold))
+                .tracking(1.0)
+                .foregroundStyle(AppPalette.muted)
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+    }
+
+    private func previewVoice() {
+        previewSynthesizer.stopSpeaking(at: .immediate)
+        let sample = language == "Tamil"
+            ? "வணக்கம்! நான் போரா. உங்கள் பட்ஜெட்டை ஒழுங்காகத் திட்டமிட உதவுகிறேன்."
+            : "Hello! I'm Bora. Let's plan your budget together."
+        let utterance = AVSpeechUtterance(string: sample)
+        let choices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == voiceLocale }
+        let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
+        utterance.voice = choices.first(where: { $0.gender == preferredGender && $0.quality == .premium })
+            ?? choices.first(where: { $0.gender == preferredGender && $0.quality == .enhanced })
+            ?? choices.first(where: { $0.gender == preferredGender })
+            ?? AVSpeechSynthesisVoice(language: voiceLocale)
+        utterance.rate = speakingStyle == "Calm" ? AVSpeechUtteranceDefaultSpeechRate * 0.88 : AVSpeechUtteranceDefaultSpeechRate * 0.94
+        previewSynthesizer.speak(utterance)
+        previewStatus = "Playing the selected native iOS voice."
+    }
+}
+
 // MARK: - Bora AI chat and animated orb
 
 private enum BoraOrbMode: String {
@@ -943,58 +1078,127 @@ struct BoraAIChatScreen: View {
 
 private struct BoraAnimatedOrb: View {
     let mode: BoraOrbMode
+    var voiceLevel: Double = 0
+
     @State private var rotates = false
     @State private var pulses = false
+    @State private var dotsDrift = false
 
+    private let activeColours = [
+        Color(hex: 0x26C8F5),
+        Color(hex: 0x6954FF),
+        Color(hex: 0xEA43D5)
+    ]
+
+    private var isActive: Bool { mode != .idle }
     private var pulseDuration: Double {
-        mode == .thinking ? 0.85 : mode == .speaking ? 0.58 : mode == .listening ? 1.05 : 2.0
+        switch mode {
+        case .thinking: 0.72
+        case .speaking: 0.48
+        case .listening: voiceLevel > 0.12 ? 0.42 : 0.95
+        case .idle: 2.25
+        }
+    }
+
+    private func nodeOffset(_ index: Int) -> CGSize {
+        let baseAngle = Double(index) * (2.0 * Double.pi / 3.0)
+        let driftAngle = dotsDrift ? 0.38 + Double(index) * 0.14 : -0.30 - Double(index) * 0.10
+        let radius = 65.0 + min(voiceLevel, 1.0) * 18.0
+        return CGSize(
+            width: cos(baseAngle + driftAngle) * radius,
+            height: sin(baseAngle + driftAngle) * radius
+        )
     }
 
     var body: some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(colors: [AppPalette.purple.opacity(0.45), AppPalette.pink.opacity(0.1), .clear],
-                                     center: .center, startRadius: 14, endRadius: 100))
+                .fill(
+                    RadialGradient(
+                        colors: isActive
+                            ? [Color(hex: 0x26C8F5).opacity(0.34), Color(hex: 0x6954FF).opacity(0.22), Color(hex: 0xEA43D5).opacity(0.15), .clear]
+                            : [Color(hex: 0x6954FF).opacity(0.28), Color(hex: 0x6954FF).opacity(0.08), .clear],
+                        center: .center,
+                        startRadius: 14,
+                        endRadius: 100
+                    )
+                )
                 .frame(width: 205, height: 205)
-                .blur(radius: 10)
-                .scaleEffect(pulses ? 1.06 : 0.9)
+                .blur(radius: 12)
+                .scaleEffect(pulses ? 1.08 : 0.91)
 
             ForEach(0..<3, id: \.self) { index in
                 Circle()
                     .trim(from: index == 0 ? 0.03 : 0.22, to: index == 1 ? 0.78 : 0.94)
-                    .stroke(AngularGradient(colors: [AppPalette.pink, AppPalette.lavender, Color(hex: 0x42C9FF), AppPalette.purple, AppPalette.pink],
-                                            center: .center), style: StrokeStyle(lineWidth: index == 0 ? 3.4 : 1.5, lineCap: .round))
+                    .stroke(
+                        AngularGradient(
+                            colors: isActive
+                                ? [activeColours[0], activeColours[1], activeColours[2], activeColours[0]]
+                                : [Color(hex: 0x76619A), Color(hex: 0x76619A), Color(hex: 0x76619A)],
+                            center: .center
+                        ),
+                        style: StrokeStyle(lineWidth: index == 0 ? 3.4 : 1.5, lineCap: .round)
+                    )
                     .frame(width: CGFloat(138 - index * 16), height: CGFloat(138 - index * 16))
                     .rotationEffect(.degrees(rotates ? Double(360 + index * 60) : Double(index * 60)))
+                    .opacity(isActive ? 0.92 : 0.30)
                     .blur(radius: index == 0 ? 0 : 0.4)
-                    .shadow(color: AppPalette.purple.opacity(0.75), radius: 9)
+                    .shadow(color: (isActive ? activeColours[index] : Color(hex: 0x76619A)).opacity(0.62), radius: 9)
+            }
+
+            // Three colour nodes stay muted while idle, then drift and brighten with voice activity.
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(activeColours[index])
+                    .frame(
+                        width: 9 + CGFloat(min(voiceLevel, 1.0)) * 8,
+                        height: 9 + CGFloat(min(voiceLevel, 1.0)) * 8
+                    )
+                    .shadow(color: activeColours[index].opacity(0.92), radius: 12)
+                    .offset(nodeOffset(index))
+                    .opacity(isActive ? 1 : 0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.56), value: voiceLevel)
+                    .animation(.spring(response: 0.80, dampingFraction: 0.68), value: dotsDrift)
             }
 
             Circle()
-                .fill(RadialGradient(colors: [Color(hex: 0xB78CFF), Color(hex: 0x492080), Color(hex: 0x10091E)],
-                                     center: .init(x: 0.34, y: 0.28), startRadius: 4, endRadius: 75))
+                .fill(
+                    RadialGradient(
+                        colors: isActive
+                            ? [Color(hex: 0xC5A6FF), Color(hex: 0x563091), Color(hex: 0x10091E)]
+                            : [Color(hex: 0xA78BDA), Color(hex: 0x49306F), Color(hex: 0x10091E)],
+                        center: .init(x: 0.34, y: 0.28),
+                        startRadius: 4,
+                        endRadius: 75
+                    )
+                )
                 .frame(width: 104, height: 104)
-                .overlay {
-                    Circle().stroke(.white.opacity(0.45), lineWidth: 1)
-                }
-                .shadow(color: AppPalette.purple.opacity(0.8), radius: 18)
-                .scaleEffect(pulses ? 1.045 : 0.96)
+                .overlay { Circle().stroke(.white.opacity(0.45), lineWidth: 1) }
+                .shadow(color: (isActive ? Color(hex: 0x6954FF) : Color(hex: 0x6954FF)).opacity(0.72), radius: 18)
+                .scaleEffect(pulses ? 1.045 + CGFloat(voiceLevel) * 0.025 : 0.96)
 
             Image(systemName: mode == .listening ? "waveform" : mode == .thinking ? "sparkles" : mode == .speaking ? "waveform.circle.fill" : "sparkle")
                 .font(.system(size: 39, weight: .light))
-                .foregroundStyle(LinearGradient(colors: [.white, Color(hex: 0x65D8FF), AppPalette.pink],
-                                                startPoint: .topLeading, endPoint: .bottomTrailing))
-                .shadow(color: AppPalette.pink, radius: 12)
+                .foregroundStyle(
+                    isActive
+                        ? LinearGradient(colors: [.white, activeColours[0], activeColours[2]], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        : LinearGradient(colors: [.white, Color(hex: 0xC7B5F1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                )
+                .shadow(color: isActive ? activeColours[2] : Color(hex: 0x6954FF), radius: 12)
                 .contentTransition(.symbolEffect(.replace))
         }
         .frame(width: 205, height: 205)
         .onAppear {
-            withAnimation(.linear(duration: mode == .thinking ? 4 : 11).repeatForever(autoreverses: false)) { rotates = true }
+            withAnimation(.linear(duration: 13).repeatForever(autoreverses: false)) { rotates = true }
             withAnimation(.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)) { pulses = true }
+            withAnimation(.easeInOut(duration: isActive ? 0.8 : 2.4).repeatForever(autoreverses: true)) { dotsDrift = true }
         }
         .onChange(of: mode) { _, newMode in
-            withAnimation(.easeInOut(duration: newMode == .thinking ? 0.85 : newMode == .speaking ? 0.58 : 1.05).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: newMode == .thinking ? 0.72 : newMode == .speaking ? 0.48 : newMode == .listening ? 0.9 : 2.25).repeatForever(autoreverses: true)) {
                 pulses.toggle()
+            }
+            withAnimation(.easeInOut(duration: newMode == .listening ? 0.70 : 1.8).repeatForever(autoreverses: true)) {
+                dotsDrift.toggle()
             }
         }
     }
