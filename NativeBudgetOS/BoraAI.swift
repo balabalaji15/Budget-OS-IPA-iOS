@@ -1203,7 +1203,7 @@ private private struct BoraAnimatedOrb: View {
                             width: 9 + CGFloat(level) * 8,
                             height: 9 + CGFloat(level) * 8
                         )
-                        .shadow(color: activeColours[index].opacity(0.92), radius: 12 + level * 5)
+                        .shadow(color: activeColours[index].opacity(0.92), radius: 12 + CGFloat(level) * 5)
                         .offset(
                             x: CGFloat(cos(angle) * radius),
                             y: CGFloat(sin(angle) * radius)
