@@ -164,7 +164,8 @@ final class BoraModelManager: ObservableObject {
     }
 
     func generate(question: String, financeContext: String, memories: String,
-                  responseLanguage: String, speakingStyle: String) async throws -> String {
+                  responseLanguage: String, speakingStyle: String,
+                  onPartial: ((String) -> Void)? = nil) async throws -> String {
         guard isInstalled else {
             throw NSError(domain: "BoraAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Download Gemma 3 1B in Manage Data to enable full offline AI."])
         }
@@ -219,8 +220,14 @@ final class BoraModelManager: ObservableObject {
         USER QUESTION:
         \(question)
         """
-        let response = try await conversation.sendMessage(Message(currentPrompt))
-        return response.toString.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Stream tokens so the UI can render the answer while the on-device model
+        // is generating. Keep the accumulated response for history and speech.
+        var accumulatedResponse = ""
+        for try await chunk in conversation.sendMessageStream(Message(currentPrompt)) {
+            accumulatedResponse += chunk.toString
+            onPartial?(accumulatedResponse)
+        }
+        return accumulatedResponse.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -897,6 +904,8 @@ struct BoraCardAmbientVoice: View {
         interactionGeneration += 1
         let generation = interactionGeneration
         speech.stop()
+        // A new user turn must interrupt any audio reply immediately.
+        synthesizer.stopSpeaking(at: .immediate)
         isActive = true
         appendChatLine(role: "user", text: question)
 
@@ -1419,6 +1428,8 @@ struct BoraAIChatScreen: View {
                         mode = .idle
                     } else {
 
+                        // Stop any previous spoken reply before opening the microphone.
+                        synthesizer.stopSpeaking(at: .immediate)
                         mode = .listening
                         speech.start(language: language) { text in
                             draft = text
@@ -1658,22 +1669,27 @@ struct BoraAIChatScreen: View {
                 store.remember(String(question.dropFirst(prefix)))
                 answer = "Got it. I've saved that in Bora's private on-device memory."
             } else if model.isInstalled {
+                let responseID = UUID().uuidString
                 do {
                     answer = try await model.generate(
                         question: question,
                         financeContext: financeContext(),
                         memories: memoryContext(),
                         responseLanguage: language == "Tamil" ? "Tamil (தமிழ்). Reply fully in Tamil whenever the user's message is Tamil; preserve English technical terms only when necessary." : "English, but mirror Tamil if the user's spoken message is Tamil.",
-                        speakingStyle: speakingStyle
+                        speakingStyle: speakingStyle,
+                        onPartial: { partial in
+                            updateStreamingAssistantLine(id: responseID, text: partial, persist: false)
+                        }
                     )
+                    updateStreamingAssistantLine(id: responseID, text: answer, persist: true)
                 } catch {
                     answer = localFinanceAnswer(for: question)
+                    updateStreamingAssistantLine(id: responseID, text: answer, persist: true)
                 }
             } else {
                 answer = localFinanceAnswer(for: question)
+                appendLine(role: "assistant", text: answer)
             }
-
-            appendLine(role: "assistant", text: answer)
             mode = .speaking
             if voiceEnabled { speak(answer) }
             let spokenWordCount = answer.split(whereSeparator: { $0.isWhitespace }).count
@@ -1698,6 +1714,30 @@ struct BoraAIChatScreen: View {
         lines.append(BoraChatLine(id: UUID().uuidString, role: role, text: text))
         var stored = store.db["chatHistory"] as? [[String: Any]] ?? []
         stored.append(["id": lines.last!.id, "source": "boraAI", "role": role, "text": text, "date": Date().ISO8601Format()])
+        store.db["chatHistory"] = Array(stored.suffix(120))
+        store.persist()
+    }
+
+    private func updateStreamingAssistantLine(id: String, text: String, persist: Bool) {
+        if let index = lines.firstIndex(where: { $0.id == id }) {
+            lines[index] = BoraChatLine(id: id, role: "assistant", text: text)
+        } else {
+            lines.append(BoraChatLine(id: id, role: "assistant", text: text))
+        }
+
+        guard persist else { return }
+        var stored = store.db["chatHistory"] as? [[String: Any]] ?? []
+        if let index = stored.firstIndex(where: { ($0["id"] as? String) == id }) {
+            stored[index]["text"] = text
+        } else {
+            stored.append([
+                "id": id,
+                "source": "boraAI",
+                "role": "assistant",
+                "text": text,
+                "date": Date().ISO8601Format()
+            ])
+        }
         store.db["chatHistory"] = Array(stored.suffix(120))
         store.persist()
     }
