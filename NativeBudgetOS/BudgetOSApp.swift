@@ -35,6 +35,7 @@ struct BudgetOSNativeApp: App {
 final class BoraNotificationCenter: NSObject {
     static let shared = BoraNotificationCenter()
     private let center = UNUserNotificationCenter.current()
+    private var upcomingTask: Task<Void, Never>?
 
     private override init() {
         super.init()
@@ -100,15 +101,18 @@ final class BoraNotificationCenter: NSObject {
 
     func refreshAll(settings: [String: Any], categories: [[String: Any]], recurring: [[String: Any]]) {
         refreshDailyReminder(settings: settings)
-        Task { @MainActor in
-            await scheduleUpcomingPaymentReminders(settings: settings, categories: categories, recurring: recurring)
+        upcomingTask?.cancel()
+        upcomingTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.scheduleUpcomingPaymentReminders(settings: settings, categories: categories, recurring: recurring)
         }
     }
 
     private func scheduleUpcomingPaymentReminders(settings: [String: Any], categories: [[String: Any]], recurring: [[String: Any]]) async {
         let enabled = settings["notificationsEnabled"] as? Bool ?? false
-        let remindersEnabled = settings["billEMIReminders"] as? Bool ?? false
+        let remindersEnabled = settings["billEMIReminders"] as? Bool ?? true
         let pending = await center.pendingNotificationRequests()
+        guard !Task.isCancelled else { return }
         let managedIDs = pending.map(\.identifier).filter { $0.hasPrefix("bora.commitment.") }
         if !managedIDs.isEmpty { center.removePendingNotificationRequests(withIdentifiers: managedIDs) }
         guard enabled, remindersEnabled else { return }
@@ -196,7 +200,7 @@ final class BoraNotificationCenter: NSObject {
     func refreshDailyReminder(settings: [String: Any]) {
         center.removePendingNotificationRequests(withIdentifiers: ["bora.daily.reminder"])
         guard settings["notificationsEnabled"] as? Bool ?? false,
-              settings["billEMIReminders"] as? Bool ?? false else { return }
+              settings["billEMIReminders"] as? Bool ?? true else { return }
         let time = settings["reminderTime"] as? String ?? "09:00"
         let parts = time.split(separator: ":").compactMap { Int($0) }
         let content = UNMutableNotificationContent()
@@ -213,7 +217,7 @@ final class BoraNotificationCenter: NSObject {
 
     func postTransaction(type: String, amount: Double, category: String, settings: [String: Any]) {
         guard settings["notificationsEnabled"] as? Bool ?? false,
-              settings["transactionAlerts"] as? Bool ?? false else { return }
+              settings["transactionAlerts"] as? Bool ?? true else { return }
         let content = UNMutableNotificationContent()
         content.title = type == "expense" ? "Expense recorded" : (type == "income" ? "Income recorded" : "Savings recorded")
         content.body = "\(category): \(money(amount))"
@@ -228,7 +232,7 @@ final class BoraNotificationCenter: NSObject {
     // iOS has accepted the bank-transaction notification request.
     func postImportedBankTransaction(type: String, amount: Double, category: String, settings: [String: Any]) async {
         guard settings["notificationsEnabled"] as? Bool ?? false,
-              settings["transactionAlerts"] as? Bool ?? false else { return }
+              settings["transactionAlerts"] as? Bool ?? true else { return }
         let content = UNMutableNotificationContent()
         content.title = type == "expense" ? "Bank expense detected" : "Bank credit detected"
         content.body = "\(category): \(money(amount))"
@@ -243,14 +247,17 @@ final class BoraNotificationCenter: NSObject {
         }
     }
 
-    func postBudgetAlert(category: String, spent: Double, limit: Double, settings: [String: Any]) {
+    func postBudgetAlert(category: String, spent: Double, limit: Double, settings: [String: Any], monthKey: String? = nil) {
         guard settings["notificationsEnabled"] as? Bool ?? false,
-              settings["budgetAlerts"] as? Bool ?? false, limit > 0, spent >= limit else { return }
+              settings["budgetAlerts"] as? Bool ?? true, limit > 0, spent >= limit else { return }
         let content = UNMutableNotificationContent()
         content.title = "Budget limit reached"
         content.body = "\(category) has reached its budget of \(money(limit))."
         content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
-        let request = UNNotificationRequest(identifier: "bora.budget.\(category).\(Calendar.current.component(.month, from: Date()))",
+        let gregorian = Calendar(identifier: .gregorian)
+        let now = Date()
+        let monthSuffix = monthKey ?? String(format: "%04d-%02d", gregorian.component(.year, from: now), gregorian.component(.month, from: now))
+        let request = UNNotificationRequest(identifier: "bora.budget.\(category).\(monthSuffix)",
                                             content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
         center.add(request)
     }
@@ -276,6 +283,16 @@ final class BudgetStore: ObservableObject {
 
     private let key = "budgetos-local-v1"
     private let legacyKey = "budgetos-webview-v3"
+    private let gregorianCalendar = Calendar(identifier: .gregorian)
+    private var lastPersistedData: Data?
+
+    private static func posixFormatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        return formatter
+    }
 
     init() {
         load()
@@ -292,6 +309,7 @@ final class BudgetStore: ObservableObject {
         if let data = defaults.data(forKey: key),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             db = object
+            lastPersistedData = data
         } else if let legacy = defaults.data(forKey: legacyKey),
                   let object = try? JSONSerialization.jsonObject(with: legacy) as? [String: Any] {
             db = object
@@ -336,16 +354,28 @@ final class BudgetStore: ObservableObject {
         if !(db["profile"] is [String: Any]) { db["profile"] = [:] }
     }
 
-    func reloadFromPersistence() {
+    func reloadFromPersistence(markPendingSync: Bool = false) {
         guard let data = UserDefaults.standard.data(forKey: key),
+              data != lastPersistedData,
               let restored = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        lastPersistedData = data
         db = restored
-        syncRevision += 1
+        normalize()
+        let settings = db["settings"] as? [String: Any] ?? [:]
+        UserDefaults.standard.set(settings["mode"] as? String ?? "dark", forKey: "budgetos.appearance.mode")
+        UserDefaults.standard.set(settings["visualTheme"] as? String ?? "purple", forKey: "budgetos.visualTheme")
+        BoraNotificationCenter.shared.refreshAll(
+            settings: settings,
+            categories: db["categories"] as? [[String: Any]] ?? [],
+            recurring: db["recurringPayments"] as? [[String: Any]] ?? []
+        )
+        if markPendingSync { syncRevision += 1 }
     }
 
     func persist(syncable: Bool = true) {
         guard JSONSerialization.isValidJSONObject(db),
               let data = try? JSONSerialization.data(withJSONObject: db, options: [.sortedKeys]) else { return }
+        lastPersistedData = data
         UserDefaults.standard.set(data, forKey: key)
         let settings = db["settings"] as? [String: Any] ?? [:]
         let appearanceMode = settings["mode"] as? String ?? "dark"
@@ -358,7 +388,6 @@ final class BudgetStore: ObservableObject {
             categories: db["categories"] as? [[String: Any]] ?? [],
             recurring: db["recurringPayments"] as? [[String: Any]] ?? []
         )
-        objectWillChange.send()
     }
 
     var categories: [[String: Any]] { db["categories"] as? [[String: Any]] ?? [] }
@@ -392,36 +421,34 @@ final class BudgetStore: ObservableObject {
     }
 
     var monthKey: String {
-        let parts = Calendar.current.dateComponents([.year, .month], from: selectedMonth)
+        let parts = gregorianCalendar.dateComponents([.year, .month], from: selectedMonth)
         return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
     }
     var monthEntries: [[String: Any]] { entries.filter { (($0["date"] as? String) ?? "").hasPrefix(monthKey) } }
 
-    func budgetAmount(for category: [String: Any]) -> Double {
+    func budgetAmount(for category: [String: Any], inMonthKey targetMonthKey: String? = nil) -> Double {
+        let resolvedMonthKey = targetMonthKey ?? monthKey
         let frequency = category["budgetFrequency"] as? String ?? "monthly"
-        let createdMonth = category["createdMonth"] as? String ?? monthKey
+        let createdMonth = category["createdMonth"] as? String ?? resolvedMonthKey
         let base = max(0, number(category["budget"]))
-        let overrides = category["monthlyBudgets"] as? [String: Double] ?? [:]
-        let monthBase = max(0, overrides[monthKey] ?? base)
-        if frequency == "thisMonth" { return createdMonth == monthKey ? monthBase : 0 }
-        if monthKey < createdMonth { return 0 }
+        let rawOverrides = category["monthlyBudgets"] as? [String: Any] ?? [:]
+        let monthBase = rawOverrides[resolvedMonthKey].map { max(0, number($0)) } ?? base
+        if frequency == "thisMonth" { return createdMonth == resolvedMonthKey ? monthBase : 0 }
+        if resolvedMonthKey < createdMonth { return 0 }
         guard category["carryForward"] as? Bool == true else { return monthBase }
         let parts = createdMonth.split(separator: "-").compactMap { Int($0) }
-        let selected = monthKey.split(separator: "-").compactMap { Int($0) }
+        let selected = resolvedMonthKey.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 2, selected.count == 2 else { return base }
-        let calendar = Calendar(identifier: .gregorian)
-        var cursor = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 1)) ?? selectedMonth
-        let end = calendar.date(from: DateComponents(year: selected[0], month: selected[1], day: 1)) ?? selectedMonth
+        var cursor = gregorianCalendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 1)) ?? selectedMonth
+        let end = gregorianCalendar.date(from: DateComponents(year: selected[0], month: selected[1], day: 1)) ?? selectedMonth
         var carry = 0.0
-        let monthFormatter = DateFormatter()
-        monthFormatter.calendar = calendar
-        monthFormatter.dateFormat = "yyyy-MM"
+        let monthFormatter = Self.posixFormatter("yyyy-MM")
         while cursor < end {
             let ym = monthFormatter.string(from: cursor)
-            let monthBudget = max(0, overrides[ym] ?? base)
+            let monthBudget = rawOverrides[ym].map { max(0, number($0)) } ?? base
             let spent = entries.filter { (($0["date"] as? String) ?? "").hasPrefix(ym) && ($0["category"] as? String) == (category["name"] as? String ?? "") && ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) }
             carry = max(0, monthBudget + carry - spent)
-            guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
+            guard let next = gregorianCalendar.date(byAdding: .month, value: 1, to: cursor) else { break }
             cursor = next
         }
         return monthBase + carry
@@ -449,14 +476,17 @@ final class BudgetStore: ObservableObject {
 
     func addEntry(type: String, amount: Double, category: String, date: Date, note: String, method: String) {
         guard amount.isFinite, amount > 0 else { return }
-        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let parts = gregorianCalendar.dateComponents([.year, .month, .day], from: date)
         let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+        let entryMonthKey = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+        let trimmedCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCategory = trimmedCategory.isEmpty ? "Other" : trimmedCategory
         var rows = entries
         rows.append([
             "id": UUID().uuidString,
             "type": type,
             "amount": amount,
-            "category": category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Other" : category,
+            "category": resolvedCategory,
             "date": dateKey,
             "note": String(note.prefix(200)),
             "paymentMethod": method
@@ -464,24 +494,30 @@ final class BudgetStore: ObservableObject {
         db["entries"] = rows
         persist()
         let settings = db["settings"] as? [String: Any] ?? [:]
-        BoraNotificationCenter.shared.postTransaction(type: type, amount: amount, category: category, settings: settings)
+        BoraNotificationCenter.shared.postTransaction(type: type, amount: amount, category: resolvedCategory, settings: settings)
         if type == "expense" {
-            let matching = categories.first { ($0["name"] as? String) == category }
-            let limit = matching.map { budgetAmount(for: $0) } ?? 0
-            let spent = entries.filter { ($0["category"] as? String) == category && ($0["type"] as? String) == "expense" }.reduce(0) { $0 + number($1["amount"]) }
-            BoraNotificationCenter.shared.postBudgetAlert(category: category, spent: spent, limit: limit, settings: settings)
+            let matching = categories.first { ($0["name"] as? String) == resolvedCategory }
+            let limit = matching.map { budgetAmount(for: $0, inMonthKey: entryMonthKey) } ?? 0
+            let spent = entries.filter {
+                (($0["date"] as? String) ?? "").hasPrefix(entryMonthKey) &&
+                ($0["category"] as? String) == resolvedCategory &&
+                ($0["type"] as? String) == "expense"
+            }.reduce(0) { $0 + number($1["amount"]) }
+            BoraNotificationCenter.shared.postBudgetAlert(category: resolvedCategory, spent: spent, limit: limit, settings: settings, monthKey: entryMonthKey)
         }
     }
 
     func updateEntry(_ id: String, type: String, amount: Double, category: String, date: Date, note: String, method: String) {
         guard amount.isFinite, amount > 0 else { return }
-        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let parts = gregorianCalendar.dateComponents([.year, .month, .day], from: date)
         let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+        let trimmedCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCategory = trimmedCategory.isEmpty ? "Other" : trimmedCategory
         var rows = entries
         guard let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
         rows[index]["type"] = type
         rows[index]["amount"] = amount
-        rows[index]["category"] = category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Other" : category
+        rows[index]["category"] = resolvedCategory
         rows[index]["date"] = dateKey
         rows[index]["note"] = String(note.prefix(200))
         rows[index]["paymentMethod"] = method
@@ -498,8 +534,11 @@ final class BudgetStore: ObservableObject {
     }
 
     func addCategory(name: String, kind: String, budget: Double, icon: String, group: String, fixed: Bool, dueDay: Int, budgetFrequency: String = "monthly", carryForward: Bool = false, createdMonth: String? = nil) {
+        guard budget.isFinite, budget >= 0 else { return }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else { return }
         var rows = categories
-        rows.append(["id": UUID().uuidString, "name": name, "kind": kind, "budget": budget,
+        rows.append(["id": UUID().uuidString, "name": cleanName, "kind": kind, "budget": budget,
                      "icon": icon, "group": group, "fixedEnabled": fixed, "dueDay": dueDay,
                      "budgetFrequency": budgetFrequency, "createdMonth": createdMonth ?? monthKey, "carryForward": carryForward])
         db["categories"] = rows
@@ -513,20 +552,20 @@ final class BudgetStore: ObservableObject {
 
     func addRecurringIncome(name: String, amount: Double, firstDate: Date, note: String, method: String) {
         guard amount.isFinite, amount > 0 else { return }
-        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
+        let formatter = Self.posixFormatter("yyyy-MM-dd")
         var rows = recurring
         rows.append(["id": UUID().uuidString, "scheduleType": "income", "name": name, "amount": amount,
-                     "startDate": formatter.string(from: firstDate), "day": Calendar.current.component(.day, from: firstDate),
+                     "startDate": formatter.string(from: firstDate), "day": gregorianCalendar.component(.day, from: firstDate),
                      "frequency": "monthly", "note": String(note.prefix(200)), "paymentMethod": method, "active": true])
         db["recurringPayments"] = rows
         persist()
     }
 
     private func recurringIncomeOccurs(_ item: [String: Any], in month: Date) -> Bool {
-        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
+        let formatter = Self.posixFormatter("yyyy-MM-dd")
         guard let startString = item["startDate"] as? String, let start = formatter.date(from: startString),
-              let firstMonth = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: start)),
-              let selectedMonthStart = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: month)) else { return false }
+              let firstMonth = gregorianCalendar.date(from: gregorianCalendar.dateComponents([.year, .month], from: start)),
+              let selectedMonthStart = gregorianCalendar.date(from: gregorianCalendar.dateComponents([.year, .month], from: month)) else { return false }
         return selectedMonthStart >= firstMonth
     }
 
@@ -536,22 +575,23 @@ final class BudgetStore: ObservableObject {
     }
 
     func postDueRecurringIncome(asOf date: Date = Date()) {
-        let calendar = Calendar.current
+        let calendar = gregorianCalendar
         let today = calendar.startOfDay(for: date)
+        let formatter = Self.posixFormatter("yyyy-MM-dd")
         var rows = entries
         var changed = false
         for schedule in recurring where (schedule["scheduleType"] as? String) == "income" && (schedule["active"] as? Bool ?? true) {
             guard let id = schedule["id"] as? String, let startString = schedule["startDate"] as? String else { continue }
-            let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
             guard let start = formatter.date(from: startString) else { continue }
-            let startMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: start)) ?? start
+            let startDay = calendar.startOfDay(for: start)
+            let startMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: startDay)) ?? startDay
             let todayMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: today)) ?? today
             var cursor = startMonth
             while cursor <= todayMonth {
                 guard let range = calendar.range(of: .day, in: .month, for: cursor),
                       let occurrenceDate = calendar.date(byAdding: .day, value: min(max(1, schedule["day"] as? Int ?? 1), range.count) - 1, to: cursor) else { break }
                 let occurrenceID = id + "-" + String(format: "%04d-%02d", calendar.component(.year, from: cursor), calendar.component(.month, from: cursor))
-                if occurrenceDate <= today && !rows.contains(where: { ($0["recurringOccurrenceID"] as? String) == occurrenceID }) {
+                if occurrenceDate >= startDay && occurrenceDate <= today && !rows.contains(where: { ($0["recurringOccurrenceID"] as? String) == occurrenceID }) {
                     let parts = calendar.dateComponents([.year, .month, .day], from: occurrenceDate)
                     let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
                     rows.append(["id": UUID().uuidString, "recurringOccurrenceID": occurrenceID, "type": "income", "amount": number(schedule["amount"]), "category": schedule["name"] as? String ?? "Salary", "date": dateKey, "note": schedule["note"] as? String ?? "", "paymentMethod": schedule["paymentMethod"] as? String ?? ""])
@@ -566,11 +606,9 @@ final class BudgetStore: ObservableObject {
     // Posts each enabled fixed monthly commitment as an expense on its due date.
     // The occurrence ID makes processing safe to repeat on launch and foreground entry.
     func postDueFixedCommitments(asOf date: Date = Date()) {
-        let calendar = Calendar.current
+        let calendar = gregorianCalendar
         let today = calendar.startOfDay(for: date)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM"
+        let formatter = Self.posixFormatter("yyyy-MM")
         var rows = entries
         var changed = false
 
@@ -590,8 +628,8 @@ final class BudgetStore: ObservableObject {
                 let month = formatter.string(from: cursor)
                 let occurrenceID = "fixed-\(categoryID)-\(month)"
                 if dueDate <= today && !rows.contains(where: { ($0["recurringOccurrenceID"] as? String) == occurrenceID }) {
-                    let overrides = category["monthlyBudgets"] as? [String: Double] ?? [:]
-                    let amount = max(0, overrides[month] ?? number(category["budget"]))
+                    let rawOverrides = category["monthlyBudgets"] as? [String: Any] ?? [:]
+                    let amount = rawOverrides[month].map { max(0, number($0)) } ?? max(0, number(category["budget"]))
                     if amount > 0 {
                         let parts = calendar.dateComponents([.year, .month, .day], from: dueDate)
                         let dateKey = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
@@ -616,24 +654,32 @@ final class BudgetStore: ObservableObject {
     }
 
     func addLoan(name: String, principal: Double, balance: Double, emi: Double, paid: Int, total: Int, rate: Double, start: String, end: String) {
+        let safePrincipal = principal.isFinite && principal >= 0 ? principal : 0
+        let safeBalance = balance.isFinite && balance >= 0 ? balance : 0
+        let safeEmi = emi.isFinite && emi >= 0 ? emi : 0
+        let safeRate = rate.isFinite && rate >= 0 ? rate : 0
         var rows = loans
-        rows.append(["id": UUID().uuidString, "name": name, "amount": principal, "balance": balance,
-                     "emi": emi, "paid": paid, "total": total, "interestRate": rate,
+        rows.append(["id": UUID().uuidString, "name": name, "amount": safePrincipal, "balance": safeBalance,
+                     "emi": safeEmi, "paid": paid, "total": total, "interestRate": safeRate,
                      "startDate": start, "endDate": end])
         db["loans"] = rows
         persist()
     }
 
     func updateLoan(_ id: String, name: String, principal: Double, balance: Double, emi: Double, paid: Int, total: Int, rate: Double, start: String, end: String) {
+        let safePrincipal = principal.isFinite && principal >= 0 ? principal : 0
+        let safeBalance = balance.isFinite && balance >= 0 ? balance : 0
+        let safeEmi = emi.isFinite && emi >= 0 ? emi : 0
+        let safeRate = rate.isFinite && rate >= 0 ? rate : 0
         var rows = loans
         guard let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
         rows[index]["name"] = name
-        rows[index]["amount"] = principal
-        rows[index]["balance"] = balance
-        rows[index]["emi"] = emi
+        rows[index]["amount"] = safePrincipal
+        rows[index]["balance"] = safeBalance
+        rows[index]["emi"] = safeEmi
         rows[index]["paid"] = paid
         rows[index]["total"] = total
-        rows[index]["interestRate"] = rate
+        rows[index]["interestRate"] = safeRate
         rows[index]["startDate"] = start
         rows[index]["endDate"] = end
         db["loans"] = rows
@@ -646,6 +692,7 @@ final class BudgetStore: ObservableObject {
     }
 
     func addAsset(name: String, amount: Double, kind: String) {
+        guard amount.isFinite, amount >= 0 else { return }
         var rows = assets
         rows.append(["id": UUID().uuidString, "name": name, "amount": amount, "kind": kind])
         db["assets"] = rows
@@ -653,6 +700,7 @@ final class BudgetStore: ObservableObject {
     }
 
     func addLiability(name: String, amount: Double) {
+        guard amount.isFinite, amount >= 0 else { return }
         var rows = liabilities
         rows.append(["id": UUID().uuidString, "name": name, "amount": amount])
         db["liabilities"] = rows
@@ -722,7 +770,7 @@ final class BudgetStore: ObservableObject {
     }
 
     func recordNetWorthSnapshot() {
-        let now = Calendar.current.dateComponents([.year, .month], from: Date())
+        let now = gregorianCalendar.dateComponents([.year, .month], from: Date())
         let key = String(format: "%04d-%02d", now.year ?? 0, now.month ?? 1)
         let assetsValue = assetsTotal
         let liabilitiesValue = liabilitiesTotal
@@ -871,7 +919,30 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow }) ?? UIWindow()
+        if let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow) { return keyWindow }
+        if let firstWindow = scenes.flatMap(\.windows).first { return firstWindow }
+        if let activeScene = scenes.first { return UIWindow(windowScene: activeScene) }
+        return UIWindow()
+    }
+
+    private func driveFileURL(fileID: String, query: String? = nil, upload: Bool = false) throws -> URL {
+        let trimmed = fileID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            throw DriveError.invalidURL
+        }
+        let base = upload
+            ? "https://www.googleapis.com/upload/drive/v3/files/\(encoded)"
+            : "https://www.googleapis.com/drive/v3/files/\(encoded)"
+        let full = query.map { "\(base)?\($0)" } ?? base
+        guard let url = URL(string: full) else { throw DriveError.invalidURL }
+        return url
+    }
+
+    private func updateAuthMetadata(_ updates: [String: Any], in store: BudgetStore) {
+        var auth = store.db["auth"] as? [String: Any] ?? [:]
+        for (k, v) in updates { auth[k] = v }
+        store.db["auth"] = auth
     }
 
     func signIn() async {
@@ -962,7 +1033,16 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             isSignedIn = true
             statusMessage = "Switched to \(email)."
         } catch {
-            statusMessage = "Couldn't switch Google account: \(error.localizedDescription)"
+            if let urlError = error as? URLError,
+               let cached = loadAccountProfiles().first(where: { $0.email.caseInsensitiveCompare(accountEmail) == .orderedSame }),
+               saved.refreshToken != nil || saved.expiresAt > Date().timeIntervalSince1970 {
+                email = cached.email
+                photoURL = cached.photoURL.flatMap(URL.init(string:))
+                isSignedIn = true
+                statusMessage = "Offline (\(urlError.localizedDescription)). Google Drive will sync when online."
+            } else {
+                statusMessage = "Couldn't switch Google account: \(error.localizedDescription)"
+            }
         }
     }
 
@@ -978,15 +1058,16 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         UserDefaults.standard.set(data, forKey: accountsKey)
     }
 
-    func backup(store: BudgetStore) async {
+    @discardableResult
+    func backup(store: BudgetStore) async -> Bool {
         let settings = store.db["settings"] as? [String: Any] ?? [:]
         if (settings["syncWifiOnly"] as? Bool ?? true) && !isWiFiAvailable {
             statusMessage = "Waiting for Wi-Fi. Wi-Fi-only sync is enabled in Settings."
-            return
+            return false
         }
         guard !isBusy else {
             backupRequestedWhileBusy = true
-            return
+            return false
         }
         isBusy = true
         statusMessage = "Updating BORA/Main App Data.json…"
@@ -1008,16 +1089,18 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                                             existingID: existingMain?["id"] as? String,
                                             token: tokens.accessToken)
 
-            store.db["auth"] = [
+            updateAuthMetadata([
                 "mode": "google-drive", "localOnly": false, "email": email,
                 "lastDriveSyncAt": ISO8601DateFormatter().string(from: Date()),
                 "driveFileId": main["id"] as? String ?? ""
-            ]
+            ], in: store)
             store.persist(syncable: false)
             UserDefaults.standard.set(false, forKey: "bora.pendingLocalChanges")
             statusMessage = "Sync complete. Shared BORA/Main App Data.json is up to date."
+            return true
         } catch {
             statusMessage = "Backup failed: \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -1035,7 +1118,13 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         guard !isBusy else { return }
         isBusy = true
         statusMessage = "Checking BORA/Main App Data.json…"
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            if backupRequestedWhileBusy {
+                backupRequestedWhileBusy = false
+                Task { await self.backup(store: store) }
+            }
+        }
         do {
             let tokens = try await validTokens()
             let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: tokens.accessToken)
@@ -1046,18 +1135,18 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 await backup(store: store)
                 return
             }
-            let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
-            var authorized = request
+            let url = try driveFileURL(fileID: fileID, query: "alt=media")
+            var authorized = URLRequest(url: url)
             authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
             let data = try await performData(authorized)
             // BudgetStore.restore validates plain exports and the versioned { app, formatVersion, data } envelope.
             // Avoid rejecting a valid wrapped backup before the restore validator can inspect it.
             try store.restore(data, syncable: false)
-            store.db["auth"] = [
+            updateAuthMetadata([
                 "mode": "google-drive", "localOnly": false, "email": email,
                 "driveFileId": fileID,
                 "lastDriveSyncAt": ISO8601DateFormatter().string(from: Date())
-            ]
+            ], in: store)
             store.persist(syncable: false)
             try await loadBackupHistory(token: tokens.accessToken)
             statusMessage = "Sync complete. Latest shared BORA data loaded from Google Drive."
@@ -1090,7 +1179,13 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         guard !isBusy else { return }
         isBusy = true
         statusMessage = "Creating a dated BORA backup…"
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            if backupRequestedWhileBusy {
+                backupRequestedWhileBusy = false
+                Task { await self.backup(store: store) }
+            }
+        }
         do {
             let tokens = try await validTokens()
             var snapshot = store.db
@@ -1100,10 +1195,12 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             let backupsID = try await ensureFolder(backupsFolderName, parentID: rootID, token: tokens.accessToken)
             let now = Date()
             let dateFormatter = DateFormatter()
+            dateFormatter.calendar = Calendar(identifier: .gregorian)
             dateFormatter.locale = Locale(identifier: "en_US_POSIX")
             dateFormatter.dateFormat = "yyyy-MM-dd"
             let dateFolderID = try await ensureFolder(dateFormatter.string(from: now), parentID: backupsID, token: tokens.accessToken)
             let timeFormatter = DateFormatter()
+            timeFormatter.calendar = Calendar(identifier: .gregorian)
             timeFormatter.locale = Locale(identifier: "en_US_POSIX")
             timeFormatter.dateFormat = "HH-mm-ss"
             let fileName = "Backup_\(dateFormatter.string(from: now))_\(timeFormatter.string(from: now)).json"
@@ -1116,11 +1213,11 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 }
                 try await loadBackupHistory(token: tokens.accessToken)
             }
-            store.db["auth"] = [
+            updateAuthMetadata([
                 "mode": "google-drive", "localOnly": false, "email": email,
                 "lastDriveBackupAt": ISO8601DateFormatter().string(from: now),
                 "driveFileId": (try await findFile(named: mainDataName, parentID: rootID, token: tokens.accessToken))?["id"] as? String ?? ""
-            ]
+            ], in: store)
             store.persist(syncable: false)
             statusMessage = "Backup created. The five newest backups are retained."
         } catch {
@@ -1129,7 +1226,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     }
 
     private func deleteDriveFile(_ fileID: String, token: String) async throws {
-        var request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)")!)
+        var request = URLRequest(url: try driveFileURL(fileID: fileID))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         _ = try await performData(request)
@@ -1139,17 +1236,30 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         guard !isBusy else { return }
         isBusy = true
         statusMessage = "Restoring selected BORA backup…"
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            if backupRequestedWhileBusy {
+                backupRequestedWhileBusy = false
+                Task { await self.backup(store: store) }
+            }
+        }
         do {
             let tokens = try await validTokens()
-            let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
-            var authorized = request
+            let url = try driveFileURL(fileID: fileID, query: "alt=media")
+            var authorized = URLRequest(url: url)
             authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
             let data = try await performData(authorized)
             try store.restore(data, syncable: false)
             isBusy = false
-            await backup(store: store) // Replaces the live file and records the restored state.
-            statusMessage = "Backup restored. The live BORA file has been updated."
+            let synced = await backup(store: store) // Replaces the live file and records the restored state.
+            if synced {
+                updateAuthMetadata(["lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())], in: store)
+                store.persist(syncable: false)
+                statusMessage = "Backup restored. The live BORA file has been updated."
+            } else {
+                UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
+                statusMessage = "Backup restored locally. Live Drive file will update when sync completes."
+            }
         } catch {
             statusMessage = "Restore failed: \(error.localizedDescription)"
         }
@@ -1159,7 +1269,13 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         guard !isBusy else { return }
         isBusy = true
         statusMessage = "Checking existing BORA data in Google Drive…"
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            if backupRequestedWhileBusy {
+                backupRequestedWhileBusy = false
+                Task { await self.backup(store: store) }
+            }
+        }
         do {
             let tokens = try await validTokens()
             let rootID = try await ensureFolder(rootFolderName, parentID: nil, token: tokens.accessToken)
@@ -1169,13 +1285,15 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
                 statusMessage = "BORA Drive folders are ready. No existing cloud data was found; your local data was left untouched."
                 return
             }
-            let request = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(fileID)?alt=media")!)
-            var authorized = request
+            let url = try driveFileURL(fileID: fileID, query: "alt=media")
+            var authorized = URLRequest(url: url)
             authorized.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
             let data = try await performData(authorized)
             try store.restore(data, syncable: false)
-            store.db["auth"] = ["mode": "google-drive", "localOnly": false, "email": email,
-                                "driveFileId": fileID, "lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())]
+            updateAuthMetadata([
+                "mode": "google-drive", "localOnly": false, "email": email,
+                "driveFileId": fileID, "lastDriveRestoreAt": ISO8601DateFormatter().string(from: Date())
+            ], in: store)
             store.persist(syncable: false)
             statusMessage = "Existing BORA data was read from Google Drive. No Drive files were changed."
         } catch {
@@ -1235,7 +1353,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         let url: URL
         let method: String
         if let existingID {
-            url = URL(string: "https://www.googleapis.com/upload/drive/v3/files/\(existingID)?uploadType=multipart")!
+            url = try driveFileURL(fileID: existingID, query: "uploadType=multipart", upload: true)
             method = "PATCH"
         } else {
             url = URL(string: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")!
@@ -1285,13 +1403,20 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
 
     func disconnect(store: BudgetStore) {
         let activeEmail = email
+        backupHistory = []
         if !activeEmail.isEmpty {
             deleteTokens(for: activeEmail)
-            var profiles = loadAccountProfiles().filter { $0.id != activeEmail.lowercased() }
+            let profiles = loadAccountProfiles().filter { $0.id != activeEmail.lowercased() }
             saveAccountProfiles(profiles)
             if let next = profiles.first {
                 UserDefaults.standard.set(next.email, forKey: activeAccountKey)
+                email = next.email
+                photoURL = next.photoURL.flatMap(URL.init(string:))
+                updateAuthMetadata(["mode": "google-drive", "localOnly": false, "email": next.email], in: store)
+                store.persist(syncable: false)
                 Task { await switchAccount(to: next.email) }
+                statusMessage = "Disconnected \(activeEmail). Switched to \(next.email)."
+                return
             } else {
                 UserDefaults.standard.removeObject(forKey: activeAccountKey)
                 UserDefaults.standard.set(false, forKey: explicitConnectionKey)
@@ -1304,7 +1429,7 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
             email = ""
             photoURL = nil
         }
-        store.db["auth"] = ["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())]
+        updateAuthMetadata(["mode": "local", "localOnly": true, "disconnectedAt": ISO8601DateFormatter().string(from: Date())], in: store)
         store.persist(syncable: false)
         statusMessage = "Google account disconnected from this iPhone. Local BORA data and Drive files were not deleted."
     }
@@ -1351,16 +1476,18 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
     private func authorizationCallback(for url: URL, expectedState: String) async throws -> URL {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
-                self?.authSession = nil
-                if let error { continuation.resume(throwing: error); return }
-                guard let callback else { continuation.resume(throwing: DriveError.missingCallback); return }
-                let query = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
-                let state = query.first(where: { $0.name == "state" })?.value
-                guard state == expectedState else { continuation.resume(throwing: DriveError.stateMismatch); return }
-                if let oauthError = query.first(where: { $0.name == "error" })?.value {
-                    continuation.resume(throwing: DriveError.provider(oauthError)); return
+                Task { @MainActor [weak self] in
+                    self?.authSession = nil
+                    if let error { continuation.resume(throwing: error); return }
+                    guard let callback else { continuation.resume(throwing: DriveError.missingCallback); return }
+                    let query = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    let state = query.first(where: { $0.name == "state" })?.value
+                    guard state == expectedState else { continuation.resume(throwing: DriveError.stateMismatch); return }
+                    if let oauthError = query.first(where: { $0.name == "error" })?.value {
+                        continuation.resume(throwing: DriveError.provider(oauthError)); return
+                    }
+                    continuation.resume(returning: callback)
                 }
-                continuation.resume(returning: callback)
             }
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = false
@@ -1526,7 +1653,10 @@ final class GoogleDriveService: NSObject, ObservableObject, ASWebAuthenticationP
         var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status != errSecSuccess {
+            statusMessage = "Warning: Google session could not be stored in Keychain (\(status))."
+        }
     }
 
     private func deleteTokens(for accountEmail: String) {
@@ -1920,9 +2050,12 @@ struct OnboardingFlowScreen: View {
             errorMessage = "Enter your name to continue."
             return
         }
-        if step == 2 && (Double(income) == nil || (Double(income) ?? -1) < 0) {
-            errorMessage = "Enter a valid monthly income."
-            return
+        if step == 2 {
+            let parsedIncome = Double(income)
+            if parsedIncome == nil || !(parsedIncome?.isFinite ?? false) || (parsedIncome ?? -1) < 0 {
+                errorMessage = "Enter a valid monthly income."
+                return
+            }
         }
         if step < 4 { step += 1; return }
         finishSetup()
@@ -1936,21 +2069,25 @@ struct OnboardingFlowScreen: View {
         ]
         var rows = store.categories
         for item in options where selected.contains(item) {
+            let parsedBudget = Double(budgets[item] ?? "")
+            let safeBudget = (parsedBudget?.isFinite == true && (parsedBudget ?? -1) >= 0) ? parsedBudget! : 0
             if let index = rows.firstIndex(where: { ($0["name"] as? String) == item }) {
-                if let amount = Double(budgets[item] ?? "") { rows[index]["budget"] = amount }
+                if let parsedBudget, parsedBudget.isFinite, parsedBudget >= 0 { rows[index]["budget"] = parsedBudget }
             } else {
                 rows.append([
                     "id": UUID().uuidString, "name": item,
                     "kind": item == "Savings" ? "saving" : "expense",
-                    "budget": Double(budgets[item] ?? "") ?? 0,
+                    "budget": safeBudget,
                     "icon": iconMap[item] ?? "•",
                     "group": item == "Savings" ? "saving" : (item == "Debt / EMI" ? "fixed" : "living"),
-                    "fixedEnabled": item == "Debt / EMI", "dueDay": 1
+                    "fixedEnabled": item == "Debt / EMI", "dueDay": 1,
+                    "budgetFrequency": "monthly", "createdMonth": store.monthKey, "carryForward": false
                 ])
             }
         }
         store.db["profile"] = ["name": name.trimmingCharacters(in: .whitespacesAndNewlines), "onboardingCompleted": true]
-        store.db["income"] = Double(income) ?? number(store.db["income"])
+        let parsedIncome = Double(income)
+        store.db["income"] = (parsedIncome?.isFinite == true && (parsedIncome ?? -1) >= 0) ? parsedIncome! : number(store.db["income"])
         store.db["categories"] = rows
         store.db["onboarding"] = [
             "completed": true, "iosSetupFlowVersion": 2, "priority": priority,
@@ -2627,9 +2764,9 @@ struct NotificationSettingsScreen: View {
                             .labelsHidden().tint(AppPalette.purple)
                             .onChange(of: reminderTime) { _, value in
                                 let formatter = DateFormatter()
+                                formatter.calendar = Calendar(identifier: .gregorian)
+                                formatter.locale = Locale(identifier: "en_US_POSIX")
                                 formatter.dateFormat = "HH:mm"
-                                // Persist the formatted reminder time using the store API's explicit value label.
-                                // Build trigger after fixing the explicit store argument label.
                                 store.setSetting("reminderTime", value: formatter.string(from: value))
                                 let settings = store.db["settings"] as? [String: Any] ?? [:]
                                 BoraNotificationCenter.shared.refreshDailyReminder(settings: settings)
@@ -2684,7 +2821,7 @@ struct NotificationSettingsScreen: View {
         .background(AppPalette.background)
         .onAppear {
             let settings = store.db["settings"] as? [String: Any] ?? [:]
-            enabled = settings["notificationsEnabled"] as? Bool ?? true
+            enabled = settings["notificationsEnabled"] as? Bool ?? false
             transactionAlerts = settings["transactionAlerts"] as? Bool ?? true
             budgetAlerts = settings["budgetAlerts"] as? Bool ?? true
             billEMIReminders = settings["billEMIReminders"] as? Bool ?? true
@@ -2694,6 +2831,8 @@ struct NotificationSettingsScreen: View {
             alertSound = settings["alertSound"] as? String ?? "Default"
             if let value = settings["reminderTime"] as? String {
                 let formatter = DateFormatter()
+                formatter.calendar = Calendar(identifier: .gregorian)
+                formatter.locale = Locale(identifier: "en_US_POSIX")
                 formatter.dateFormat = "HH:mm"
                 if let parsed = formatter.date(from: value) { reminderTime = parsed }
             }
@@ -2769,6 +2908,8 @@ struct BackupSettingsScreen: View {
                             .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9A45D8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .disabled(drive.isBusy)
+                    .opacity(drive.isBusy ? 0.6 : 1)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(17)
@@ -2796,7 +2937,7 @@ struct BackupSettingsScreen: View {
                         Text("No cloud backups yet. Choose Back Up Now to create one.")
                             .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                     } else {
-                        ForEach(Array(drive.backupHistory.enumerated()), id: \.offset) { item in
+                        ForEach(drive.backupHistory.enumerated().map { (id: ($0.element["id"] as? String) ?? "backup-\($0.offset)", element: $0.element) }, id: \.id) { item in
                             let backup = item.element
                             Button {
                                 selectedCloudBackupID = backup["id"] as? String
@@ -2944,7 +3085,7 @@ struct GoogleDriveSettingsScreen: View {
                             .font(.system(size: 11)).foregroundStyle(AppPalette.muted)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                     } else {
-                        ForEach(Array(drive.backupHistory.enumerated()), id: \.offset) { item in
+                        ForEach(drive.backupHistory.enumerated().map { (id: ($0.element["id"] as? String) ?? "backup-\($0.offset)", element: $0.element) }, id: \.id) { item in
                             let backup = item.element
                             let fileID = backup["id"] as? String ?? ""
                             Button {
@@ -2986,8 +3127,7 @@ struct GoogleDriveSettingsScreen: View {
                             } else {
                                 await drive.syncFromCloud(store: store)
                             }
-                            if drive.statusMessage.localizedCaseInsensitiveContains("sync complete") ||
-                                drive.statusMessage.localizedCaseInsensitiveContains("backup complete") {
+                            if drive.statusMessage.localizedCaseInsensitiveContains("sync complete") {
                                 var auth = store.db["auth"] as? [String: Any] ?? [:]
                                 auth["lastDriveSyncAt"] = ISO8601DateFormatter().string(from: Date())
                                 store.db["auth"] = auth
@@ -3115,11 +3255,13 @@ struct ManageDataSettingsScreen: View {
                     "loans": [[String: Any]](), "assets": [[String: Any]](), "liabilities": [[String: Any]](),
                     "goals": [[String: Any]](), "recurringPayments": [[String: Any]](),
                     "paymentCards": [[String: Any]](), "bankAccounts": [[String: Any]](),
+                    "netWorthSnapshots": [[String: Any]](),
                     "chatHistory": [[String: Any]](), "boraMemory": [[String: Any]](),
                     "settings": ["animations": true, "glow": true, "smooth": true, "mode": "dark"],
                     "profile": [:], "theme": "purple", "onboarding": ["completed": true]
                 ]
-                store.persist()
+                UserDefaults.standard.set(false, forKey: "bora.pendingLocalChanges")
+                store.persist(syncable: false)
                 cleared = true
             }
             Button("Cancel", role: .cancel) {}
@@ -3142,6 +3284,7 @@ struct AppLockSettingsScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var enabled = false
     @State private var status = ""
+    @State private var preserveStatusOnDisable = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -3155,24 +3298,35 @@ struct AppLockSettingsScreen: View {
                                       symbol: "faceid", isOn: $enabled)
                         .onChange(of: enabled) { _, value in
                             if value {
+                                status = ""
                                 let context = LAContext()
                                 var error: NSError?
                                 guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-                                    enabled = false
                                     status = error?.localizedDescription ?? "Device authentication is not available."
+                                    preserveStatusOnDisable = true
+                                    enabled = false
                                     return
                                 }
                                 context.evaluatePolicy(.deviceOwnerAuthentication,
                                                        localizedReason: "Enable authentication to unlock BORA") { success, authError in
                                     DispatchQueue.main.async {
+                                        if !success {
+                                            status = authError?.localizedDescription ?? "Authentication was not completed."
+                                            preserveStatusOnDisable = true
+                                        } else {
+                                            status = ""
+                                        }
                                         enabled = success
                                         store.setSetting("appLockEnabled", value: success)
-                                        status = success ? "" : (authError?.localizedDescription ?? "Authentication was not completed.")
                                     }
                                 }
                             } else {
                                 store.setSetting("appLockEnabled", value: false)
-                                status = ""
+                                if preserveStatusOnDisable {
+                                    preserveStatusOnDisable = false
+                                } else {
+                                    status = ""
+                                }
                             }
                         }
                 }
@@ -3990,7 +4144,7 @@ struct BudgetOSRootView: View {
                         .overlay(alignment: .bottom) {
                             let dockFadeColor = AppPalette.isLightTheme ? AppPalette.background : Color.black
                             ZStack {
-                                BottomDockBlur(style: .systemUltraThinMaterialDark)
+                                BottomDockBlur(style: AppPalette.isLightTheme ? .systemUltraThinMaterialLight : .systemUltraThinMaterialDark)
                                     .opacity(0.54)
                                 LinearGradient(
                                     stops: [
@@ -4042,10 +4196,17 @@ struct BudgetOSRootView: View {
                 .presentationBackground(AppPalette.background)
         }
         .sheet(isPresented: $showMore) {
-            MoreFeaturesScreen(onOpen: open, onImport: { showingImporter = true }, onExport: { showingExporter = true })
-                .environmentObject(store)
-                .environmentObject(drive)
-                .presentationDetents([.large])
+            MoreFeaturesScreen(
+                onOpen: open,
+                onImport: { showingImporter = true },
+                onExport: {
+                    backupDocument = BudgetBackupDocument(data: store.backupData() ?? Data())
+                    showingExporter = true
+                }
+            )
+            .environmentObject(store)
+            .environmentObject(drive)
+            .presentationDetents([.large])
         }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
             do {
@@ -4058,7 +4219,9 @@ struct BudgetOSRootView: View {
             }
             store.showingAlert = true
         }
-        .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: store.backupData() ?? Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in }
+        .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in
+            backupDocument = nil
+        }
         .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
         .overlay {
             if showLaunchSplash {
@@ -4071,20 +4234,8 @@ struct BudgetOSRootView: View {
             try? await Task.sleep(for: .seconds(1.35))
             withAnimation(.easeOut(duration: 0.28)) { showLaunchSplash = false }
             if drive.isSignedIn {
-                var onboarding = store.db["onboarding"] as? [String: Any] ?? [:]
-                onboarding["completed"] = true
-                store.db["onboarding"] = onboarding
-                store.persist(syncable: false)
-                await drive.restore(store: store)
+                await syncFromCloudIfEnabled()
             }
-        }
-        .onChange(of: drive.isSignedIn) { _, signedIn in
-            guard signedIn else { return }
-            var onboarding = store.db["onboarding"] as? [String: Any] ?? [:]
-            onboarding["completed"] = true
-            store.db["onboarding"] = onboarding
-            store.persist(syncable: false)
-            Task { await drive.restore(store: store) }
         }
         .overlay {
             if isLocked {
@@ -4108,10 +4259,10 @@ struct BudgetOSRootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
-            store.reloadFromPersistence()
+            store.reloadFromPersistence(markPendingSync: true)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.reloadFromPersistence() }
+            if phase == .active { store.reloadFromPersistence(markPendingSync: false) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
             if let id = notification.object as? String {
@@ -4200,7 +4351,9 @@ struct BudgetOSRootView: View {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            store.alertMessage = error?.localizedDescription ?? "Device authentication is unavailable."
+            isLocked = false
+            store.setSetting("appLockEnabled", value: false)
+            store.alertMessage = (error?.localizedDescription ?? "Device authentication is unavailable.") + " App Lock was disabled so you are not locked out."
             store.showingAlert = true
             return
         }
@@ -4245,7 +4398,11 @@ struct BudgetOSRootView: View {
                 }
                 .frame(height: 66)
 
-                Button {} label: {
+                Button {
+                    if !quickActionPressing {
+                        openQuickAction(1)
+                    }
+                } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 25, weight: .semibold))
                         .foregroundStyle(.white)
@@ -4816,14 +4973,20 @@ struct DashboardScreen: View {
                         .foregroundStyle(AppPalette.text)
                         .contentTransition(.numericText())
                     HStack(spacing: 4) {
-                        Image(systemName: delta <= 0 ? "arrow.down" : "arrow.up")
-                        Text(prior > 0 ? String(format: "%.0f%% vs %@", abs(delta), comparison == "This Month" ? "last month" : "this month") : "No comparison yet")
-                            .lineLimit(1).minimumScaleFactor(0.72)
+                        if prior > 0 {
+                            Image(systemName: delta <= 0 ? "arrow.down" : "arrow.up")
+                            Text(String(format: "%.0f%% vs %@", abs(delta), comparison == "This Month" ? "last month" : "this month"))
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                        } else {
+                            Image(systemName: "minus")
+                            Text("No comparison yet")
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                        }
                     }
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(delta <= 0 ? AppPalette.green : AppPalette.pink)
+                    .foregroundStyle(prior > 0 ? (delta <= 0 ? AppPalette.green : AppPalette.pink) : AppPalette.muted)
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background((delta <= 0 ? AppPalette.green : AppPalette.pink).opacity(0.13), in: Capsule())
+                    .background((prior > 0 ? (delta <= 0 ? AppPalette.green : AppPalette.pink) : AppPalette.muted).opacity(0.13), in: Capsule())
                 }
                 Chart(monthBars) { point in
                     BarMark(x: .value("Month", point.label), y: .value("Spent", point.amount))
@@ -4955,10 +5118,17 @@ private struct DashboardBreakdownSheet: View {
     let kind: DashboardDetailKind
     private var isCommitments: Bool { kind == .commitments }
     private var items: [([String: Any], Bool)] {
-        let source = store.categories.filter {
-            ($0["kind"] as? String ?? "expense") == "expense" &&
-            (isCommitments ? (($0["fixedEnabled"] as? Bool) == true || ($0["group"] as? String) == "fixed")
-                           : (($0["fixedEnabled"] as? Bool) != true && ($0["group"] as? String) != "fixed"))
+        let source = store.categories.filter { item in
+            let kind = item["kind"] as? String ?? "expense"
+            let created = item["createdMonth"] as? String ?? store.monthKey
+            let freq = item["budgetFrequency"] as? String ?? "monthly"
+            guard kind == "expense",
+                  created <= store.monthKey,
+                  freq != "thisMonth" || created == store.monthKey else { return false }
+            let group = (item["group"] as? String ?? "").lowercased()
+            let isFixed = (item["fixedEnabled"] as? Bool) == true || group == "fixed" || group.contains("commit")
+            if isCommitments { return isFixed }
+            return !isFixed && !group.contains("invest") && !group.contains("emergency")
         }
         return source.map { ($0, false) }
     }
@@ -4991,17 +5161,13 @@ private struct DashboardBreakdownSheet: View {
         return store.monthEntries.filter { entry in
             guard (entry["type"] as? String) == "expense" else { return false }
             if !loanID.isEmpty && (entry["loanID"] as? String) == loanID { return true }
-            let category = (entry["category"] as? String ?? "").lowercased()
-            let note = (entry["note"] as? String ?? "").lowercased()
-            let paymentCategory = (loan["paymentCategory"] as? String ?? loan["category"] as? String ?? "").lowercased()
+            let category = (entry["category"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let note = (entry["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let paymentCategory = (loan["paymentCategory"] as? String ?? loan["category"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if !paymentCategory.isEmpty && category == paymentCategory { return true }
-            if !loanName.isEmpty && (category == loanName || note.contains(loanName)) { return true }
-            let matchText = category + " " + note
-            let meaningfulTokens = loanName
-                .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-                .map(String.init)
-                .filter { $0.count >= 5 && !["monthly", "finance"].contains($0) }
-            return meaningfulTokens.contains { matchText.contains($0) }
+            guard !loanName.isEmpty else { return false }
+            if category == loanName || note == loanName { return true }
+            return loanName.count >= 4 && note.range(of: "\\b\(NSRegularExpression.escapedPattern(for: loanName))\\b", options: .regularExpression) != nil
         }.reduce(0) { $0 + number($1["amount"]) }
     }
     private var totalLoanPaidThisMonth: Double {
@@ -5490,7 +5656,7 @@ struct BudgetScreen: View {
                     Text(left < 0 ? "Over \(money(abs(left)))" : "\(money(left)) Remaining")
                         .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(left <= 0 ? Color(hex: 0xAA3444) : AppPalette.green.opacity(0.72), in: Capsule())
+                        .background(left < 0 ? Color(hex: 0xAA3444) : AppPalette.green.opacity(0.72), in: Capsule())
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(width: 88, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppPalette.muted)
@@ -5531,7 +5697,7 @@ struct BudgetScreen: View {
                         groupValueColumn("Budget", money(group.budget), tint: AppPalette.text)
                         groupValueColumn("Spent", money(group.spent), tint: AppPalette.text)
                         groupValueColumn("Remaining", money(max(0, group.budget - group.spent)),
-                                         tint: group.spent < group.budget ? AppPalette.green : AppPalette.pink)
+                                         tint: group.spent <= group.budget ? AppPalette.green : AppPalette.pink)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .bold)).foregroundStyle(AppPalette.muted)
                     }
@@ -5545,7 +5711,7 @@ struct BudgetScreen: View {
                     Image(systemName: "plus").font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white).frame(width: 34, height: 34)
                         .background(AppPalette.purple, in: Circle())
-                    Text("Add / Edit Types").font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
+                    Text("Add Category").font(.system(size: 13, weight: .bold)).foregroundStyle(AppPalette.text)
                     Spacer()
                     Image(systemName: "chevron.right").foregroundStyle(AppPalette.muted)
                 }
@@ -5594,7 +5760,8 @@ struct BudgetScreen: View {
     }
 
     private var highestSpendingCategory: String? {
-        rows.sorted { spent(for: $0) > spent(for: $1) }.first?["name"] as? String
+        rows.filter { spent(for: $0) > 0 }
+            .max { spent(for: $0) < spent(for: $1) }?["name"] as? String
     }
 
     private var previousMonthSpent: Double {
@@ -5624,31 +5791,35 @@ struct BudgetScreen: View {
     }
 
     private var spendingByTypeCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let totalTypeSpend = groupSummaries.reduce(0) { $0 + $1.spent }
+        return VStack(alignment: .leading, spacing: 8) {
             Label("Spending by Type", systemImage: "chart.pie.fill").font(.system(size: 14, weight: .bold))
-            HStack(spacing: 8) {
-                Chart(Array(groupSummaries.enumerated()), id: \.offset) { index, group in
-                    if group.spent > 0 {
+            if totalTypeSpend <= 0 {
+                EmptyCard(text: "Add expenses or savings this month to view the breakdown by type.")
+            } else {
+                HStack(spacing: 8) {
+                    Chart(groupSummaries.filter { $0.spent > 0 }) { group in
                         SectorMark(angle: .value("Spent", group.spent), innerRadius: .ratio(0.62), angularInset: 2)
                             .foregroundStyle(group.tint)
                     }
-                }
-                .overlay {
-                    VStack(spacing: 2) {
-                        Text(money(store.expenses)).font(.system(size: 12, weight: .bold, design: .rounded))
-                        Text("Spent").font(.system(size: 8)).foregroundStyle(AppPalette.muted)
-                    }.frame(width: 76)
-                }
-                .frame(width: 112, height: 112)
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(groupSummaries) { group in
-                        HStack(spacing: 5) {
-                            Circle().fill(group.tint).frame(width: 7, height: 7)
-                            Text(group.title).font(.system(size: 9)).lineLimit(1)
-                            Spacer(minLength: 1)
-                            Text(money(group.spent)).font(.system(size: 9, weight: .semibold))
-                            Text(String(format: "%.1f%%", store.expenses > 0 ? group.spent / store.expenses * 100 : 0))
-                                .font(.system(size: 8)).foregroundStyle(AppPalette.muted).frame(width: 31, alignment: .trailing)
+                    .overlay {
+                        VStack(spacing: 2) {
+                            Text(money(totalTypeSpend)).font(.system(size: 12, weight: .bold, design: .rounded))
+                                .lineLimit(1).minimumScaleFactor(0.65)
+                            Text("Total").font(.system(size: 8)).foregroundStyle(AppPalette.muted)
+                        }.frame(width: 76)
+                    }
+                    .frame(width: 112, height: 112)
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(groupSummaries) { group in
+                            HStack(spacing: 5) {
+                                Circle().fill(group.tint).frame(width: 7, height: 7)
+                                Text(group.title).font(.system(size: 9)).lineLimit(1)
+                                Spacer(minLength: 1)
+                                Text(money(group.spent)).font(.system(size: 9, weight: .semibold))
+                                Text(String(format: "%.1f%%", totalTypeSpend > 0 ? group.spent / totalTypeSpend * 100 : 0))
+                                    .font(.system(size: 8)).foregroundStyle(AppPalette.muted).frame(width: 34, alignment: .trailing)
+                            }
                         }
                     }
                 }
@@ -5827,9 +5998,9 @@ struct CloudRefreshableScrollView<Content: View>: View {
 
     // A firmer rubber-band pull: the indicator stretches progressively,
     // while the larger trigger distance prevents accidental refreshes.
-    private let triggerDistance: CGFloat = 420
+    private let triggerDistance: CGFloat = 120
     private let refreshingHeaderHeight: CGFloat = 58
-    private let pullResistance: CGFloat = 0.20
+    private let pullResistance: CGFloat = 0.45
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -5879,7 +6050,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     // This lets the spring retract naturally when the finger moves up.
                     let currentPull = max(0, gesture.translation.height)
                     rawPull = currentPull
-                    refreshHeaderHeight = min(108, 22 + currentPull * pullResistance)
+                    refreshHeaderHeight = min(76, currentPull * pullResistance)
 
                     if currentPull >= triggerDistance && !didTriggerPullHaptic {
                         didTriggerPullHaptic = true
@@ -5941,11 +6112,12 @@ private struct CloudRefreshAnimation: View {
     let isArmed: Bool
     let isRefreshing: Bool
     let pullProgress: CGFloat
+    @State private var spin = false
 
     var body: some View {
         GeometryReader { proxy in
             let progress = max(0, min(1, pullProgress))
-            let verticalStretch = isRefreshing ? 1 : 1 + progress * 0.72
+            let verticalStretch = isRefreshing ? 1 : 1 + progress * 0.55
 
             ZStack {
                 Circle()
@@ -5959,19 +6131,25 @@ private struct CloudRefreshAnimation: View {
                         ),
                         style: StrokeStyle(lineWidth: 2.8, lineCap: .round)
                     )
-                    .rotationEffect(.degrees(isRefreshing ? 360 : -90))
-                    .animation(
-                        isRefreshing
-                            ? .linear(duration: 0.85).repeatForever(autoreverses: false)
-                            : .spring(response: 0.34, dampingFraction: 0.72),
-                        value: isRefreshing
-                    )
+                    .rotationEffect(.degrees(spin ? 360 : 0))
             }
             .frame(width: 22, height: 22)
             .scaleEffect(x: 1, y: verticalStretch)
             .shadow(color: AppPalette.purple.opacity(isArmed || isRefreshing ? 0.48 : 0.22),
                     radius: isArmed || isRefreshing ? 10 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: isRefreshing) { _, active in
+                if active {
+                    spin = false
+                    withAnimation(.linear(duration: 0.85).repeatForever(autoreverses: false)) {
+                        spin = true
+                    }
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        spin = false
+                    }
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isRefreshing ? "Refreshing" : (isArmed ? "Release to refresh" : "Pull to refresh"))
@@ -6145,12 +6323,13 @@ struct SpendingScreen: View {
         let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let rows = store.monthEntries.filter { entry in
             let name = (entry["category"] as? String) ?? ""
+            let entryType = (entry["type"] as? String) ?? "expense"
             guard needle.isEmpty || name.lowercased().contains(needle) ||
                     ((entry["note"] as? String) ?? "").lowercased().contains(needle) else { return false }
             if categoryFilter == "All" { return true }
-            if categoryFilter == "Savings" { return (entry["type"] as? String) == "saving" }
-            if categoryFilter == "Income" { return (entry["type"] as? String) == "income" }
-            return typeName(for: name) == categoryFilter
+            if categoryFilter == "Savings" { return entryType == "saving" }
+            if categoryFilter == "Income" { return entryType == "income" }
+            return entryType == "expense" && typeName(for: name) == categoryFilter
         }
         return rows.sorted {
             let left = $0["date"] as? String ?? ""
@@ -6287,20 +6466,24 @@ struct SpendingScreen: View {
                         Label("View All", systemImage: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(AppPalette.muted)
                     }.buttonStyle(.plain)
                 }
-                HStack(spacing: 10) {
-                    categoryDonut
-                    Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 142)
-                    VStack(alignment: .leading, spacing: 9) {
-                        ForEach(Array(spentByCategory.prefix(5).enumerated()), id: \.offset) { index, item in
-                            HStack(spacing: 6) {
-                                Text(item.icon).font(.system(size: 13)).frame(width: 21)
-                                Text(item.name).font(.system(size: 10)).lineLimit(1)
-                                Spacer(minLength: 1)
-                                Text(money(item.amount)).font(.system(size: 10, weight: .bold)).lineLimit(1)
-                                Text(String(format: "%.0f%%", store.expenses > 0 ? item.amount / store.expenses * 100 : 0))
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(chartColors[index % chartColors.count])
-                                    .frame(width: 35, alignment: .trailing)
+                if spentByCategory.isEmpty {
+                    EmptyCard(text: "Add expenses this month to see spending by category.")
+                } else {
+                    HStack(spacing: 10) {
+                        categoryDonut
+                        Rectangle().fill(AppPalette.stroke).frame(width: 1, height: 142)
+                        VStack(alignment: .leading, spacing: 9) {
+                            ForEach(Array(spentByCategory.prefix(5).enumerated()), id: \.offset) { index, item in
+                                HStack(spacing: 6) {
+                                    Text(item.icon).font(.system(size: 13)).frame(width: 21)
+                                    Text(item.name).font(.system(size: 10)).lineLimit(1)
+                                    Spacer(minLength: 1)
+                                    Text(money(item.amount)).font(.system(size: 10, weight: .bold)).lineLimit(1)
+                                    Text(String(format: "%.0f%%", store.expenses > 0 ? item.amount / store.expenses * 100 : 0))
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(chartColors[index % chartColors.count])
+                                        .frame(width: 35, alignment: .trailing)
+                                }
                             }
                         }
                     }
@@ -6338,7 +6521,7 @@ struct SpendingScreen: View {
     }
 
     private var categoryDonut: some View {
-        Chart(Array(spentByCategory.prefix(6).enumerated()), id: \.offset) { index, item in
+        Chart(Array(spentByCategory.prefix(5).enumerated()), id: \.offset) { index, item in
             if item.amount > 0 {
                 SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.64), angularInset: 2)
                     .foregroundStyle(chartColors[index % chartColors.count])
@@ -6359,7 +6542,7 @@ struct SpendingScreen: View {
     }
 
     private var transactionOutflowTotal: Double {
-        filteredEntries.filter { ($0["type"] as? String) != "income" }
+        filteredEntries.filter { ($0["type"] as? String) == "expense" }
             .reduce(0) { $0 + number($1["amount"]) }
     }
 
@@ -6422,6 +6605,14 @@ struct SpendingScreen: View {
                 HStack(alignment: .center, spacing: 8) {
                     Text("Transactions (\(filteredEntries.count))")
                         .font(.system(size: 13, weight: .bold))
+                    Button {
+                        withAnimation(.smooth(duration: 0.22)) { ascending.toggle() }
+                    } label: {
+                        Label(ascending ? "Oldest" : "Newest", systemImage: "arrow.up.arrow.down")
+                            .font(.system(size: 9, weight: .semibold)).foregroundStyle(AppPalette.lavender)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(AppPalette.purple.opacity(0.12), in: Capsule())
+                    }.buttonStyle(.plain)
                     Spacer(minLength: 4)
                     HStack(spacing: 10) {
                         VStack(alignment: .trailing, spacing: 2) {
@@ -6501,8 +6692,9 @@ struct SpendingScreen: View {
                 .frame(width: compact ? 32 : 40, height: compact ? 32 : 40)
                 .background(AppPalette.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 3) {
+                let trimmedNote = ((entry["note"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 Text(category).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppPalette.text).lineLimit(1)
-                Text("\((entry["date"] as? String) ?? "") · \((entry["note"] as? String) ?? type.capitalized)")
+                Text("\((entry["date"] as? String) ?? "") · \(trimmedNote.isEmpty ? type.capitalized : trimmedNote)")
                     .font(.system(size: 9)).foregroundStyle(AppPalette.muted).lineLimit(1)
             }
             Spacer(minLength: 3)
@@ -6591,15 +6783,18 @@ struct SpendingScreen: View {
                             .font(.system(size: 23, weight: .bold, design: .rounded))
                         let change = previousMonthSpent > 0 ? (store.expenses - previousMonthSpent) / previousMonthSpent * 100 : 0
                         HStack(spacing: 4) {
-                            Image(systemName: change <= 0 ? "arrow.down" : "arrow.up")
-                            Text(previousMonthSpent > 0
-                                ? String(format: "%.0f%% vs %@", abs(change), Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth)?.formatted(.dateTime.month(.abbreviated)) ?? "last month")
-                                : "No comparison")
+                            if previousMonthSpent > 0 {
+                                Image(systemName: change <= 0 ? "arrow.down" : "arrow.up")
+                                Text(String(format: "%.0f%% vs %@", abs(change), Calendar.current.date(byAdding: .month, value: -1, to: store.selectedMonth)?.formatted(.dateTime.month(.abbreviated)) ?? "last month"))
+                            } else {
+                                Image(systemName: "minus")
+                                Text("No comparison")
+                            }
                         }
                         .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(change <= 0 ? AppPalette.green : AppPalette.pink)
+                        .foregroundStyle(previousMonthSpent > 0 ? (change <= 0 ? AppPalette.green : AppPalette.pink) : AppPalette.muted)
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background((change <= 0 ? AppPalette.green : AppPalette.pink).opacity(0.13), in: Capsule())
+                        .background((previousMonthSpent > 0 ? (change <= 0 ? AppPalette.green : AppPalette.pink) : AppPalette.muted).opacity(0.13), in: Capsule())
                         Spacer(minLength: 0)
                     }
                     Chart {
@@ -6749,21 +6944,25 @@ struct SpendingScreen: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Label("Spending by Type", systemImage: "chart.pie.fill").font(.system(size: 14, weight: .bold))
-                HStack(spacing: 9) {
-                    Chart(Array(spendingByType.enumerated()), id: \.offset) { _, item in
-                        SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.62), angularInset: 2)
-                            .foregroundStyle(item.tint)
-                    }
-                    .frame(width: 112, height: 112)
-                    VStack(alignment: .leading, spacing: 7) {
-                        ForEach(Array(spendingByType.enumerated()), id: \.offset) { _, item in
-                            HStack(spacing: 5) {
-                                Circle().fill(item.tint).frame(width: 7, height: 7)
-                                Text(item.title).font(.system(size: 9)).lineLimit(1)
-                                Spacer(minLength: 1)
-                                Text(money(item.amount)).font(.system(size: 9, weight: .semibold))
-                                Text(String(format: "%.1f%%", store.expenses > 0 ? item.amount / store.expenses * 100 : 0))
-                                    .font(.system(size: 8)).foregroundStyle(AppPalette.muted).frame(width: 31, alignment: .trailing)
+                if spendingByType.isEmpty {
+                    EmptyCard(text: "Add expenses this month to see spending by type.")
+                } else {
+                    HStack(spacing: 9) {
+                        Chart(Array(spendingByType.enumerated()), id: \.offset) { _, item in
+                            SectorMark(angle: .value("Spent", item.amount), innerRadius: .ratio(0.62), angularInset: 2)
+                                .foregroundStyle(item.tint)
+                        }
+                        .frame(width: 112, height: 112)
+                        VStack(alignment: .leading, spacing: 7) {
+                            ForEach(Array(spendingByType.enumerated()), id: \.offset) { _, item in
+                                HStack(spacing: 5) {
+                                    Circle().fill(item.tint).frame(width: 7, height: 7)
+                                    Text(item.title).font(.system(size: 9)).lineLimit(1)
+                                    Spacer(minLength: 1)
+                                    Text(money(item.amount)).font(.system(size: 9, weight: .semibold))
+                                    Text(String(format: "%.1f%%", store.expenses > 0 ? item.amount / store.expenses * 100 : 0))
+                                        .font(.system(size: 8)).foregroundStyle(AppPalette.muted).frame(width: 31, alignment: .trailing)
+                                }
                             }
                         }
                     }
@@ -6825,8 +7024,9 @@ struct NetWorthScreen: View {
         }
     }
     private var growthValue: Double? {
-        guard trendRows.count >= 2 else { return nil }
-        let prior = number(trendRows[trendRows.count - 2]["netWorth"])
+        let upToSelected = trendRows.filter { ($0["month"] as? String ?? "") <= store.monthKey }
+        guard let priorRow = upToSelected.dropLast().last else { return nil }
+        let prior = number(priorRow["netWorth"])
         guard prior != 0 else { return nil }
         return (netWorth - prior) / abs(prior) * 100
     }
@@ -7084,7 +7284,7 @@ struct NetWorthScreen: View {
                         Circle().fill(item.tint).frame(width: 6, height: 6)
                         Text(item.title).font(.system(size: 8)).lineLimit(1)
                         Spacer(minLength: 1)
-                        Text(money(item.amount)).font(.system(size: 8, weight: .semibold)).lineLimit(1)
+                        Text(hideNetWorthValues ? "••••" : money(item.amount)).font(.system(size: 8, weight: .semibold)).lineLimit(1)
                         Text(String(format: "%.0f%%", total > 0 ? item.amount / total * 100 : 0))
                             .font(.system(size: 8, weight: .semibold))
                     }
@@ -7119,16 +7319,16 @@ struct NetWorthScreen: View {
                         default: return "house.fill"
                         }
                     }()
-                    holdingPreviewRow(group.title, money(group.amount), symbol, group.tint)
+                    holdingPreviewRow(group.title, hideNetWorthValues ? "••••" : money(group.amount), symbol, group.tint)
                 }
                 if !store.loans.isEmpty {
                     holdingPreviewRow("Loans & EMIs",
-                                       money(store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }),
+                                       hideNetWorthValues ? "••••" : money(store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }),
                                        "car.side.fill", AppPalette.pink)
                 }
                 if !store.liabilities.isEmpty {
                     holdingPreviewRow("Other Liabilities",
-                                       money(store.liabilities.reduce(0) { $0 + number($1["amount"]) }),
+                                       hideNetWorthValues ? "••••" : money(store.liabilities.reduce(0) { $0 + number($1["amount"]) }),
                                        "creditcard.fill", Color(hex: 0xE49A45))
                 }
             }
@@ -7221,6 +7421,7 @@ struct NativeFormSheet: View {
     @State private var loanEndDate = Calendar.current.date(byAdding: .month, value: 12, to: Date()) ?? Date()
     @State private var recurringIncomeEnabled = false
     @State private var recurringIncomeDate = Date()
+    @State private var suppressLoanEndDateAutoUpdate = false
 
     private var title: String {
         switch kind {
@@ -7293,13 +7494,21 @@ struct NativeFormSheet: View {
     }
 
     private var canSave: Bool {
-        if isEntryForm { return (Double(amount) ?? 0) > 0 }
+        let validPositiveAmount: Bool = {
+            guard let v = Double(amount), v.isFinite, v > 0 else { return false }
+            return true
+        }()
+        if isEntryForm { return validPositiveAmount }
         switch kind {
-        case .category, .bill, .editCategory: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .editEntry: return (Double(amount) ?? 0) > 0
-        case .loan, .editLoan: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (Double(principal) ?? 0) > 0
-        case .asset, .liability: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (Double(amount) ?? 0) > 0
-        case .transaction, .income, .expense: return (Double(amount) ?? 0) > 0
+        case .category, .bill, .editCategory:
+            let validBudget = (Double(amount).map { $0.isFinite && $0 >= 0 } ?? false) || amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validBudget
+        case .editEntry: return validPositiveAmount
+        case .loan, .editLoan:
+            let p = Double(principal) ?? 0
+            return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && p.isFinite && p > 0
+        case .asset, .liability: return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validPositiveAmount
+        case .transaction, .income, .expense: return validPositiveAmount
         case .destination: return false
         }
     }
@@ -7322,6 +7531,11 @@ struct NativeFormSheet: View {
                     DestinationDetailScreen(destination: destination)
                         .navigationTitle(destination.rawValue)
                         .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button("Done") { dismiss() }
+                            }
+                        }
                 }
             }
         }
@@ -7331,7 +7545,7 @@ struct NativeFormSheet: View {
             loadExistingCategory()
             loadExistingEntry()
             loadExistingLoan()
-            if isEntryForm && category.isEmpty {
+            if isEntryForm && kind != .income && category.isEmpty {
                 category = store.categories.first.flatMap { $0["name"] as? String } ?? ""
             }
         }
@@ -7339,9 +7553,11 @@ struct NativeFormSheet: View {
             if value.count > 200 { note = String(value.prefix(200)) }
         }
         .onChange(of: tenureMonths) { _, value in
+            guard !suppressLoanEndDateAutoUpdate else { return }
             loanEndDate = Calendar.current.date(byAdding: .month, value: value, to: loanStartDate) ?? loanEndDate
         }
         .onChange(of: loanStartDate) { _, value in
+            guard !suppressLoanEndDateAutoUpdate else { return }
             loanEndDate = Calendar.current.date(byAdding: .month, value: tenureMonths, to: value) ?? loanEndDate
         }
     }
@@ -7371,11 +7587,13 @@ struct NativeFormSheet: View {
                             .font(.system(size: 14))
                             .foregroundStyle(AppPalette.text)
                     }
-                    rowDivider
-                    entryRow(icon: "calendar", title: "Date") {
-                        DatePicker("", selection: $entryDate, displayedComponents: .date)
-                            .datePickerStyle(.compact).labelsHidden()
-                            .tint(AppPalette.lavender)
+                    if !(kind == .income && recurringIncomeEnabled) {
+                        rowDivider
+                        entryRow(icon: "calendar", title: "Date") {
+                            DatePicker("", selection: $entryDate, displayedComponents: .date)
+                                .datePickerStyle(.compact).labelsHidden()
+                                .tint(AppPalette.lavender)
+                        }
                     }
                     if kind == .income {
                         rowDivider
@@ -7457,7 +7675,7 @@ struct NativeFormSheet: View {
         Menu {
             ForEach(store.categories, id: \.idString) { item in
                 let title = (item["name"] as? String) ?? "Category"
-                let budget = number(item["budget"])
+                let budget = store.budgetAmount(for: item)
                 let used = store.monthEntries.filter {
                     ($0["category"] as? String) == title && ($0["type"] as? String) == "expense"
                 }.reduce(0) { $0 + number($1["amount"]) }
@@ -7505,7 +7723,7 @@ struct NativeFormSheet: View {
                             .textFieldStyle(.plain).font(.system(size: 13))
                     }
                     rowDivider
-                    detailRow(icon: "coins", title: "Budget amount (₹)") {
+                    detailRow(icon: "indianrupeesign.circle", title: "Budget amount (₹)") {
                         TextField("Enter amount", text: $amount)
                             .keyboardType(.decimalPad).textFieldStyle(.plain).font(.system(size: 13))
                     }
@@ -7595,7 +7813,7 @@ struct NativeFormSheet: View {
                         TextField("Enter loan name", text: $name).textFieldStyle(.plain).font(.system(size: 13))
                     }
                     rowDivider
-                    detailRow(icon: "coins", title: "Original principal (₹)") {
+                    detailRow(icon: "indianrupeesign.circle", title: "Original principal (₹)") {
                         TextField("Enter total loan amount", text: $principal)
                             .keyboardType(.decimalPad).textFieldStyle(.plain).font(.system(size: 13))
                     }
@@ -7790,6 +8008,8 @@ struct NativeFormSheet: View {
         note = (item["note"] as? String) ?? ""
         account = (item["paymentMethod"] as? String) ?? ""
         let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         entryDate = formatter.date(from: (item["date"] as? String) ?? "") ?? Date()
     }
@@ -7797,6 +8017,7 @@ struct NativeFormSheet: View {
     private func loadExistingLoan() {
         guard case .editLoan(let id) = kind,
               let loan = store.loans.first(where: { ($0["id"] as? String) == id }) else { return }
+        suppressLoanEndDateAutoUpdate = true
         name = loan["name"] as? String ?? ""
         principal = String(number(loan["amount"]))
         balance = String(number(loan["balance"] ?? loan["amount"]))
@@ -7804,40 +8025,50 @@ struct NativeFormSheet: View {
         paidCount = Int(number(loan["paid"]))
         tenureMonths = max(1, Int(number(loan["total"])))
         let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         loanStartDate = formatter.date(from: loan["startDate"] as? String ?? "") ?? Date()
         loanEndDate = formatter.date(from: loan["endDate"] as? String ?? "") ?? (Calendar.current.date(byAdding: .month, value: tenureMonths, to: loanStartDate) ?? Date())
+        DispatchQueue.main.async { suppressLoanEndDateAutoUpdate = false }
     }
 
     private func loadExistingCategory() {
         guard case .editCategory(let id) = kind,
               let item = store.categories.first(where: { ($0["id"] as? String) == id }) else { return }
         name = (item["name"] as? String) ?? ""
-        let monthBudgets = item["monthlyBudgets"] as? [String: Double] ?? [:]
-        amount = String(monthBudgets[store.monthKey] ?? number(item["budget"]))
+        let rawBudgets = item["monthlyBudgets"] as? [String: Any] ?? [:]
+        let monthBudget = rawBudgets[store.monthKey].map { number($0) } ?? number(item["budget"])
+        amount = String(monthBudget)
         icon = (item["icon"] as? String) ?? "📁"
         type = (item["kind"] as? String) ?? "expense"
         group = (item["group"] as? String) ?? "living"
         fixed = (item["fixedEnabled"] as? Bool) ?? false
         budgetFrequency = (item["budgetFrequency"] as? String) ?? "monthly"
         let created = item["createdMonth"] as? String ?? store.monthKey
-        let monthFormatter = DateFormatter(); monthFormatter.dateFormat = "yyyy-MM"
+        let monthFormatter = DateFormatter()
+        monthFormatter.calendar = Calendar(identifier: .gregorian)
+        monthFormatter.locale = Locale(identifier: "en_US_POSIX")
+        monthFormatter.dateFormat = "yyyy-MM"
         budgetStartMonth = monthFormatter.date(from: created) ?? store.selectedMonth
         carryForward = (item["carryForward"] as? Bool) ?? false
-        let day = (item["dueDay"] as? Int) ?? 1
-        var components = Calendar.current.dateComponents([.year, .month], from: Date())
-        components.day = day
-        commitmentDate = Calendar.current.date(from: components) ?? Date()
+        let gregorian = Calendar(identifier: .gregorian)
+        let now = Date()
+        let monthRange = gregorian.range(of: .day, in: .month, for: now)
+        let clampedDay = min(max(1, (item["dueDay"] as? Int) ?? 1), monthRange?.count ?? 28)
+        var components = gregorian.dateComponents([.year, .month], from: now)
+        components.day = clampedDay
+        commitmentDate = gregorian.date(from: components) ?? now
     }
 
     // MARK: Save
 
     private func save() {
-        let value = Double(amount) ?? 0
+        let parsed = Double(amount) ?? 0
+        let value = parsed.isFinite ? max(0, parsed) : 0
         switch kind {
         case .transaction, .income, .expense:
-            let selectedType = kind == .income ? "income" : kind == .expense ? "expense" : type
+            let selectedType = kind == .income ? "income" : type
             if kind == .income && recurringIncomeEnabled {
                 store.addRecurringIncome(name: category.isEmpty ? "Salary" : category, amount: value, firstDate: recurringIncomeDate, note: note, method: account)
                 store.postDueRecurringIncome()
@@ -7870,28 +8101,43 @@ struct NativeFormSheet: View {
                 icon: categoryIcon(for: name),
                 group: group,
                 fixed: ((group == "living" || group == "fixed") && fixed) || kind == .bill,
-                dueDay: Calendar.current.component(.day, from: commitmentDate),
+                dueDay: Calendar(identifier: .gregorian).component(.day, from: commitmentDate),
                 budgetFrequency: budgetFrequency,
                 carryForward: carryForward,
-                createdMonth: budgetFrequency == "monthly" ? String(format: "%04d-%02d", Calendar.current.component(.year, from: budgetStartMonth), Calendar.current.component(.month, from: budgetStartMonth)) : store.monthKey
+                createdMonth: budgetFrequency == "monthly" ? String(format: "%04d-%02d", Calendar(identifier: .gregorian).component(.year, from: budgetStartMonth), Calendar(identifier: .gregorian).component(.month, from: budgetStartMonth)) : store.monthKey
             )
         case .editCategory(let id):
             var rows = store.categories
             if let index = rows.firstIndex(where: { ($0["id"] as? String) == id }) {
-                rows[index]["name"] = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let oldName = (rows[index]["name"] as? String) ?? ""
+                let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleanName.isEmpty else { break }
+                rows[index]["name"] = cleanName
                 rows[index]["kind"] = group == "income" ? "income" : group == "savings" ? "saving" : "expense"
-                var monthBudgets = rows[index]["monthlyBudgets"] as? [String: Double] ?? [:]
+                rows[index]["budget"] = value
+                var monthBudgets = (rows[index]["monthlyBudgets"] as? [String: Any] ?? [:]).mapValues { number($0) }
                 monthBudgets[store.monthKey] = value
                 rows[index]["monthlyBudgets"] = monthBudgets
-                rows[index]["icon"] = icon == "📁" ? categoryIcon(for: name) : icon
+                rows[index]["icon"] = icon == "📁" ? categoryIcon(for: cleanName) : icon
                 rows[index]["group"] = group
                 rows[index]["fixedEnabled"] = (group == "living" || group == "fixed") ? fixed : false
-                rows[index]["dueDay"] = Calendar.current.component(.day, from: commitmentDate)
+                rows[index]["dueDay"] = Calendar(identifier: .gregorian).component(.day, from: commitmentDate)
                 rows[index]["budgetFrequency"] = budgetFrequency
-                if budgetFrequency == "monthly" { rows[index]["createdMonth"] = String(format: "%04d-%02d", Calendar.current.component(.year, from: budgetStartMonth), Calendar.current.component(.month, from: budgetStartMonth)) }
+                if budgetFrequency == "monthly" {
+                    let gregorian = Calendar(identifier: .gregorian)
+                    rows[index]["createdMonth"] = String(format: "%04d-%02d", gregorian.component(.year, from: budgetStartMonth), gregorian.component(.month, from: budgetStartMonth))
+                } else {
+                    rows[index]["createdMonth"] = store.monthKey
+                }
                 rows[index]["carryForward"] = carryForward
-                if rows[index]["createdMonth"] == nil { rows[index]["createdMonth"] = store.monthKey }
                 store.db["categories"] = rows
+                if !oldName.isEmpty && oldName != cleanName {
+                    var updatedEntries = store.entries
+                    for idx in updatedEntries.indices where (updatedEntries[idx]["category"] as? String) == oldName {
+                        updatedEntries[idx]["category"] = cleanName
+                    }
+                    store.db["entries"] = updatedEntries
+                }
                 store.persist()
             }
         case .loan, .editLoan:
@@ -8131,8 +8377,9 @@ private struct HoldingEditorSheet: View {
                                 }
                                 Divider().overlay(AppPalette.stroke)
                                 row("Loan Tenure", "hourglass") {
+                                    let tenureOptions = Array(Set([3, 6, 9, 12, 18, 24, 36, 48, 60, 72, 84, 120, tenureMonths])).sorted()
                                     Picker("Loan Tenure", selection: $tenureMonths) {
-                                        ForEach([3, 6, 9, 12, 18, 24, 36, 48, 60, 72, 84, 120], id: \.self) { months in
+                                        ForEach(tenureOptions, id: \.self) { months in
                                             Text("\(months) months").tag(months)
                                         }
                                     }.pickerStyle(.menu).tint(AppPalette.text)
@@ -8150,21 +8397,22 @@ private struct HoldingEditorSheet: View {
                                 row("End Date", "flag") {
                                     DatePicker("", selection: $loanEndDate, displayedComponents: .date).labelsHidden().datePickerStyle(.compact)
                                 }
-                            } else if case .asset = target.kind {
-                                Divider().overlay(AppPalette.stroke)
-                                row("Category", "square.stack.3d.up") {
-                                    Picker("Category", selection: $assetKind) {
-                                        Text("Investment").tag("investment")
-                                        Text("Gold").tag("gold")
-                                        Text("Other Asset").tag("other")
-                                        Text("Property").tag("property")
-                                        Text("Vehicle").tag("vehicle")
-                                    }.pickerStyle(.menu).tint(AppPalette.text)
+                            } else {
+                                if case .asset = target.kind {
+                                    row("Category", "square.stack.3d.up") {
+                                        Picker("Category", selection: $assetKind) {
+                                            Text("Investment").tag("investment")
+                                            Text("Gold").tag("gold")
+                                            Text("Other Asset").tag("other")
+                                            Text("Property").tag("property")
+                                            Text("Vehicle").tag("vehicle")
+                                        }.pickerStyle(.menu).tint(AppPalette.text)
+                                    }
+                                    Divider().overlay(AppPalette.stroke)
                                 }
-                            }
-                            Divider().overlay(AppPalette.stroke)
-                            row("Current Value (₹)", "indianrupeesign.circle") {
-                                TextField("Enter current value", text: $amount).keyboardType(.decimalPad).textFieldStyle(.plain)
+                                row("Current Value (₹)", "indianrupeesign.circle") {
+                                    TextField("Enter current value", text: $amount).keyboardType(.decimalPad).textFieldStyle(.plain)
+                                }
                             }
                         }
                         .padding(14).background(AppPalette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
@@ -8261,6 +8509,14 @@ private struct HoldingEditorSheet: View {
             }
             .tint(AppPalette.purple)
             .padding(.vertical, 7)
+
+            if isEditing {
+                Button(role: .destructive) { showDeleteConfirmation = true } label: {
+                    Label("Delete Bank Account", systemImage: "trash")
+                        .font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity).padding(13)
+                        .background(AppPalette.pink.opacity(0.12), in: Capsule())
+                }.padding(.top, 6)
+            }
         }
         .padding(.horizontal, 17).padding(.top, 5).padding(.bottom, 24)
     }
@@ -8384,11 +8640,28 @@ private struct AccountsHoldingsScreen: View {
     @State private var selectedFilter = "All"
     @State private var searchText = ""
     @State private var showAddMenu = false
+    @State private var pendingEditorKind: HoldingFormKind?
     @State private var editorTarget: HoldingEditTarget?
-    private var filteredBankAccounts: [[String: Any]] { store.bankAccounts.filter { matches($0["name"] as? String ?? "", filter: "Assets") } }
-    private var filteredAssets: [[String: Any]] { store.assets.filter { matches($0["name"] as? String ?? "", filter: "Assets") } }
-    private var filteredLiabilities: [[String: Any]] { store.liabilities.filter { matches($0["name"] as? String ?? "", filter: "Liabilities") } }
-    private var filteredLoans: [[String: Any]] { store.loans.filter { matches($0["name"] as? String ?? "", filter: "Liabilities") } }
+    private var filteredBankAccounts: [[String: Any]] {
+        store.bankAccounts.filter { item in
+            matches([item["name"] as? String ?? "", item["bank"] as? String ?? "", item["accountType"] as? String ?? "", item["last4"] as? String ?? ""], filter: "Assets")
+        }
+    }
+    private var filteredAssets: [[String: Any]] {
+        store.assets.filter { item in
+            matches([item["name"] as? String ?? "", item["kind"] as? String ?? ""], filter: "Assets")
+        }
+    }
+    private var filteredLiabilities: [[String: Any]] {
+        store.liabilities.filter { item in
+            matches([item["name"] as? String ?? ""], filter: "Liabilities")
+        }
+    }
+    private var filteredLoans: [[String: Any]] {
+        store.loans.filter { item in
+            matches([item["name"] as? String ?? ""], filter: "Liabilities")
+        }
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -8402,8 +8675,10 @@ private struct AccountsHoldingsScreen: View {
                 if !filteredBankAccounts.isEmpty {
                     section("Bank Accounts", count: filteredBankAccounts.count, total: filteredBankAccounts.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }, symbol: "building.columns.fill", tint: Color(hex: 0x42C7F5)) {
                         ForEach(Array(filteredBankAccounts.enumerated()), id: \.offset) { _, item in
+                            let last4 = (item["last4"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                            let suffix = last4.isEmpty ? "" : " · ••\(last4)"
                             holdingRow(name: item["name"] as? String ?? "Bank Account",
-                                       subtitle: "\(item["accountType"] as? String ?? "Account") · \(item["bank"] as? String ?? "Bank") · ••\(item["last4"] as? String ?? "")",
+                                       subtitle: "\(item["accountType"] as? String ?? "Account") · \(item["bank"] as? String ?? "Bank")\(suffix)",
                                        amount: number(item["balance"] ?? item["amount"]), symbol: "building.columns.fill", tint: Color(hex: 0x42C7F5)) {
                                 editorTarget = HoldingEditTarget(kind: .bankAccount, recordID: item["id"] as? String)
                             }
@@ -8465,13 +8740,15 @@ private struct AccountsHoldingsScreen: View {
             }.padding(14)
         }
         .background(AppPalette.background)
-        .sheet(isPresented: $showAddMenu) {
+        .sheet(isPresented: $showAddMenu, onDismiss: {
+            if let selected = pendingEditorKind {
+                pendingEditorKind = nil
+                editorTarget = HoldingEditTarget(kind: selected, recordID: nil)
+            }
+        }) {
             AddNewHoldingSheet { selected in
+                pendingEditorKind = selected
                 showAddMenu = false
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 320_000_000)
-                    editorTarget = HoldingEditTarget(kind: selected, recordID: nil)
-                }
             }
             .presentationDetents([.large]).presentationDragIndicator(.visible)
             .presentationCornerRadius(28).presentationBackground(AppPalette.background)
@@ -8499,9 +8776,10 @@ private struct AccountsHoldingsScreen: View {
         return "Other Assets"
     }
 
-    private func matches(_ name: String, filter: String) -> Bool {
-        (selectedFilter == "All" || selectedFilter == filter) &&
-        (searchText.isEmpty || name.localizedCaseInsensitiveContains(searchText))
+    private func matches(_ fields: [String], filter: String) -> Bool {
+        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (selectedFilter == "All" || selectedFilter == filter) &&
+            (needle.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(needle) })
     }
     private func section<Content: View>(_ title: String, count: Int, total: Double, symbol: String, tint: Color,
                                         @ViewBuilder content: () -> Content) -> some View {
@@ -8564,6 +8842,9 @@ struct DestinationDetailScreen: View {
     @State private var cardLast4 = ""
     @State private var profileName = ""
     @State private var profileIncome = ""
+    @State private var loanToDeleteID: String?
+    @State private var goalToFundID: String?
+    @State private var goalFundAmount = ""
     var body: some View {
         Group {
             switch destination {
@@ -8650,13 +8931,31 @@ struct DestinationDetailScreen: View {
                             Spacer()
                             Text(money(balance)).font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.text)
                         }
-                        Button(role: .destructive) {
-                            store.deleteLoan((loan["id"] as? String) ?? "")
-                        } label: {
-                            Label("Remove EMI", systemImage: "trash").font(.system(size: 10, weight: .semibold))
+                        HStack {
+                            Button {
+                                if let id = loan["id"] as? String { presentedSheet = .editLoan(id) }
+                            } label: {
+                                Label("Edit EMI", systemImage: "pencil").font(.system(size: 10, weight: .semibold))
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                loanToDeleteID = (loan["id"] as? String) ?? ""
+                            } label: {
+                                Label("Remove EMI", systemImage: "trash").font(.system(size: 10, weight: .semibold))
+                            }
                         }
                     }
                     .padding(13).nativeCard()
+                }
+                .confirmationDialog("Remove this loan / EMI?", isPresented: Binding(get: { loanToDeleteID != nil }, set: { if !$0 { loanToDeleteID = nil } }), titleVisibility: .visible) {
+                    Button("Remove EMI", role: .destructive) {
+                        if let id = loanToDeleteID, !id.isEmpty {
+                            store.deleteLoan(id)
+                            store.recordNetWorthSnapshot()
+                        }
+                        loanToDeleteID = nil
+                    }
+                    Button("Cancel", role: .cancel) { loanToDeleteID = nil }
                 }
 
                 if store.loans.isEmpty {
@@ -8957,10 +9256,21 @@ struct DestinationDetailScreen: View {
                         }
                         ProgressCard(title: "Progress", amount: number(goal["saved"]), target: number(goal["target"]))
                         HStack {
+                            Button {
+                                goalToFundID = goal["id"] as? String
+                                goalFundAmount = ""
+                            } label: {
+                                Label("Add Savings", systemImage: "plus.circle").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(AppPalette.lavender)
+                            }.disabled((goal["id"] as? String ?? "").isEmpty)
                             Spacer()
                             Button(role: .destructive) {
                                 var rows = store.goals
-                                rows.removeAll { ($0["id"] as? String) == (goal["id"] as? String) }
+                                if let goalID = goal["id"] as? String, !goalID.isEmpty {
+                                    rows.removeAll { ($0["id"] as? String) == goalID }
+                                } else if rows.indices.contains(index) {
+                                    rows.remove(at: index)
+                                }
                                 store.db["goals"] = rows
                                 store.persist()
                             } label: {
@@ -8969,6 +9279,22 @@ struct DestinationDetailScreen: View {
                         }
                     }
                     .padding(12).nativeCard()
+                }
+                .alert("Add Savings to Goal", isPresented: Binding(get: { goalToFundID != nil }, set: { if !$0 { goalToFundID = nil } })) {
+                    TextField("Amount (₹)", text: $goalFundAmount).keyboardType(.decimalPad)
+                    Button("Add") {
+                        if let goalID = goalToFundID,
+                           let delta = Double(goalFundAmount), delta.isFinite, delta > 0 {
+                            var rows = store.goals
+                            if let idx = rows.firstIndex(where: { ($0["id"] as? String) == goalID }) {
+                                rows[idx]["saved"] = max(0, number(rows[idx]["saved"]) + delta)
+                                store.db["goals"] = rows
+                                store.persist()
+                            }
+                        }
+                        goalToFundID = nil
+                    }
+                    Button("Cancel", role: .cancel) { goalToFundID = nil }
                 }
                 if store.goals.isEmpty { EmptyCard(text: "Add a savings goal to start tracking your progress.") }
             }
@@ -8981,10 +9307,17 @@ struct DestinationDetailScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 13) {
                 let activePayments = store.recurring.filter { $0["active"] as? Bool ?? true }
-                let monthlyTotal = activePayments.reduce(0) { $0 + number($1["amount"]) }
+                let monthlyTotal = activePayments.reduce(0.0) { total, item in
+                    let amount = number(item["amount"])
+                    switch (item["frequency"] as? String ?? "monthly").lowercased() {
+                    case "weekly": return total + amount * 4.33
+                    case "yearly": return total + amount / 12.0
+                    default: return total + amount
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Active recurring payments").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.78))
+                    Text("Estimated monthly recurring").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.78))
                     Text(money(monthlyTotal)).font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(.white)
                     Text("\(activePayments.count) active payments").font(.system(size: 10)).foregroundStyle(.white.opacity(0.72))
                 }
@@ -9031,6 +9364,7 @@ struct DestinationDetailScreen: View {
                 }
 
                 ForEach(Array(store.recurring.enumerated()), id: \.offset) { index, item in
+                    let itemID = item["id"] as? String ?? ""
                     HStack(spacing: 10) {
                         Image(systemName: (item["name"] as? String ?? "").localizedCaseInsensitiveContains("cloud") ? "cloud" : "repeat")
                             .font(.system(size: 18)).foregroundStyle(AppPalette.lavender)
@@ -9042,12 +9376,35 @@ struct DestinationDetailScreen: View {
                         }
                         Spacer()
                         Toggle("Active", isOn: Binding(
-                            get: { store.recurring.indices.contains(index) ? (store.recurring[index]["active"] as? Bool ?? true) : false },
+                            get: {
+                                if !itemID.isEmpty, let match = store.recurring.first(where: { ($0["id"] as? String) == itemID }) {
+                                    return match["active"] as? Bool ?? true
+                                }
+                                return store.recurring.indices.contains(index) ? (store.recurring[index]["active"] as? Bool ?? true) : false
+                            },
                             set: { value in
                                 var rows = store.recurring
-                                if rows.indices.contains(index) { rows[index]["active"] = value; store.db["recurringPayments"] = rows; store.persist() }
+                                if !itemID.isEmpty, let idx = rows.firstIndex(where: { ($0["id"] as? String) == itemID }) {
+                                    rows[idx]["active"] = value
+                                } else if rows.indices.contains(index) {
+                                    rows[index]["active"] = value
+                                }
+                                store.db["recurringPayments"] = rows
+                                store.persist()
                             }
                         )).labelsHidden().tint(AppPalette.purple)
+                        Button(role: .destructive) {
+                            var rows = store.recurring
+                            if !itemID.isEmpty {
+                                rows.removeAll { ($0["id"] as? String) == itemID }
+                            } else if rows.indices.contains(index) {
+                                rows.remove(at: index)
+                            }
+                            store.db["recurringPayments"] = rows
+                            store.persist()
+                        } label: {
+                            Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(AppPalette.pink)
+                        }.buttonStyle(.plain)
                     }
                     .padding(12).nativeCard()
                 }
@@ -9059,12 +9416,65 @@ struct DestinationDetailScreen: View {
     }
 
     private var cardsView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Card nickname", text: $cardName).textFieldStyle(.roundedBorder)
-            TextField("Last four digits only", text: $cardLast4).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
-            Button("Save card reference") { var rows = store.db["paymentCards"] as? [[String: Any]] ?? []; rows.append(["id": UUID().uuidString, "name": cardName, "last4": String(cardLast4.suffix(4))]); store.db["paymentCards"] = rows; store.persist(); cardName = ""; cardLast4 = "" }.buttonStyle(.borderedProminent)
-            Text("Never store a full card number, CVV or PIN.").font(.system(size: 11)).foregroundStyle(AppPalette.muted)
-        }
+        let savedCards = store.db["paymentCards"] as? [[String: Any]] ?? []
+        let cleanName = cardName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digits = cardLast4.filter(\.isNumber)
+        let canAddCard = !cleanName.isEmpty && digits.count == 4
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                SettingsSectionCard("Add card reference") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        TextField("Card nickname", text: $cardName)
+                            .font(.system(size: 13)).padding(12)
+                            .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 11))
+                        TextField("Last four digits only", text: $cardLast4)
+                            .keyboardType(.numberPad)
+                            .font(.system(size: 13)).padding(12)
+                            .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 11))
+                            .onChange(of: cardLast4) { _, val in cardLast4 = String(val.filter(\.isNumber).prefix(4)) }
+                        Button {
+                            guard canAddCard else { return }
+                            var rows = store.db["paymentCards"] as? [[String: Any]] ?? []
+                            rows.append(["id": UUID().uuidString, "name": cleanName, "last4": digits])
+                            store.db["paymentCards"] = rows
+                            store.persist()
+                            cardName = ""
+                            cardLast4 = ""
+                        } label: {
+                            Label("Save card reference", systemImage: "plus")
+                                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                                .background(AppPalette.purple, in: Capsule())
+                        }
+                        .buttonStyle(.plain).disabled(!canAddCard).opacity(canAddCard ? 1 : 0.5)
+                        Text("Never store a full card number, CVV or PIN.").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                    }.padding(12)
+                }
+                if savedCards.isEmpty {
+                    EmptyCard(text: "No saved card references yet.")
+                } else {
+                    ForEach(Array(savedCards.enumerated()), id: \.offset) { idx, card in
+                        HStack(spacing: 10) {
+                            Image(systemName: "creditcard.fill").foregroundStyle(AppPalette.lavender)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(card["name"] as? String ?? "Card").font(.system(size: 13, weight: .semibold))
+                                Text("•••• \(card["last4"] as? String ?? "")").font(.system(size: 10)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                var rows = store.db["paymentCards"] as? [[String: Any]] ?? []
+                                if let id = card["id"] as? String { rows.removeAll { ($0["id"] as? String) == id } }
+                                else if rows.indices.contains(idx) { rows.remove(at: idx) }
+                                store.db["paymentCards"] = rows
+                                store.persist()
+                            } label: {
+                                Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(AppPalette.pink)
+                            }.buttonStyle(.plain)
+                        }.padding(12).nativeCard()
+                    }
+                }
+            }.padding(12)
+        }.background(AppPalette.background)
     }
     private var coachView: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -9129,9 +9539,21 @@ struct MoreFeaturesScreen: View {
         }
         let csv = rows.map { $0.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(separator: ",") }.joined(separator: "\n")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("BORA-Transactions.csv")
-        try? csv.data(using: .utf8)?.write(to: url)
-        let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        UIApplication.shared.topViewController?.present(activity, animated: true)
+        do {
+            try (csv.data(using: .utf8) ?? Data()).write(to: url, options: .atomic)
+            let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let presenter = UIApplication.shared.topViewController {
+                if let popover = activity.popoverPresentationController {
+                    popover.sourceView = presenter.view
+                    popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+                    popover.permittedArrowDirections = []
+                }
+                presenter.present(activity, animated: true)
+            }
+        } catch {
+            store.alertMessage = "Couldn't export CSV: \(error.localizedDescription)"
+            store.showingAlert = true
+        }
     }
 }
 
@@ -9198,11 +9620,11 @@ struct ShiftTabBar: View {
                     UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     HStack(spacing: 6) {
-                        if showsIcons {
+                        if showsIcons && titles.indices.contains(index) {
                             Image(systemName: symbol(for: titles[index]))
                                 .font(.system(size: compact ? 10 : 13, weight: .semibold))
                         }
-                        Text(titles[index])
+                        Text(titles.indices.contains(index) ? titles[index] : values[index])
                             .font(.system(size: compact ? 9 : 11, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.78)
                     }
@@ -9290,10 +9712,11 @@ private struct AnimatedMoneyText: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .onAppear {
-            // Count up quickly whenever this value's screen becomes visible.
-            animatedAmount = 0
-            withAnimation(.easeOut(duration: 0.38).delay(0.03)) {
-                animatedAmount = amount
+            if animatedAmount == nil {
+                animatedAmount = 0
+                withAnimation(.easeOut(duration: 0.38).delay(0.03)) {
+                    animatedAmount = amount
+                }
             }
         }
         // Each value also animates independently when its actual value changes.
@@ -9395,7 +9818,12 @@ extension Dictionary where Key == String, Value == Any {
 }
 extension UIApplication {
     var topViewController: UIViewController? {
-        connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController
+        let root = connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController
+        var current = root
+        while let presented = current?.presentedViewController {
+            current = presented
+        }
+        return current
     }
 }
 // Read Files app / iCloud Drive documents while their security-scoped access is active.
@@ -9483,13 +9911,18 @@ func number(_ value: Any?) -> Double {
     if let value = value as? String { return Double(value) ?? 0 }
     return 0
 }
-func money(_ value: Double) -> String {
+private let boraCurrencyFormatter: NumberFormatter = {
     let formatter = NumberFormatter()
     formatter.numberStyle = .currency
     formatter.currencyCode = "INR"
     formatter.locale = Locale(identifier: "en_IN")
     formatter.maximumFractionDigits = 0
-    return formatter.string(from: NSNumber(value: value)) ?? "₹0"
+    return formatter
+}()
+
+func money(_ value: Double) -> String {
+    guard value.isFinite else { return "₹0" }
+    return boraCurrencyFormatter.string(from: NSNumber(value: value)) ?? "₹0"
 }
 
 
@@ -9510,10 +9943,13 @@ private enum BoraBankSMSImporter {
             return "Ignored: this looks like an OTP or promotional message."
         }
 
-        let expenseTerms = ["debited", "debit", "spent", "purchase", "withdrawn", "withdrawal", "paid", "payment of"]
-        let incomeTerms = ["credited", "credit", "deposited", "received", "refund"]
-        let isExpense = expenseTerms.contains(where: { lower.contains($0) })
-        let isIncome = incomeTerms.contains(where: { lower.contains($0) })
+        let normalizedForDirection = lower
+            .replacingOccurrences(of: "credit card", with: "card")
+            .replacingOccurrences(of: "debit card", with: "card")
+        let expensePattern = #"\b(debited|debit|spent|purchase|withdrawn|withdrawal|paid|payment)\b"#
+        let incomePattern = #"\b(credited|credit|deposited|received|refund)\b"#
+        let isExpense = normalizedForDirection.range(of: expensePattern, options: .regularExpression) != nil
+        let isIncome = normalizedForDirection.range(of: incomePattern, options: .regularExpression) != nil
         guard isExpense != isIncome else {
             return "Not imported: BORA could not confidently identify a debit or credit."
         }
@@ -9551,8 +9987,9 @@ private enum BoraBankSMSImporter {
         let type = isExpense ? "expense" : "income"
         let category = suggestedCategory(from: lower, type: type)
         let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
-        formatter.locale = Locale(identifier: "en_IN")
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         entries.append([
             "id": UUID().uuidString,
             "type": type,

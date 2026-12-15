@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-native-ios:
-    if: github.ref == 'refs/heads/new-bora' || github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'new-bora'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/new-bora'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -25,18 +25,16 @@ jobs:
           plutil -lint NativeBudgetOS/Info.plist
       - name: Resolve LiteRT-LM Swift package
         run: xcodebuild -resolvePackageDependencies -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS
-      - name: Prepare 1024px BORA iOS app icon (preserve PNG alpha)
+      - name: Prepare opaque 1024px BORA iOS app icon
         run: |
           set -euo pipefail
           SOURCE_ICON="Picsart_26-12-06_05-44-51-833.png"
           ICON="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
           test -s "$SOURCE_ICON"
-          sips -z 1024 1024 "$SOURCE_ICON" --out /tmp/BudgetOS-AppIcon-1024.png >/dev/null
-          sips -g pixelWidth -g pixelHeight -g hasAlpha /tmp/BudgetOS-AppIcon-1024.png
-          sips -g hasAlpha /tmp/BudgetOS-AppIcon-1024.png | grep -Eq 'hasAlpha: yes'
-          cp /tmp/BudgetOS-AppIcon-1024.png "$ICON"
+          sips -z 1024 1024 -s format jpeg -s formatOptions 100 "$SOURCE_ICON" --out /tmp/BudgetOS-AppIcon-1024.jpg >/dev/null
+          sips -s format png /tmp/BudgetOS-AppIcon-1024.jpg --out "$ICON" >/dev/null
           sips -g pixelWidth -g pixelHeight -g hasAlpha "$ICON"
-          sips -g hasAlpha "$ICON" | grep -Eq 'hasAlpha: yes'
+          sips -g hasAlpha "$ICON" | grep -Eq 'hasAlpha: no'
       - name: Build for iPhone Simulator
         run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/SimulatorDerivedData ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
       - name: Launch BORA and collect simulator diagnostics
@@ -73,8 +71,12 @@ jobs:
           fi
           find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 \( -iname '*BudgetOS*' -o -iname '*budgetos*' \) -type f -mmin -20 -print -exec cp {} build/diagnostics/ \; 2>/dev/null || true
           if [ "$LAUNCH_STATUS" -eq 0 ]; then
-            echo "Simulator launch command succeeded; verify app stayed alive in diagnostics." > build/diagnostics/launch-status.txt
-            xcrun simctl io "$DEVICE_ID" screenshot build/preview/BudgetOS-iPhone-Simulator.png || true
+            if xcrun simctl spawn "$DEVICE_ID" launchctl list | grep -Fq 'com.balabalaji.budgetos.native'; then
+              echo "Simulator launch command succeeded; app stayed alive." > build/diagnostics/launch-status.txt
+              xcrun simctl io "$DEVICE_ID" screenshot build/preview/BudgetOS-iPhone-Simulator.png || true
+            else
+              echo "Simulator launch exited early; check crash logs." > build/diagnostics/launch-status.txt
+            fi
           else
             echo "Simulator launch failed with exit code $LAUNCH_STATUS; device logs and crash reports captured. IPA archive will still be produced." > build/diagnostics/launch-status.txt
           fi
@@ -91,6 +93,7 @@ jobs:
           test -n "$MICROPHONE_DESCRIPTION"
           test -n "$SPEECH_DESCRIPTION"
           echo "Verified microphone and speech permission descriptions in archived BORA app."
+          rm -rf build/ipa
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/BudgetOS.app
           cd build/ipa
@@ -104,21 +107,11 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$IPA_CHECK_DIR/Payload/BudgetOS.app/Info.plist" >/dev/null
           rm -rf "$IPA_CHECK_DIR"
           echo "Verified both privacy permission descriptions inside the packaged IPA."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BORA-Native-Swift-${{ github.run_number }}
-          path: |
-            BudgetOS-Native-Swift-unsigned.ipa
-            build/preview/BudgetOS-iPhone-Simulator.png
-            build/diagnostics/**
-          if-no-files-found: error
-          retention-days: 30
       - name: Verify app launch and embedded LiteRT runtime
-        if: always()
         run: |
           set -euo pipefail
           echo "Checking simulator launch result..."
-          if ! grep -q "Simulator launch command succeeded" build/diagnostics/launch-status.txt; then
+          if ! grep -q "Simulator launch command succeeded; app stayed alive" build/diagnostics/launch-status.txt; then
             cat build/diagnostics/launch-status.txt || true
             cat build/diagnostics/launch.txt || true
             echo "BORA failed its simulator launch check. See the uploaded diagnostics artifact."
@@ -146,3 +139,13 @@ jobs:
             exit 1
           fi
           echo "Simulator launch, LiteRT runtime embedding, and IPA run-path checks passed."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BORA-Native-Swift-${{ github.run_number }}
+          path: |
+            BudgetOS-Native-Swift-unsigned.ipa
+            build/preview/BudgetOS-iPhone-Simulator.png
+            build/diagnostics/**
+          if-no-files-found: error
+          retention-days: 30

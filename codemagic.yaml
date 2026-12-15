@@ -42,15 +42,15 @@ workflows:
             -scheme "$XCODE_SCHEME" \
             2>&1 | tee /tmp/xcodebuild_logs/resolve-packages.log
 
-      - name: Temporarily skip AppIcon asset for unsigned build
+      - name: Prepare opaque 1024px BORA iOS app icon
         script: |
           set -euo pipefail
-          ICON_SET="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset"
-          if [ -d "$ICON_SET" ]; then
-            mv "$ICON_SET" /tmp/BORA-AppIcon.appiconset.skipped
-            echo "AppIcon is skipped only inside this disposable Codemagic build workspace."
-          else
-            echo "No AppIcon set found; continuing."
+          SOURCE_ICON="Picsart_26-12-06_05-44-51-833.png"
+          ICON="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          if [ -s "$SOURCE_ICON" ]; then
+            sips -z 1024 1024 -s format jpeg -s formatOptions 100 "$SOURCE_ICON" --out /tmp/BudgetOS-AppIcon-1024.jpg >/dev/null
+            sips -s format png /tmp/BudgetOS-AppIcon-1024.jpg --out "$ICON" >/dev/null
+            sips -g hasAlpha "$ICON" | grep -Eq 'hasAlpha: no'
           fi
 
       - name: Build iOS Simulator target
@@ -65,7 +65,6 @@ workflows:
             -derivedDataPath build/SimulatorDerivedData \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
-            ASSETCATALOG_COMPILER_APPICON_NAME= \
             build 2>&1 | tee /tmp/xcodebuild_logs/simulator-build.log
 
       - name: Archive for physical iPhone (unsigned)
@@ -79,7 +78,6 @@ workflows:
             -destination 'generic/platform=iOS' \
             -archivePath build/BORA.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
-            ASSETCATALOG_COMPILER_APPICON_NAME= \
             archive 2>&1 | tee /tmp/xcodebuild_logs/iphone-archive.log
 
       - name: Package and validate unsigned IPA
@@ -88,11 +86,16 @@ workflows:
           APP_PATH="build/BORA.xcarchive/Products/Applications/BudgetOS.app"
           test -d "$APP_PATH"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+          FACEID_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSFaceIDUsageDescription" "$APP_PATH/Info.plist")
           MICROPHONE_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP_PATH/Info.plist")
           SPEECH_DESCRIPTION=$(/usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP_PATH/Info.plist")
+          test -n "$FACEID_DESCRIPTION"
           test -n "$MICROPHONE_DESCRIPTION"
           test -n "$SPEECH_DESCRIPTION"
-          echo "Validated microphone and speech permission descriptions in the archived BORA app."
+          test -s "$APP_PATH/Frameworks/CLiteRTLM.framework/CLiteRTLM"
+          /usr/bin/otool -l "$APP_PATH/BudgetOS" | grep -A2 'cmd LC_RPATH' | grep -Fq '@executable_path/Frameworks'
+          echo "Validated permissions and LiteRT runtime embedding in the archived BORA app."
+          rm -rf build/ipa
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/BudgetOS.app
           (

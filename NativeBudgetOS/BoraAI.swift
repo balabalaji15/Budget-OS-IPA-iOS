@@ -23,6 +23,8 @@ final class BoraModelManager: ObservableObject {
     private let keychainAccount = "huggingface-read-token"
     private var engine: Engine?
     private var conversation: Conversation?
+    private var conversationSetupTask: Task<Conversation, Error>?
+    private var modelGenerationID = 0
 
     private init() {
         refreshModelStatus()
@@ -133,12 +135,24 @@ final class BoraModelManager: ObservableObject {
             guard size > 100_000_000 else {
                 throw NSError(domain: "BoraAI", code: 3, userInfo: [NSLocalizedDescriptionKey: "The downloaded file is too small to be the Gemma model. Check model access and try again."])
             }
-            if FileManager.default.fileExists(atPath: modelURL.path) {
-                try FileManager.default.removeItem(at: modelURL)
+            do {
+                if FileManager.default.fileExists(atPath: modelURL.path) {
+                    try FileManager.default.removeItem(at: modelURL)
+                }
+                try FileManager.default.moveItem(at: temporaryURL, to: modelURL)
+                var resourceValues = URLResourceValues()
+                resourceValues.isExcludedFromBackup = true
+                var mutableURL = modelURL
+                try? mutableURL.setResourceValues(resourceValues)
+            } catch {
+                try? FileManager.default.removeItem(at: temporaryURL)
+                throw error
             }
-            try FileManager.default.moveItem(at: temporaryURL, to: modelURL)
+            modelGenerationID += 1
             downloadProgress = 1
             isInstalled = true
+            conversationSetupTask?.cancel()
+            conversationSetupTask = nil
             engine = nil
             conversation = nil
             status = "Gemma 3 1B INT4 downloaded successfully. Bora AI can now run offline."
@@ -149,6 +163,9 @@ final class BoraModelManager: ObservableObject {
     }
 
     func removeModel() {
+        modelGenerationID += 1
+        conversationSetupTask?.cancel()
+        conversationSetupTask = nil
         do {
             if FileManager.default.fileExists(atPath: modelURL.path) {
                 try FileManager.default.removeItem(at: modelURL)
@@ -168,49 +185,60 @@ final class BoraModelManager: ObservableObject {
         guard isInstalled else {
             throw NSError(domain: "BoraAI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Download Gemma 3 1B in Manage Data to enable full offline AI."])
         }
-        if conversation == nil {
-            try FileManager.default.createDirectory(at: cacheURL, withIntermediateDirectories: true)
-            let configuration = try EngineConfig(
-                modelPath: modelURL.path,
-                backend: .gpu,
-                maxNumTokens: 768,
-                cacheDir: cacheURL.path
-            )
-            let localEngine = Engine(engineConfig: configuration)
-            status = "Starting local Gemma model…"
-            try await localEngine.initialize()
-            let sampler = try SamplerConfig(topK: 40, topP: 0.92, temperature: 0.35)
-            let systemPrompt = """
-            You are Bora AI, a private on-device personal finance assistant inside BORA.
-            Use only the financial context and memories supplied below. Never invent balances, transactions, dates, or income.
-            Follow the response language and speaking style supplied with each user turn; support both natural Indian English and conversational Tamil.
-            Use Indian rupees (₹). Distinguish planned income from recorded income.
-            You may suggest actions, but never claim that you changed app data unless the user explicitly asked and the app confirms it.
-            Keep all financial data on this device. Do not ask for bank passwords, UPI PINs, or OTPs.
-
-            FINANCIAL CONTEXT:
-            \(financeContext)
-
-            USER MEMORY:
-            \(memories)
-            """
-            let conversationConfiguration = ConversationConfig(
-                systemMessage: Message(systemPrompt),
-                samplerConfig: sampler
-            )
-            conversation = try await localEngine.createConversation(with: conversationConfiguration)
-            engine = localEngine
-            status = "Gemma 3 1B is running locally."
+        let expectedGeneration = modelGenerationID
+        let activeConversation: Conversation
+        if let existing = conversation {
+            activeConversation = existing
+        } else if let setupTask = conversationSetupTask {
+            activeConversation = try await setupTask.value
+        } else {
+            let setupTask = Task<Conversation, Error> { @MainActor in
+                try FileManager.default.createDirectory(at: cacheURL, withIntermediateDirectories: true)
+                let configuration = try EngineConfig(
+                    modelPath: modelURL.path,
+                    backend: .gpu,
+                    maxNumTokens: 1024,
+                    cacheDir: cacheURL.path
+                )
+                let localEngine = Engine(engineConfig: configuration)
+                status = "Starting local Gemma model…"
+                try await localEngine.initialize()
+                guard expectedGeneration == modelGenerationID, isInstalled else {
+                    throw CancellationError()
+                }
+                let sampler = try SamplerConfig(topK: 40, topP: 0.92, temperature: 0.35)
+                let systemPrompt = """
+                You are Bora AI, a private on-device personal finance assistant inside BORA.
+                Use only the financial context and memories supplied with each user turn. Never invent balances, transactions, dates, or income.
+                Follow the response language and speaking style supplied with each user turn; support both natural Indian English and conversational Tamil.
+                Use Indian rupees (₹). Distinguish planned income from recorded income.
+                You may suggest actions, but never claim that you changed app data unless the user explicitly asked and the app confirms it.
+                Keep all financial data on this device. Do not ask for bank passwords, UPI PINs, or OTPs.
+                """
+                let conversationConfiguration = ConversationConfig(
+                    systemMessage: Message(systemPrompt),
+                    samplerConfig: sampler
+                )
+                let createdConversation = try await localEngine.createConversation(with: conversationConfiguration)
+                guard expectedGeneration == modelGenerationID, isInstalled else {
+                    throw CancellationError()
+                }
+                self.engine = localEngine
+                self.conversation = createdConversation
+                self.status = "Gemma 3 1B is running locally."
+                return createdConversation
+            }
+            conversationSetupTask = setupTask
+            defer { conversationSetupTask = nil }
+            activeConversation = try await setupTask.value
         }
-        guard let conversation else {
-            throw NSError(domain: "BoraAI", code: 5, userInfo: [NSLocalizedDescriptionKey: "The local AI conversation could not be started."])
-        }
+
         let currentPrompt = """
         RESPONSE LANGUAGE: \(responseLanguage)
         SPEAKING STYLE: \(speakingStyle)
         Reply in the selected language and style, even if the question is spoken in another language.
 
-        CURRENT LOCAL FINANCE DATA (refresh this for every turn):
+        CURRENT LOCAL FINANCE DATA:
         \(financeContext)
 
         CURRENT LOCAL MEMORY:
@@ -219,8 +247,14 @@ final class BoraModelManager: ObservableObject {
         USER QUESTION:
         \(question)
         """
-        let response = try await conversation.sendMessage(Message(currentPrompt))
-        return response.toString.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            let response = try await activeConversation.sendMessage(Message(currentPrompt))
+            return response.toString.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            // Reset the conversation on context/token overflow or engine error so the next turn recovers.
+            self.conversation = nil
+            throw error
+        }
     }
 }
 
@@ -247,6 +281,7 @@ struct BoraModelSettingsCard: View {
     @ObservedObject private var manager = BoraModelManager.shared
     @State private var token = ""
     @State private var tokenMessage = ""
+    @State private var tokenIsError = false
     @State private var showRemoveConfirmation = false
 
     var body: some View {
@@ -291,8 +326,12 @@ struct BoraModelSettingsCard: View {
                     do {
                         try manager.saveAccessToken(token)
                         token = ""
+                        tokenIsError = false
                         tokenMessage = "Token saved securely."
-                    } catch { tokenMessage = error.localizedDescription }
+                    } catch {
+                        tokenIsError = true
+                        tokenMessage = error.localizedDescription
+                    }
                 } label: {
                     Label("Save token", systemImage: "lock.fill")
                         .font(.system(size: 11, weight: .bold))
@@ -330,8 +369,18 @@ struct BoraModelSettingsCard: View {
                         .font(.system(size: 11, weight: .semibold))
                 }
             }
+            if manager.hasSavedToken {
+                Button(role: .destructive) {
+                    manager.clearAccessToken()
+                    tokenIsError = false
+                    tokenMessage = "Token removed from Keychain."
+                } label: {
+                    Label("Remove Saved Token", systemImage: "key.slash")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+            }
             if !tokenMessage.isEmpty {
-                Text(tokenMessage).font(.system(size: 10)).foregroundStyle(AppPalette.green)
+                Text(tokenMessage).font(.system(size: 10)).foregroundStyle(tokenIsError ? AppPalette.pink : AppPalette.green)
             }
             Text(manager.status).font(.system(size: 10)).foregroundStyle(AppPalette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -377,6 +426,7 @@ final class BoraSpeechCapture: ObservableObject {
     }
 
     @Published private(set) var isListening = false
+    @Published private(set) var isRequestingPermissions = false
     @Published private(set) var transcript = ""
     @Published private(set) var audioLevel: Double = 0
     @Published var errorMessage: String?
@@ -392,16 +442,58 @@ final class BoraSpeechCapture: ObservableObject {
     private var isStartingCapture = false
     private var audioSessionIsActive = false
     private var inputHasEnded = false
+    private var ignoreSilenceTimeout = false
     private var permissionGeneration = 0
     private var captureGeneration = 0
     private var silenceTimer: Timer?
     private var finalizationTimer: Timer?
     private var captureStartedAt: Date?
     private var lastVoiceActivityAt: Date?
+    private var lastLevelPublishAt: Date = .distantPast
     private var hasDetectedSpeech = false
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
+
+    init() {
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let info = notification.userInfo,
+                  let rawType = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: rawType),
+                  type == .began else { return }
+            Task { @MainActor [weak self] in
+                self?.finishCapture(deliverTranscript: false)
+            }
+        }
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let info = notification.userInfo,
+                  let rawReason = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason),
+                  reason == .oldDeviceUnavailable else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.isListening else { return }
+                self.finishCapture(deliverTranscript: false)
+            }
+        }
+    }
+
+    deinit {
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        if let routeChangeObserver { NotificationCenter.default.removeObserver(routeChangeObserver) }
+        silenceTimer?.invalidate()
+        finalizationTimer?.invalidate()
+    }
 
     func start(
         language: String,
+        ignoreSilenceTimeout: Bool = false,
         onPartial: ((String) -> Void)? = nil,
         onFinal: @escaping (String) -> Void
     ) {
@@ -419,6 +511,8 @@ final class BoraSpeechCapture: ObservableObject {
         permissionGeneration += 1
         let requestID = permissionGeneration
         isRequestingPermission = true
+        isRequestingPermissions = true
+        self.ignoreSilenceTimeout = ignoreSilenceTimeout
         errorMessage = nil
         transcript = ""
         onPartialTranscript = onPartial
@@ -437,6 +531,7 @@ final class BoraSpeechCapture: ObservableObject {
                     guard let self, requestID == self.permissionGeneration else { return }
                     guard status == .authorized else {
                         self.isRequestingPermission = false
+                        self.isRequestingPermissions = false
                         self.errorMessage = "Allow Speech Recognition in iPhone Settings to use Bora voice input."
                         self.finishCapture(deliverTranscript: false)
                         return
@@ -446,6 +541,7 @@ final class BoraSpeechCapture: ObservableObject {
             }
         } else {
             isRequestingPermission = false
+            isRequestingPermissions = false
             errorMessage = "Speech Recognition is disabled for BORA. Enable it in iPhone Settings to use voice input."
             finishCapture(deliverTranscript: false)
         }
@@ -456,6 +552,7 @@ final class BoraSpeechCapture: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, requestID == self.permissionGeneration else { return }
                 self.isRequestingPermission = false
+                self.isRequestingPermissions = false
                 guard permitted else {
                     self.errorMessage = "Allow Microphone access in iPhone Settings to use Bora voice input."
                     self.finishCapture(deliverTranscript: false)
@@ -488,11 +585,6 @@ final class BoraSpeechCapture: ObservableObject {
                 finishCapture(deliverTranscript: false)
                 return
             }
-            guard recognizer.supportsOnDeviceRecognition else {
-                errorMessage = "On-device speech recognition is not available for this language on this iPhone. You can still type to Bora AI."
-                finishCapture(deliverTranscript: false)
-                return
-            }
 
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
@@ -501,7 +593,7 @@ final class BoraSpeechCapture: ObservableObject {
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
-            request.requiresOnDeviceRecognition = true
+            request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
             recognitionRequest = request
 
             let engine = AVAudioEngine()
@@ -516,8 +608,8 @@ final class BoraSpeechCapture: ObservableObject {
                 )
             }
 
-            input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
-                request.append(buffer)
+            input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self, weak request] buffer, _ in
+                request?.append(buffer)
                 guard let channel = buffer.floatChannelData?.pointee else { return }
                 let sampleCount = Int(buffer.frameLength)
                 guard sampleCount > 0 else { return }
@@ -532,10 +624,14 @@ final class BoraSpeechCapture: ObservableObject {
 
                 Task { @MainActor [weak self] in
                     guard let self, generation == self.captureGeneration else { return }
-                    self.audioLevel = normalizedLevel
-                    if normalizedLevel > 0.045 {
+                    let now = Date()
+                    if now.timeIntervalSince(self.lastLevelPublishAt) >= 0.065 {
+                        self.lastLevelPublishAt = now
+                        self.audioLevel = normalizedLevel
+                    }
+                    if normalizedLevel > 0.075 {
                         self.hasDetectedSpeech = true
-                        self.lastVoiceActivityAt = Date()
+                        self.lastVoiceActivityAt = now
                     }
                 }
             }
@@ -570,7 +666,9 @@ final class BoraSpeechCapture: ObservableObject {
                     if let error, self.isListening {
                         let detail = error.localizedDescription
                         let hasText = !self.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        if !hasText { self.errorMessage = "Voice recognition stopped: \(detail)" }
+                        if !hasText && !self.inputHasEnded && !self.ignoreSilenceTimeout {
+                            self.errorMessage = "Voice recognition stopped: \(detail)"
+                        }
                         self.finishCapture(deliverTranscript: true)
                     }
                 }
@@ -628,6 +726,7 @@ final class BoraSpeechCapture: ObservableObject {
     func stop() {
         permissionGeneration += 1
         isRequestingPermission = false
+        isRequestingPermissions = false
         finishCapture(deliverTranscript: false)
     }
 
@@ -684,12 +783,90 @@ final class BoraSpeechCapture: ObservableObject {
     }
 }
 
+// MARK: - Shared speech synthesis with delegate completion
+
+@MainActor
+private final class BoraSpeechSpeaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var completion: CheckedContinuation<Void, Never>?
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    func stop() {
+        synthesizer.stopSpeaking(at: .immediate)
+        resumeCompletion()
+    }
+
+    func speak(_ text: String, language: String, voiceGender: String, speakingStyle: String) async {
+        stop()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? session.setActive(true)
+
+        let utterance = AVSpeechUtterance(string: trimmed)
+        let locale = language == "Tamil" ? "ta-IN" : "en-IN"
+        let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
+        let availableVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == locale }
+        let matchingGender = availableVoices.filter { $0.gender == preferredGender }
+        utterance.voice = matchingGender.first(where: { $0.quality == .premium })
+            ?? matchingGender.first(where: { $0.quality == .enhanced })
+            ?? matchingGender.first
+            ?? availableVoices.first
+            ?? AVSpeechSynthesisVoice(language: locale)
+
+        switch speakingStyle {
+        case "Tamil conversational":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.90
+            utterance.pitchMultiplier = 1.04
+        case "Calm":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.88
+            utterance.pitchMultiplier = 0.96
+        case "Professional":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.96
+            utterance.pitchMultiplier = 1.0
+        case "Concise":
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.04
+            utterance.pitchMultiplier = 1.0
+        default:
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
+            utterance.pitchMultiplier = 1.02
+        }
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            completion = continuation
+            synthesizer.speak(utterance)
+        }
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func resumeCompletion() {
+        guard let continuation = completion else { return }
+        completion = nil
+        continuation.resume()
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.resumeCompletion() }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.resumeCompletion() }
+    }
+}
+
 // MARK: - Bora ambient voice field embedded in the dashboard balance card
 
 struct BoraCardAmbientVoice: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var speech = BoraSpeechCapture()
+    @StateObject private var speaker = BoraSpeechSpeaker()
     @ObservedObject private var model = BoraModelManager.shared
     @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
     @AppStorage("bora.voice.language") private var language = "English"
@@ -703,7 +880,6 @@ struct BoraCardAmbientVoice: View {
     @State private var isActive = false
     @State private var listeningGeneration = 0
     @State private var interactionGeneration = 0
-    @State private var synthesizer = AVSpeechSynthesizer()
 
     private let cyan = Color(hex: 0x26C8F5)
     private let violet = Color(hex: 0x6954FF)
@@ -765,7 +941,7 @@ struct BoraCardAmbientVoice: View {
             listeningGeneration += 1
             interactionGeneration += 1
             speech.stop()
-            synthesizer.stopSpeaking(at: .immediate)
+            speaker.stop()
             isActive = false
             wakePhraseDetected = false
         }
@@ -773,7 +949,7 @@ struct BoraCardAmbientVoice: View {
             listeningGeneration += 1
             interactionGeneration += 1
             speech.stop()
-            synthesizer.stopSpeaking(at: .immediate)
+            speaker.stop()
             wakePhraseDetected = false
             isActive = false
 
@@ -798,7 +974,7 @@ struct BoraCardAmbientVoice: View {
             if phase == .active && isDashboardVisible && wakeWordEnabled {
                 armIfEnabled()
             } else {
-                synthesizer.stopSpeaking(at: .immediate)
+                speaker.stop()
                 isActive = false
                 wakePhraseDetected = false
             }
@@ -826,7 +1002,7 @@ struct BoraCardAmbientVoice: View {
         guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, !speech.isListening else { return }
         listeningGeneration += 1
         let generation = listeningGeneration
-        speech.start(language: language, onPartial: { partialText in
+        speech.start(language: language, ignoreSilenceTimeout: true, onPartial: { partialText in
             guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
             if commandAfterWakePhrase(in: partialText) != nil {
                 wakePhraseDetected = true
@@ -855,7 +1031,7 @@ struct BoraCardAmbientVoice: View {
 
     private func listenForCommand(generation: Int) {
         guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
-        speech.start(language: language, onPartial: { partialText in
+        speech.start(language: language, ignoreSilenceTimeout: true, onPartial: { partialText in
             guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
             if !partialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 isActive = true
@@ -902,7 +1078,14 @@ struct BoraCardAmbientVoice: View {
 
         Task { @MainActor in
             let answer: String
-            if model.isInstalled {
+            let lower = question.lowercased()
+            if lower.hasPrefix("remember ") || lower.hasPrefix("remember that ") {
+                let prefix = lower.hasPrefix("remember that ") ? 14 : 9
+                store.remember(String(question.dropFirst(prefix)))
+                answer = language == "Tamil"
+                    ? "சரி, அதை Bora-வின் தனிப்பட்ட நினைவகத்தில் சேமித்துவிட்டேன்."
+                    : "Got it. I've saved that in Bora's private on-device memory."
+            } else if model.isInstalled {
                 do {
                     answer = try await model.generate(
                         question: question,
@@ -923,11 +1106,11 @@ struct BoraCardAmbientVoice: View {
             guard generation == interactionGeneration, isDashboardVisible, scenePhase == .active else { return }
             appendChatLine(role: "assistant", text: answer)
             isActive = true
-            if speakReplies { speak(answer) }
-
-            let wordCount = answer.split(whereSeparator: { $0.isWhitespace }).count
-            let duration = speakReplies ? min(30.0, max(3.0, Double(wordCount) * 0.36)) : 0.8
-            try? await Task.sleep(for: .seconds(duration))
+            if speakReplies {
+                await speaker.speak(answer, language: language, voiceGender: voiceGender, speakingStyle: speakingStyle)
+            } else {
+                try? await Task.sleep(for: .seconds(0.8))
+            }
             guard generation == interactionGeneration, isDashboardVisible, scenePhase == .active else { return }
             wakePhraseDetected = false
             isActive = false
@@ -1017,35 +1200,6 @@ struct BoraCardAmbientVoice: View {
             : "I can calculate summaries from your on-device BORA data. Ask about spending, your budget, savings, or EMIs."
     }
 
-    private func speak(_ text: String) {
-        synthesizer.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: text)
-        let locale = language == "Tamil" ? "ta-IN" : "en-IN"
-        let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
-        let availableVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == locale }
-        let matchingGender = availableVoices.filter { $0.gender == preferredGender }
-        utterance.voice = matchingGender.first(where: { $0.quality == .premium })
-            ?? matchingGender.first(where: { $0.quality == .enhanced })
-            ?? matchingGender.first
-            ?? availableVoices.first
-            ?? AVSpeechSynthesisVoice(language: locale)
-
-        switch speakingStyle {
-        case "Tamil conversational":
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.90
-            utterance.pitchMultiplier = 1.04
-        case "Calm":
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.88
-            utterance.pitchMultiplier = 0.96
-        case "Professional":
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.96
-            utterance.pitchMultiplier = 1.0
-        default:
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
-            utterance.pitchMultiplier = 1.02
-        }
-        synthesizer.speak(utterance)
-    }
 }
 
 // MARK: - Bora voice and activation settings
@@ -1380,7 +1534,9 @@ struct BoraAIChatScreen: View {
     @AppStorage("bora.voice.wakeWordEnabled") private var wakeWordEnabled = false
     @State private var showModelSettings = false
     @State private var showVoiceSettings = false
-    @State private var synthesizer = AVSpeechSynthesizer()
+    @StateObject private var speaker = BoraSpeechSpeaker()
+    @State private var sendTask: Task<Void, Never>?
+    @State private var isScreenVisible = false
     @FocusState private var inputFocused: Bool
 
     private let suggestions = ["Plan my budget", "Analyze my spending", "Save more money", "Clear my debts"]
@@ -1413,16 +1569,20 @@ struct BoraAIChatScreen: View {
                 Button {
                     UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                     AudioServicesPlaySystemSound(1104)
-                    if speech.isListening {
-
+                    if speech.isListening || speech.isRequestingPermissions {
                         speech.stop()
                         mode = .idle
                     } else {
-
+                        speech.errorMessage = nil
                         mode = .listening
                         speech.start(language: language) { text in
-                            draft = text
-                            send(text)
+                            let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !clean.isEmpty {
+                                draft = clean
+                                send(clean)
+                            } else if mode == .listening {
+                                mode = .idle
+                            }
                         }
                     }
                 } label: {
@@ -1540,16 +1700,21 @@ struct BoraAIChatScreen: View {
                     .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
                     .onSubmit { sendDraft() }
                 Button {
-
-                    if speech.isListening {
+                    if speech.isListening || speech.isRequestingPermissions {
                         speech.stop()
                         mode = .idle
                     } else {
                         inputFocused = false
+                        speech.errorMessage = nil
                         mode = .listening
                         speech.start(language: language) { text in
-                            draft = text
-                            send(text)
+                            let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !clean.isEmpty {
+                                draft = clean
+                                send(clean)
+                            } else if mode == .listening {
+                                mode = .idle
+                            }
                         }
                     }
                 } label: {
@@ -1577,11 +1742,16 @@ struct BoraAIChatScreen: View {
         .navigationTitle("Bora AI")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            isScreenVisible = true
             loadHistory()
         }
         .onDisappear {
+            isScreenVisible = false
+            sendTask?.cancel()
+            sendTask = nil
             speech.stop()
-            synthesizer.stopSpeaking(at: .immediate)
+            speaker.stop()
+            mode = .idle
         }
         .sheet(isPresented: $showModelSettings) {
             NavigationStack {
@@ -1619,9 +1789,11 @@ struct BoraAIChatScreen: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                sendTask?.cancel()
+                sendTask = nil
                 speech.stop()
-                synthesizer.stopSpeaking(at: .immediate)
-                if mode == .listening { mode = .idle }
+                speaker.stop()
+                mode = .idle
             }
         }
         .onChange(of: speech.isListening) { _, listening in
@@ -1650,7 +1822,8 @@ struct BoraAIChatScreen: View {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         AudioServicesPlaySystemSound(1104)
 
-        Task {
+        sendTask?.cancel()
+        sendTask = Task { @MainActor in
             let answer: String
             let lower = question.lowercased()
             if lower.hasPrefix("remember ") || lower.hasPrefix("remember that ") {
@@ -1673,14 +1846,14 @@ struct BoraAIChatScreen: View {
                 answer = localFinanceAnswer(for: question)
             }
 
+            guard !Task.isCancelled, isScreenVisible, scenePhase == .active else { return }
             appendLine(role: "assistant", text: answer)
             mode = .speaking
-            if voiceEnabled { speak(answer) }
-            let spokenWordCount = answer.split(whereSeparator: { $0.isWhitespace }).count
-            let estimatedSpeechDuration = voiceEnabled
-                ? min(30.0, max(3.0, Double(spokenWordCount) * 0.36))
-                : 0.8
-            try? await Task.sleep(for: .seconds(estimatedSpeechDuration))
+            if voiceEnabled {
+                await speaker.speak(answer, language: language, voiceGender: voiceGender, speakingStyle: speakingStyle)
+            } else {
+                try? await Task.sleep(for: .seconds(0.8))
+            }
             if mode == .speaking { mode = .idle }
         }
     }
@@ -1776,35 +1949,6 @@ struct BoraAIChatScreen: View {
         return "creditcard"
     }
 
-    private func speak(_ text: String) {
-        synthesizer.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: text)
-        let locale = language == "Tamil" ? "ta-IN" : "en-IN"
-        let preferredGender: AVSpeechSynthesisVoiceGender = voiceGender == "Male" ? .male : .female
-        let availableVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == locale }
-        let matchingGender = availableVoices.filter { $0.gender == preferredGender }
-        utterance.voice = matchingGender.first(where: { $0.quality == .premium })
-            ?? matchingGender.first(where: { $0.quality == .enhanced })
-            ?? matchingGender.first
-            ?? availableVoices.first
-            ?? AVSpeechSynthesisVoice(language: locale)
-
-        switch speakingStyle {
-        case "Tamil conversational":
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.90
-            utterance.pitchMultiplier = 1.04
-        case "Calm":
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.88
-            utterance.pitchMultiplier = 0.96
-        case "Professional":
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.96
-            utterance.pitchMultiplier = 1.0
-        default:
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
-            utterance.pitchMultiplier = 1.02
-        }
-        synthesizer.speak(utterance)
-    }
 }
 
 private struct BoraAnimatedOrb: View {
@@ -1931,18 +2075,6 @@ private struct BoraAnimatedOrb: View {
             withAnimation(.linear(duration: 13).repeatForever(autoreverses: false)) { rotates = true }
             withAnimation(.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)) { pulses = true }
         }
-        .onChange(of: mode) { _, newMode in
-            let duration: Double
-            switch newMode {
-            case .thinking: duration = 0.72
-            case .speaking: duration = 0.48
-            case .listening: duration = 0.9
-            case .idle: duration = 2.25
-            }
-            withAnimation(.easeInOut(duration: duration).repeatForever(autoreverses: true)) {
-                pulses.toggle()
-            }
-        }
     }
 }
 
@@ -1958,11 +2090,16 @@ private struct BoraWaveform: View {
                     .fill(LinearGradient(colors: [AppPalette.pink, AppPalette.lavender, Color(hex: 0x49CFFF)],
                                          startPoint: .top, endPoint: .bottom))
                     .frame(width: 3, height: active ? (animate ? height : max(3, height * 0.32)) : 3)
-                    .animation(.easeInOut(duration: 0.28 + Double(index % 4) * 0.08).repeatForever(autoreverses: true)
-                        .delay(Double(index) * 0.035), value: animate)
+                    .animation(
+                        active
+                            ? .easeInOut(duration: 0.28 + Double(index % 4) * 0.08).repeatForever(autoreverses: true)
+                                .delay(Double(index) * 0.035)
+                            : .easeOut(duration: 0.2),
+                        value: animate
+                    )
             }
         }
-        .onAppear { animate = true }
+        .onAppear { animate = active }
         .onChange(of: active) { _, value in animate = value }
     }
 }
@@ -1983,7 +2120,8 @@ struct DashboardCustomizationSheet: View {
         ("assistants", "AI assistants", "sparkles"),
         ("fixed", "Fixed commitments", "calendar"),
         ("monthlyOut", "Monthly out", "chart.pie"),
-        ("budgetBalance", "Budget balance", "wallet.pass")
+        ("budgetBalance", "Budget balance", "wallet.pass"),
+        ("insights", "Insights", "lightbulb")
     ]
 
     var body: some View {
@@ -2017,7 +2155,7 @@ struct DashboardCustomizationSheet: View {
             ScrollView {
                 VStack(spacing: 9) {
                     if tab == "Layout" {
-                        ForEach(Array(order.enumerated()), id: \.offset) { index, key in
+                        ForEach(Array(order.enumerated()), id: \.element) { index, key in
                             let item = sectionInfo(key)
                             HStack(spacing: 10) {
                                 Image(systemName: item.2).foregroundStyle(AppPalette.lavender).frame(width: 28)
