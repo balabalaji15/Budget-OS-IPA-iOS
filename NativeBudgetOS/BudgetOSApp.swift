@@ -832,6 +832,7 @@ private struct QuickAddIconRail: View {
                             Text(items[index].0)
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                                 .foregroundStyle(AppPalette.text)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 8)
                                 .background(.ultraThinMaterial, in: Capsule())
@@ -2894,10 +2895,10 @@ struct BudgetOSRootView: View {
                                 quickActionHasMoved = false
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             }
-                            if abs(drag.translation.height) > 12 {
+                            if abs(drag.translation.height) > 8 {
                                 quickActionHasMoved = true
                             }
-                            let index = Int(round(4 + (drag.translation.height + 95) / 53))
+                            let index = Int(round(4.0 + (drag.translation.height + 57.0) / 53.0))
                             quickActionSelectedIndex = min(max(index, 0), 4)
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                                 quickActionPressing = true
@@ -2909,10 +2910,15 @@ struct BudgetOSRootView: View {
                                 quickActionHasMoved = false
                                 return
                             }
-                            let index = min(max(Int(round(4 + (drag.translation.height + 95) / 53)), 0), 4)
+                            let moved = quickActionHasMoved || abs(drag.translation.height) > 8
+                            let index = min(max(Int(round(4.0 + (drag.translation.height + 57.0) / 53.0)), 0), 4)
                             quickActionPressing = false
                             quickActionHasMoved = false
-                            openQuickAction(index)
+                            if moved {
+                                openQuickAction(index)
+                            } else {
+                                onQuickAdd()
+                            }
                         }
                 )
                 .accessibilityLabel("Hold and drag upward to choose an action.")
@@ -3272,64 +3278,68 @@ struct DashboardScreen: View {
             ? min(0.84, max(0.18, remaining / store.monthlyIncome))
             : 0.34
         let shouldAnimate = store.animationsEnabled && !reduceMotion
+        let isEmber = AppPalette.isEmberTheme
         return ZStack {
             RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [
-                        Color(hex: 0x12264C).opacity(0.84),
-                        Color(hex: 0x20184B).opacity(0.82),
-                        Color(hex: 0x3D1446).opacity(0.85)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
+            if isEmber {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: AppPalette.heroGradient,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+                    .opacity(0.92)
 
-            // Animated faded Blue + Purple + Pink aurora flow inside Remaining Balance card
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
-                let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 0.4
-                GeometryReader { proxy in
-                    ZStack {
-                        Ellipse()
-                            .fill(Color(hex: 0x229CFF).opacity(0.46))
-                            .frame(width: proxy.size.width * 0.72, height: proxy.size.height * 0.96)
-                            .blur(radius: 44)
-                            .offset(
-                                x: -proxy.size.width * 0.28 + CGFloat(sin(t * 0.55)) * 34,
-                                y: CGFloat(cos(t * 0.48)) * 22
-                            )
-                        Ellipse()
-                            .fill(Color(hex: 0x743CFF).opacity(0.50))
-                            .frame(width: proxy.size.width * 0.78, height: proxy.size.height * 1.02)
-                            .blur(radius: 48)
-                            .offset(
-                                x: CGFloat(cos(t * 0.44 + 1.2)) * 36,
-                                y: -12 + CGFloat(sin(t * 0.52 + 0.8)) * 20
-                            )
-                        Ellipse()
-                            .fill(Color(hex: 0xEC44D2).opacity(0.45))
-                            .frame(width: proxy.size.width * 0.68, height: proxy.size.height * 0.94)
-                            .blur(radius: 44)
-                            .offset(
-                                x: proxy.size.width * 0.28 + CGFloat(sin(t * 0.50 + 2.4)) * 32,
-                                y: 14 + CGFloat(cos(t * 0.46 + 1.9)) * 20
-                            )
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
+                    let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 0.4
+                    GeometryReader { proxy in
+                        ZStack {
+                            Ellipse()
+                                .fill(Color(hex: 0xFF6A2B).opacity(0.42))
+                                .frame(width: proxy.size.width * 0.74, height: proxy.size.height * 0.96)
+                                .blur(radius: 44)
+                                .offset(
+                                    x: -proxy.size.width * 0.24 + CGFloat(sin(t * 0.52)) * 30,
+                                    y: CGFloat(cos(t * 0.45)) * 20
+                                )
+                            Ellipse()
+                                .fill(Color(hex: 0xFFC845).opacity(0.32))
+                                .frame(width: proxy.size.width * 0.68, height: proxy.size.height * 0.92)
+                                .blur(radius: 46)
+                                .offset(
+                                    x: proxy.size.width * 0.24 + CGFloat(cos(t * 0.46 + 1.4)) * 28,
+                                    y: 12 + CGFloat(sin(t * 0.50 + 1.0)) * 18
+                                )
+                        }
+                        .drawingGroup()
                     }
-                    .drawingGroup()
                 }
-            }
 
-            LiquidWaterFillView(
-                fillRatio: waveFill,
-                primaryColor: Color(hex: 0x26C8F5),
-                secondaryColor: Color(hex: 0xEA43D5),
-                amplitude: 5.0,
-                enabled: store.animationsEnabled
-            )
-            .opacity(0.28)
-            BoraCardAmbientVoice()
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .allowsHitTesting(false)
+                LiquidWaterFillView(
+                    fillRatio: waveFill,
+                    primaryColor: Color(hex: 0xFF6A2B),
+                    secondaryColor: Color(hex: 0xFFC845),
+                    amplitude: 4.5,
+                    enabled: store.animationsEnabled
+                )
+                .opacity(0.26)
+            } else {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: AppPalette.heroGradient,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+
+                LiquidWaterFillView(
+                    fillRatio: waveFill,
+                    primaryColor: AppPalette.purple,
+                    secondaryColor: AppPalette.accentSecondary,
+                    amplitude: 4.5,
+                    enabled: store.animationsEnabled
+                )
+                .opacity(0.24)
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }

@@ -566,24 +566,27 @@ struct NativeCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let isLight = AppPalette.isLightTheme
         let isPureBlack = AppPalette.isPureBlackTheme
+        let isEmber = AppPalette.isEmberTheme
         content
             .background {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isLight ? Color.white.opacity(0.92) : (isPureBlack ? Color(hex: 0x08090D) : Color(hex: 0x17131F)))
+                    .fill(isLight ? Color.white.opacity(0.92) : (isEmber ? Color(hex: 0x16121A) : (isPureBlack ? Color(hex: 0x08090D) : Color(hex: 0x17131F))))
                     .overlay {
-                        if isLight {
+                        if isLight || isEmber {
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
                                 .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .opacity(0.72)
+                                .opacity(isLight ? 0.72 : 0.92)
                         }
                     }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(
-                        isLight
-                            ? AppPalette.stroke.opacity(0.85)
-                            : Color.white.opacity(isPureBlack ? 0.08 : 0.10),
+                        isEmber
+                            ? Color(hex: 0xFF6A2B).opacity(isLight ? 0.24 : 0.22)
+                            : (isLight
+                                ? AppPalette.stroke.opacity(0.85)
+                                : Color.white.opacity(isPureBlack ? 0.08 : 0.10)),
                         lineWidth: 1
                     )
             }
