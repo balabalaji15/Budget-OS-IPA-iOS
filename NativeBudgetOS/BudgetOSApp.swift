@@ -2432,6 +2432,175 @@ struct BudgetOSRootView: View {
     }
 
     var body: some View {
+        rootWithPresentations
+            .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
+                store.reloadFromPersistence(markPendingSync: true)
+                if let latestType = store.entries.last?["type"] as? String {
+                    let settings = store.db["settings"] as? [String: Any] ?? [:]
+                    BoraNotificationCenter.shared.playTransactionSound(type: latestType, settings: settings)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
+                guard drive.isSignedIn else { return }
+                Task { await syncFromCloudIfEnabled() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
+                if let id = notification.object as? String {
+                    sheet = .editEntry(id)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditLoan)) { notification in
+                if let id = notification.object as? String {
+                    sheet = .editLoan(id)
+                }
+            }
+            .onAppear {
+                if store.themeMode == "system" {
+                    store.setSystemColorScheme(systemColorScheme)
+                }
+                guard !didApplyInitialLock else { return }
+                didApplyInitialLock = true
+                if store.appLockEnabled { isLocked = true }
+            }
+            .onChange(of: systemColorScheme) { _, scheme in
+                if store.themeMode == "system" {
+                    store.setSystemColorScheme(scheme)
+                }
+            }
+            .onChange(of: store.themeMode) { _, mode in
+                if mode == "system" {
+                    store.setSystemColorScheme(systemColorScheme)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background {
+                    enteredBackground = true
+                    changeSyncTask?.cancel()
+                    changeSyncTask = nil
+                } else if phase == .active {
+                    store.reloadFromPersistence(markPendingSync: false)
+                    store.processDueScheduledEntries()
+                    let latestSettings = store.db["settings"] as? [String: Any] ?? [:]
+                    BoraNotificationCenter.shared.refreshAll(
+                        settings: latestSettings,
+                        categories: store.categories,
+                        recurring: store.recurring
+                    )
+                    if enteredBackground && store.appLockEnabled { isLocked = true }
+                    enteredBackground = false
+                }
+            }
+            .onChange(of: store.syncRevision) { _, _ in
+                let settings = store.db["settings"] as? [String: Any] ?? [:]
+                guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
+                UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
+                changeSyncTask?.cancel()
+                guard drive.isSignedIn else { return }
+                changeSyncTask = Task {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    guard !Task.isCancelled else { return }
+                    await drive.backup(store: store)
+                }
+            }
+            .onChange(of: drive.isSignedIn) { _, connected in
+                guard connected else { return }
+                Task {
+                    await Task.yield()
+                    await syncFromCloudIfEnabled()
+                }
+            }
+            .onChange(of: tab) { _, newTab in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
+                    if tab == newTab { previousTab = newTab }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var rootWithPresentations: some View {
+        mainStageView
+            .sheet(item: $sheet) { item in
+                NativeFormSheet(kind: item)
+                    .environmentObject(store)
+                    .environmentObject(drive)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(28)
+                    .presentationBackground(AppPalette.background)
+            }
+            .sheet(isPresented: $showMore) {
+                MoreFeaturesScreen(
+                    onOpen: open,
+                    onImport: { showingImporter = true },
+                    onExport: {
+                        backupDocument = BudgetBackupDocument(data: store.backupData() ?? Data())
+                        showingExporter = true
+                    }
+                )
+                .environmentObject(store)
+                .environmentObject(drive)
+                .preferredColorScheme(store.preferredColorScheme)
+                .presentationDetents([.large])
+            }
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get()
+                    let data = try readImportedBackup(from: url)
+                    try store.restore(data)
+                    store.alertMessage = "BORA backup imported successfully."
+                } catch {
+                    store.alertMessage = "Import failed: \(error.localizedDescription)"
+                }
+                store.showingAlert = true
+            }
+            .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in
+                backupDocument = nil
+            }
+            .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
+            .overlay {
+                if showLaunchSplash {
+                    BudgetOSSplashScreen()
+                        .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                        .zIndex(10)
+                }
+            }
+            .task {
+                try? await Task.sleep(for: .seconds(2.10))
+                withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
+                if drive.isSignedIn {
+                    await syncFromCloudIfEnabled()
+                }
+            }
+            .overlay {
+                if isLocked {
+                    lockScreenOverlay
+                }
+            }
+    }
+
+    private var lockScreenOverlay: some View {
+        ZStack {
+            AppPalette.background.ignoresSafeArea()
+            VStack(spacing: 14) {
+                Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                Text("BORA is locked").font(.system(size: 22, weight: .bold))
+                Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                Button {
+                    authenticateToUnlock()
+                } label: {
+                    Label("Unlock with Face ID or Passcode", systemImage: "lock.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                }
+                .buttonStyle(.borderedProminent).tint(AppPalette.purple)
+            }.padding(24)
+        }
+    }
+
+    @ViewBuilder
+    private var mainStageView: some View {
         Group {
             let _ = store.themeRevision
             if store.onboardingComplete {
@@ -2620,170 +2789,6 @@ struct BudgetOSRootView: View {
                 OnboardingFlowScreen()
                     .environmentObject(store)
                     .environmentObject(drive)
-            }
-        }
-        .sheet(item: $sheet) { item in
-            NativeFormSheet(kind: item)
-                .environmentObject(store)
-                .environmentObject(drive)
-                .preferredColorScheme(store.preferredColorScheme)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(28)
-                .presentationBackground(AppPalette.background)
-        }
-        .sheet(isPresented: $showMore) {
-            MoreFeaturesScreen(
-                onOpen: open,
-                onImport: { showingImporter = true },
-                onExport: {
-                    backupDocument = BudgetBackupDocument(data: store.backupData() ?? Data())
-                    showingExporter = true
-                }
-            )
-            .environmentObject(store)
-            .environmentObject(drive)
-            .preferredColorScheme(store.preferredColorScheme)
-            .presentationDetents([.large])
-        }
-        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
-            do {
-                let url = try result.get()
-                let data = try readImportedBackup(from: url)
-                try store.restore(data)
-                store.alertMessage = "BORA backup imported successfully."
-            } catch {
-                store.alertMessage = "Import failed: \(error.localizedDescription)"
-            }
-            store.showingAlert = true
-        }
-        .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in
-            backupDocument = nil
-        }
-        .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
-        .overlay {
-            if showLaunchSplash {
-                BudgetOSSplashScreen()
-                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
-                    .zIndex(10)
-            }
-        }
-        .task {
-            try? await Task.sleep(for: .seconds(2.10))
-            withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
-            if drive.isSignedIn {
-                await syncFromCloudIfEnabled()
-            }
-        }
-        .overlay {
-            EmptyView()
-        }
-        .overlay {
-            if isLocked {
-                ZStack {
-                    AppPalette.background.ignoresSafeArea()
-                    VStack(spacing: 14) {
-                        Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
-                            .clipShape(RoundedRectangle(cornerRadius: 22))
-                        Text("BORA is locked").font(.system(size: 22, weight: .bold))
-                        Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                        Button {
-                            authenticateToUnlock()
-                        } label: {
-                            Label("Unlock with Face ID or Passcode", systemImage: "lock.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 13)
-                        }
-                        .buttonStyle(.borderedProminent).tint(AppPalette.purple)
-                    }.padding(24)
-                }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
-            store.reloadFromPersistence(markPendingSync: true)
-            if let latestType = store.entries.last?["type"] as? String {
-                let settings = store.db["settings"] as? [String: Any] ?? [:]
-                BoraNotificationCenter.shared.playTransactionSound(type: latestType, settings: settings)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
-            guard drive.isSignedIn else { return }
-            Task { await syncFromCloudIfEnabled() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.reloadFromPersistence(markPendingSync: false) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
-            if let id = notification.object as? String {
-                sheet = .editEntry(id)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditLoan)) { notification in
-            if let id = notification.object as? String {
-                sheet = .editLoan(id)
-            }
-        }
-        .onAppear {
-            if store.themeMode == "system" {
-                store.setSystemColorScheme(systemColorScheme)
-            }
-            guard !didApplyInitialLock else { return }
-            didApplyInitialLock = true
-            if store.appLockEnabled { isLocked = true }
-        }
-        .onChange(of: systemColorScheme) { _, scheme in
-            if store.themeMode == "system" {
-                store.setSystemColorScheme(scheme)
-            }
-        }
-        .onChange(of: store.themeMode) { _, mode in
-            if mode == "system" {
-                store.setSystemColorScheme(systemColorScheme)
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // Face ID / passcode presentation can make the scene inactive.
-            // Only relock after the app genuinely entered the background.
-            if phase == .background {
-                enteredBackground = true
-                changeSyncTask?.cancel()
-                changeSyncTask = nil
-            } else if phase == .active {
-                store.processDueScheduledEntries()
-                let latestSettings = store.db["settings"] as? [String: Any] ?? [:]
-                BoraNotificationCenter.shared.refreshAll(
-                    settings: latestSettings,
-                    categories: store.categories,
-                    recurring: store.recurring
-                )
-                if enteredBackground && store.appLockEnabled { isLocked = true }
-                enteredBackground = false
-            }
-        }
-        .onChange(of: store.syncRevision) { _, _ in
-            let settings = store.db["settings"] as? [String: Any] ?? [:]
-            guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
-            UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
-            changeSyncTask?.cancel()
-            guard drive.isSignedIn else { return }
-            changeSyncTask = Task {
-                try? await Task.sleep(for: .milliseconds(800))
-                guard !Task.isCancelled else { return }
-                await drive.backup(store: store)
-            }
-        }
-        .onChange(of: drive.isSignedIn) { _, connected in
-            guard connected else { return }
-            Task {
-                // Let the interactive sign-in/Keychain restore finish before starting Drive sync.
-                await Task.yield()
-                await syncFromCloudIfEnabled()
-            }
-        }
-        .onChange(of: tab) { _, newTab in
-            // Keep the outgoing screen mounted until the directional spring slide finishes.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
-                if tab == newTab { previousTab = newTab }
             }
         }
     }
@@ -4373,7 +4378,6 @@ struct BudgetScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Top Spending Categories", systemImage: "chart.bar.fill").font(.system(size: 14, weight: .bold))
             ForEach(Array(rows.sorted { spent(for: $0) > spent(for: $1) }.prefix(3).enumerated()), id: \.offset) { _, item in
-                let budget = store.budgetAmount(for: item)
                 let total = spent(for: item)
                 HStack(spacing: 7) {
                     Text((item["icon"] as? String) ?? "•").frame(width: 26)
@@ -6056,6 +6060,175 @@ struct NativeFormSheet: View {
     }
 
     var body: some View {
+        rootWithPresentations
+            .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
+                store.reloadFromPersistence(markPendingSync: true)
+                if let latestType = store.entries.last?["type"] as? String {
+                    let settings = store.db["settings"] as? [String: Any] ?? [:]
+                    BoraNotificationCenter.shared.playTransactionSound(type: latestType, settings: settings)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
+                guard drive.isSignedIn else { return }
+                Task { await syncFromCloudIfEnabled() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
+                if let id = notification.object as? String {
+                    sheet = .editEntry(id)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditLoan)) { notification in
+                if let id = notification.object as? String {
+                    sheet = .editLoan(id)
+                }
+            }
+            .onAppear {
+                if store.themeMode == "system" {
+                    store.setSystemColorScheme(systemColorScheme)
+                }
+                guard !didApplyInitialLock else { return }
+                didApplyInitialLock = true
+                if store.appLockEnabled { isLocked = true }
+            }
+            .onChange(of: systemColorScheme) { _, scheme in
+                if store.themeMode == "system" {
+                    store.setSystemColorScheme(scheme)
+                }
+            }
+            .onChange(of: store.themeMode) { _, mode in
+                if mode == "system" {
+                    store.setSystemColorScheme(systemColorScheme)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background {
+                    enteredBackground = true
+                    changeSyncTask?.cancel()
+                    changeSyncTask = nil
+                } else if phase == .active {
+                    store.reloadFromPersistence(markPendingSync: false)
+                    store.processDueScheduledEntries()
+                    let latestSettings = store.db["settings"] as? [String: Any] ?? [:]
+                    BoraNotificationCenter.shared.refreshAll(
+                        settings: latestSettings,
+                        categories: store.categories,
+                        recurring: store.recurring
+                    )
+                    if enteredBackground && store.appLockEnabled { isLocked = true }
+                    enteredBackground = false
+                }
+            }
+            .onChange(of: store.syncRevision) { _, _ in
+                let settings = store.db["settings"] as? [String: Any] ?? [:]
+                guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
+                UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
+                changeSyncTask?.cancel()
+                guard drive.isSignedIn else { return }
+                changeSyncTask = Task {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    guard !Task.isCancelled else { return }
+                    await drive.backup(store: store)
+                }
+            }
+            .onChange(of: drive.isSignedIn) { _, connected in
+                guard connected else { return }
+                Task {
+                    await Task.yield()
+                    await syncFromCloudIfEnabled()
+                }
+            }
+            .onChange(of: tab) { _, newTab in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
+                    if tab == newTab { previousTab = newTab }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var rootWithPresentations: some View {
+        mainStageView
+            .sheet(item: $sheet) { item in
+                NativeFormSheet(kind: item)
+                    .environmentObject(store)
+                    .environmentObject(drive)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(28)
+                    .presentationBackground(AppPalette.background)
+            }
+            .sheet(isPresented: $showMore) {
+                MoreFeaturesScreen(
+                    onOpen: open,
+                    onImport: { showingImporter = true },
+                    onExport: {
+                        backupDocument = BudgetBackupDocument(data: store.backupData() ?? Data())
+                        showingExporter = true
+                    }
+                )
+                .environmentObject(store)
+                .environmentObject(drive)
+                .preferredColorScheme(store.preferredColorScheme)
+                .presentationDetents([.large])
+            }
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get()
+                    let data = try readImportedBackup(from: url)
+                    try store.restore(data)
+                    store.alertMessage = "BORA backup imported successfully."
+                } catch {
+                    store.alertMessage = "Import failed: \(error.localizedDescription)"
+                }
+                store.showingAlert = true
+            }
+            .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in
+                backupDocument = nil
+            }
+            .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
+            .overlay {
+                if showLaunchSplash {
+                    BudgetOSSplashScreen()
+                        .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                        .zIndex(10)
+                }
+            }
+            .task {
+                try? await Task.sleep(for: .seconds(2.10))
+                withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
+                if drive.isSignedIn {
+                    await syncFromCloudIfEnabled()
+                }
+            }
+            .overlay {
+                if isLocked {
+                    lockScreenOverlay
+                }
+            }
+    }
+
+    private var lockScreenOverlay: some View {
+        ZStack {
+            AppPalette.background.ignoresSafeArea()
+            VStack(spacing: 14) {
+                Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                Text("BORA is locked").font(.system(size: 22, weight: .bold))
+                Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                Button {
+                    authenticateToUnlock()
+                } label: {
+                    Label("Unlock with Face ID or Passcode", systemImage: "lock.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                }
+                .buttonStyle(.borderedProminent).tint(AppPalette.purple)
+            }.padding(24)
+        }
+    }
+
+    @ViewBuilder
+    private var mainStageView: some View {
         Group {
             switch kind {
             case .transaction, .income, .expense:
@@ -7369,6 +7542,175 @@ struct DestinationDetailScreen: View {
     @State private var goalToFundID: String?
     @State private var goalFundAmount = ""
     var body: some View {
+        rootWithPresentations
+            .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
+                store.reloadFromPersistence(markPendingSync: true)
+                if let latestType = store.entries.last?["type"] as? String {
+                    let settings = store.db["settings"] as? [String: Any] ?? [:]
+                    BoraNotificationCenter.shared.playTransactionSound(type: latestType, settings: settings)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
+                guard drive.isSignedIn else { return }
+                Task { await syncFromCloudIfEnabled() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
+                if let id = notification.object as? String {
+                    sheet = .editEntry(id)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditLoan)) { notification in
+                if let id = notification.object as? String {
+                    sheet = .editLoan(id)
+                }
+            }
+            .onAppear {
+                if store.themeMode == "system" {
+                    store.setSystemColorScheme(systemColorScheme)
+                }
+                guard !didApplyInitialLock else { return }
+                didApplyInitialLock = true
+                if store.appLockEnabled { isLocked = true }
+            }
+            .onChange(of: systemColorScheme) { _, scheme in
+                if store.themeMode == "system" {
+                    store.setSystemColorScheme(scheme)
+                }
+            }
+            .onChange(of: store.themeMode) { _, mode in
+                if mode == "system" {
+                    store.setSystemColorScheme(systemColorScheme)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background {
+                    enteredBackground = true
+                    changeSyncTask?.cancel()
+                    changeSyncTask = nil
+                } else if phase == .active {
+                    store.reloadFromPersistence(markPendingSync: false)
+                    store.processDueScheduledEntries()
+                    let latestSettings = store.db["settings"] as? [String: Any] ?? [:]
+                    BoraNotificationCenter.shared.refreshAll(
+                        settings: latestSettings,
+                        categories: store.categories,
+                        recurring: store.recurring
+                    )
+                    if enteredBackground && store.appLockEnabled { isLocked = true }
+                    enteredBackground = false
+                }
+            }
+            .onChange(of: store.syncRevision) { _, _ in
+                let settings = store.db["settings"] as? [String: Any] ?? [:]
+                guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
+                UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
+                changeSyncTask?.cancel()
+                guard drive.isSignedIn else { return }
+                changeSyncTask = Task {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    guard !Task.isCancelled else { return }
+                    await drive.backup(store: store)
+                }
+            }
+            .onChange(of: drive.isSignedIn) { _, connected in
+                guard connected else { return }
+                Task {
+                    await Task.yield()
+                    await syncFromCloudIfEnabled()
+                }
+            }
+            .onChange(of: tab) { _, newTab in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
+                    if tab == newTab { previousTab = newTab }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var rootWithPresentations: some View {
+        mainStageView
+            .sheet(item: $sheet) { item in
+                NativeFormSheet(kind: item)
+                    .environmentObject(store)
+                    .environmentObject(drive)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(28)
+                    .presentationBackground(AppPalette.background)
+            }
+            .sheet(isPresented: $showMore) {
+                MoreFeaturesScreen(
+                    onOpen: open,
+                    onImport: { showingImporter = true },
+                    onExport: {
+                        backupDocument = BudgetBackupDocument(data: store.backupData() ?? Data())
+                        showingExporter = true
+                    }
+                )
+                .environmentObject(store)
+                .environmentObject(drive)
+                .preferredColorScheme(store.preferredColorScheme)
+                .presentationDetents([.large])
+            }
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get()
+                    let data = try readImportedBackup(from: url)
+                    try store.restore(data)
+                    store.alertMessage = "BORA backup imported successfully."
+                } catch {
+                    store.alertMessage = "Import failed: \(error.localizedDescription)"
+                }
+                store.showingAlert = true
+            }
+            .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in
+                backupDocument = nil
+            }
+            .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
+            .overlay {
+                if showLaunchSplash {
+                    BudgetOSSplashScreen()
+                        .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                        .zIndex(10)
+                }
+            }
+            .task {
+                try? await Task.sleep(for: .seconds(2.10))
+                withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
+                if drive.isSignedIn {
+                    await syncFromCloudIfEnabled()
+                }
+            }
+            .overlay {
+                if isLocked {
+                    lockScreenOverlay
+                }
+            }
+    }
+
+    private var lockScreenOverlay: some View {
+        ZStack {
+            AppPalette.background.ignoresSafeArea()
+            VStack(spacing: 14) {
+                Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                Text("BORA is locked").font(.system(size: 22, weight: .bold))
+                Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                Button {
+                    authenticateToUnlock()
+                } label: {
+                    Label("Unlock with Face ID or Passcode", systemImage: "lock.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                }
+                .buttonStyle(.borderedProminent).tint(AppPalette.purple)
+            }.padding(24)
+        }
+    }
+
+    @ViewBuilder
+    private var mainStageView: some View {
         Group {
             switch destination {
             case .home, .budget, .spending, .netWorth: Text("Open this section from the main navigation.")

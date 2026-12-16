@@ -927,11 +927,13 @@ struct BoraCardAmbientVoice: View {
         }
             .onAppear {
             isDashboardVisible = true
-            overlayState.dismissHandler = { [weak speech, weak speaker] in
+            let speechCapture = speech
+            let speechSpeaker = speaker
+            overlayState.dismissHandler = { [weak speechCapture, weak speechSpeaker] in
                 listeningGeneration += 1
                 interactionGeneration += 1
-                speech?.stop()
-                speaker?.stop()
+                speechCapture?.stop()
+                speechSpeaker?.stop()
                 wakePhraseDetected = false
                 isActive = false
                 if wakeWordEnabled && isDashboardVisible && scenePhase == .active && overlayState.isViewingRootTabs {
