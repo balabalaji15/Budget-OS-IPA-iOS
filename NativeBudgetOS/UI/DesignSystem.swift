@@ -598,6 +598,7 @@ struct BoraGlassModifier<S: Shape>: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             if interactive {
                 content.glassEffect(.regular.tint(tint).interactive(), in: shape)
@@ -607,6 +608,31 @@ struct BoraGlassModifier<S: Shape>: ViewModifier {
         } else {
             content.background(.ultraThinMaterial, in: shape)
         }
+        #else
+        content.background(.ultraThinMaterial, in: shape)
+        #endif
+    }
+}
+
+struct BoraGlassEffectContainer<Content: View>: View {
+    let spacing: CGFloat
+    let content: () -> Content
+
+    init(spacing: CGFloat = 10, @ViewBuilder content: @escaping () -> Content) {
+        self.spacing = spacing
+        self.content = content
+    }
+
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content() }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 }
 

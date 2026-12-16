@@ -754,7 +754,7 @@ struct QuickAddMenuScreen: View {
                     .frame(maxWidth: .infinity).frame(height: 48)
                     .background(AppPalette.card.opacity(0.8), in: Capsule())
                     .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.1)).interactive(), in: Capsule())
+                    .boraGlass(tint: AppPalette.purple.opacity(0.1), interactive: true, in: Capsule())
             }.buttonStyle(.plain)
             Spacer(minLength: 0)
         }
@@ -804,7 +804,7 @@ struct QuickAddMenuScreen: View {
             .padding(9)
             .background(AppPalette.card.opacity(0.76), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
-            .glassEffect(.regular.tint(tint.opacity(0.12)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .boraGlass(tint: tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }.buttonStyle(.plain)
     }
 }
@@ -823,7 +823,7 @@ private struct QuickAddIconRail: View {
     ]
 
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
+        BoraGlassEffectContainer(spacing: 10) {
             VStack(alignment: .trailing, spacing: 7) {
                 ForEach(items.indices, id: \.self) { index in
                     HStack(spacing: 9) {
@@ -835,7 +835,7 @@ private struct QuickAddIconRail: View {
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 8)
                                 .background(.ultraThinMaterial, in: Capsule())
-                                .glassEffect(.regular.tint(items[index].2.opacity(0.12)), in: Capsule())
+                                .boraGlass(tint: items[index].2.opacity(0.12), in: Capsule())
                                 .transition(.move(edge: .leading).combined(with: .opacity))
                         }
                         Image(systemName: items[index].1)
@@ -843,10 +843,7 @@ private struct QuickAddIconRail: View {
                             .foregroundStyle(items[index].2)
                             .frame(width: 46, height: 46)
                             .background(.ultraThinMaterial, in: Circle())
-                            .glassEffect(
-                                .regular.tint(items[index].2.opacity(index == selectedIndex ? 0.24 : 0.10)).interactive(),
-                                in: Circle()
-                            )
+                            .boraGlass(tint: items[index].2.opacity(index == selectedIndex ? 0.24 : 0.10), interactive: true, in: Circle())
                             .scaleEffect(index == selectedIndex ? 1.12 : 1)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -872,7 +869,7 @@ struct QuickAddFloatingMenu: View {
     ]
 
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
+        BoraGlassEffectContainer(spacing: 10) {
             VStack(alignment: .trailing, spacing: 7) {
                 ForEach(items.indices, id: \.self) { index in
                     let item = items[index]
@@ -892,7 +889,7 @@ struct QuickAddFloatingMenu: View {
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 8)
                                     .background(.ultraThinMaterial, in: Capsule())
-                                    .glassEffect(.regular.tint(item.2.opacity(0.12)), in: Capsule())
+                                    .boraGlass(tint: item.2.opacity(0.12), in: Capsule())
                                     .transition(.move(edge: .trailing).combined(with: .opacity))
                             }
                             Image(systemName: item.1)
@@ -900,7 +897,7 @@ struct QuickAddFloatingMenu: View {
                                 .foregroundStyle(item.2)
                                 .frame(width: 46, height: 46)
                                 .background(.ultraThinMaterial, in: Circle())
-                                .glassEffect(.regular.tint(item.2.opacity(selectedIndex == index ? 0.24 : 0.10)).interactive(), in: Circle())
+                                .boraGlass(tint: item.2.opacity(selectedIndex == index ? 0.24 : 0.10), interactive: true, in: Circle())
                                 .scaleEffect(selectedIndex == index ? 1.12 : 1)
                         }
                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -2818,7 +2815,7 @@ struct BudgetOSRootView: View {
     }
 
     private var bottomDock: some View {
-        GlassEffectContainer(spacing: 18) {
+        BoraGlassEffectContainer(spacing: 18) {
             HStack(spacing: 11) {
                 GeometryReader { geometry in
                     HStack(spacing: 2) {
@@ -2833,7 +2830,7 @@ struct BudgetOSRootView: View {
                     .overlay {
                         Capsule().stroke(AppPalette.isLightTheme ? AppPalette.stroke.opacity(0.8) : Color.white.opacity(0.10), lineWidth: 1)
                     }
-                    .glassEffect(.regular.tint(AppPalette.isLightTheme ? AppPalette.purple.opacity(0.05) : Color.gray.opacity(0.10)).interactive(), in: Capsule())
+                    .boraGlass(tint: AppPalette.isLightTheme ? AppPalette.purple.opacity(0.05) : Color.gray.opacity(0.10), interactive: true, in: Capsule())
                     .shadow(color: AppPalette.isLightTheme ? Color.black.opacity(0.08) : .clear, radius: 14, y: 6)
                     .contentShape(Capsule())
                     .simultaneousGesture(
@@ -2873,7 +2870,7 @@ struct BudgetOSRootView: View {
                                 .matchedGeometryEffect(id: "bora.quick.add.liquid.surface", in: quickAddNamespace)
                         }
                         .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
-                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.2)).interactive(), in: Circle())
+                        .boraGlass(tint: AppPalette.purple.opacity(0.2), interactive: true, in: Circle())
                         .overlay(alignment: .bottomTrailing) {
                             if quickActionPressing {
                                 QuickAddIconRail(selectedIndex: quickActionSelectedIndex, showSelectedName: quickActionHasMoved)
@@ -2948,7 +2945,7 @@ struct BudgetOSRootView: View {
                 if tab == value {
                     Capsule()
                         .fill(AppPalette.purple.opacity(0.12))
-                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.18)).interactive(), in: Capsule())
+                        .boraGlass(tint: AppPalette.purple.opacity(0.18), interactive: true, in: Capsule())
                         .matchedGeometryEffect(id: "bora.selected.tab", in: dockNamespace)
                 }
             }
@@ -3009,7 +3006,7 @@ struct BudgetOSRootView: View {
                 }
         }
         .shadow(color: Color(hex: 0x7A35FF).opacity(0.45), radius: 22, y: 8)
-        .glassEffect(.regular.tint(Color(hex: 0x6954FF).opacity(0.16)).interactive(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .boraGlass(tint: Color(hex: 0x6954FF).opacity(0.16), interactive: true, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     private func openQuickAction(_ index: Int) {
@@ -3264,7 +3261,7 @@ struct DashboardScreen: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(AppPalette.card.opacity(0.85), in: Capsule())
             .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
-            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+            .boraGlass(tint: AppPalette.purple.opacity(0.08), in: Capsule())
         }
     }
 
@@ -3376,10 +3373,7 @@ struct DashboardScreen: View {
             .stroke(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.12), .white.opacity(0.48)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
         // A full-card native Liquid Glass layer, matching the selected dock surface.
-        .glassEffect(
-            .regular.tint(Color(hex: 0x8A75FF).opacity(0.12)).interactive(),
-            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-        )
+        .boraGlass(tint: Color(hex: 0x8A75FF).opacity(0.12), interactive: true, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         // Gentle elastic response while the card is held and dragged.
         .scaleEffect(
             x: balanceCardIsPressed ? 1.008 : 1,
@@ -3460,7 +3454,7 @@ struct DashboardScreen: View {
             .padding(.horizontal, 4)
             .background(AppPalette.card.opacity(0.78), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppPalette.stroke, lineWidth: 1))
-            .glassEffect(.regular.tint(tint.opacity(0.09)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .boraGlass(tint: tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }.buttonStyle(.plain)
     }
 
@@ -3493,7 +3487,7 @@ struct DashboardScreen: View {
         }
         .background(AppPalette.card.opacity(0.76), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 21).stroke(AppPalette.stroke, lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .boraGlass(tint: AppPalette.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
     }
 
     private var monthlySpendingCard: some View {
@@ -4076,7 +4070,7 @@ struct BudgetScreen: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(AppPalette.card, in: Capsule())
             .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.7), lineWidth: 1))
-            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+            .boraGlass(tint: AppPalette.purple.opacity(0.08), in: Capsule())
         }
     }
 
@@ -4128,7 +4122,7 @@ struct BudgetScreen: View {
             .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
         }
         .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .boraGlass(tint: AppPalette.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
     }
 
     private func legendLine(_ title: String, _ value: String, _ tint: Color) -> some View {
@@ -4945,7 +4939,7 @@ struct SpendingScreen: View {
                 Label(store.selectedMonth.formatted(.dateTime.month(.abbreviated).year()), systemImage: "calendar")
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppPalette.text)
                     .padding(.horizontal, 12).padding(.vertical, 9).background(AppPalette.card, in: Capsule())
-                    .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+                    .boraGlass(tint: AppPalette.purple.opacity(0.08), in: Capsule())
             }
         }
     }
@@ -4997,7 +4991,7 @@ struct SpendingScreen: View {
             .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
         }
         .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .boraGlass(tint: AppPalette.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
     }
 
     private func summaryLegend(_ title: String, _ value: String, _ tint: Color) -> some View {
@@ -5686,7 +5680,7 @@ struct NetWorthScreen: View {
             .padding(.horizontal, 10).padding(.vertical, 9)
             .background(AppPalette.card, in: Capsule())
             .overlay(Capsule().stroke(AppPalette.stroke.opacity(0.7), lineWidth: 1))
-            .glassEffect(.regular.tint(AppPalette.purple.opacity(0.08)), in: Capsule())
+            .boraGlass(tint: AppPalette.purple.opacity(0.08), in: Capsule())
         }
     }
 
@@ -5729,7 +5723,7 @@ struct NetWorthScreen: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
-        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.14)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .boraGlass(tint: AppPalette.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     private func netWorthLegend(_ title: String, _ amount: String, _ tint: Color) -> some View {
@@ -7171,7 +7165,7 @@ private struct AddNewHoldingSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
                             .background(AppPalette.card.opacity(0.82), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
-                            .glassEffect(.regular.tint(action.tint.opacity(0.08)), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                            .boraGlass(tint: action.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -7617,7 +7611,7 @@ private struct AccountsHoldingsScreen: View {
                     Label("Add New", systemImage: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0xA334E3)], startPoint: .leading, endPoint: .trailing), in: Capsule())
-                        .glassEffect(.regular.tint(AppPalette.purple.opacity(0.12)).interactive(), in: Capsule())
+                        .boraGlass(tint: AppPalette.purple.opacity(0.12), interactive: true, in: Capsule())
                 }.buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Manage – Key Features", systemImage: "gearshape.fill").font(.system(size: 13, weight: .bold))
