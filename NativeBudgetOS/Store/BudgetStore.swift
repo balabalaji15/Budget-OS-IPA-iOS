@@ -182,6 +182,28 @@ final class BudgetStore: ObservableObject {
             )
         }
         .sorted { $0.spent != $1.spent ? $0.spent > $1.spent : $0.budget > $1.budget }
+        let emiItems: [BoraWidgetEMIItem] = loans.compactMap { loan in
+            let emi = number(loan["emi"])
+            let bal = number(loan["balance"] ?? loan["amount"])
+            guard emi > 0 || bal > 0 else { return nil }
+            let name = (loan["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let dueDayRaw = Int(number(loan["dueDay"]))
+            var dueDay = (1...31).contains(dueDayRaw) ? dueDayRaw : 5
+            if dueDayRaw == 0, let startStr = loan["startDate"] as? String,
+               let parsed = BoraDateFormatters.isoDay.date(from: startStr) {
+                dueDay = Calendar.current.component(.day, from: parsed)
+            }
+            return BoraWidgetEMIItem(
+                id: (loan["id"] as? String) ?? (name.isEmpty ? UUID().uuidString : name),
+                name: name.isEmpty ? "Loan EMI" : name,
+                emi: emi,
+                dueDay: dueDay,
+                paidMonths: max(0, Int(number(loan["paid"]))),
+                totalMonths: max(1, Int(number(loan["total"]))),
+                balance: bal
+            )
+        }
+        let totalMonthlyEMI = emiItems.reduce(0.0) { $0 + $1.emi }
         let monthTitle = selectedMonth.formatted(.dateTime.month(.wide).year())
         let snapshot = BoraWidgetSnapshot(
             monthTitle: monthTitle,
@@ -193,6 +215,8 @@ final class BudgetStore: ObservableObject {
             totalBudget: totalBudget,
             netWorth: assetsTotal - liabilitiesTotal,
             topCategories: Array(summaries.prefix(4)),
+            upcomingEMIs: emiItems,
+            totalMonthlyEMI: totalMonthlyEMI,
             updatedAt: Date()
         )
         BoraWidgetSnapshotStore.save(snapshot)

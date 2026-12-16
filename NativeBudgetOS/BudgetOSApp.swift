@@ -2224,90 +2224,85 @@ enum BudgetTab: String, CaseIterable {
 private struct BudgetOSSplashScreen: View {
     private let letters = ["B", "O", "R", "A"]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var logoScale: CGFloat = 0.65
-    @State private var logoOpacity: Double = 0
-    @State private var letterOffsets: [CGFloat] = [34, 34, 34, 34]
-    @State private var letterScales: [CGFloat] = [0.72, 0.72, 0.72, 0.72]
+    @State private var letterOffsets: [CGFloat] = [20, 20, 20, 20]
+    @State private var letterScales: [CGFloat] = [0.88, 0.88, 0.88, 0.88]
     @State private var letterOpacities: [Double] = [0, 0, 0, 0]
     @State private var showTagline = false
-    @State private var glowPulse = false
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(hex: 0x0C091B), Color(hex: 0x1B1038), Color(hex: 0x0A0814)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            Color(hex: 0x07070B).ignoresSafeArea()
+
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                let t = reduceMotion ? 0.4 : timeline.date.timeIntervalSinceReferenceDate
+                GeometryReader { geo in
+                    ZStack {
+                        Ellipse()
+                            .fill(Color(hex: 0x38BDF8).opacity(0.32))
+                            .frame(width: geo.size.width * 0.78, height: geo.size.width * 0.78)
+                            .blur(radius: 74)
+                            .offset(
+                                x: -geo.size.width * 0.18 + CGFloat(sin(t * 0.85)) * 42,
+                                y: -geo.size.height * 0.12 + CGFloat(cos(t * 0.72)) * 34
+                            )
+
+                        Ellipse()
+                            .fill(Color(hex: 0x8B5CF6).opacity(0.34))
+                            .frame(width: geo.size.width * 0.82, height: geo.size.width * 0.82)
+                            .blur(radius: 78)
+                            .offset(
+                                x: geo.size.width * 0.16 + CGFloat(cos(t * 0.78 + 1.4)) * 38,
+                                y: -geo.size.height * 0.08 + CGFloat(sin(t * 0.90 + 0.9)) * 32
+                            )
+
+                        Ellipse()
+                            .fill(Color(hex: 0xEC4899).opacity(0.28))
+                            .frame(width: geo.size.width * 0.72, height: geo.size.width * 0.72)
+                            .blur(radius: 72)
+                            .offset(
+                                x: -geo.size.width * 0.10 + CGFloat(cos(t * 0.68 + 2.6)) * 36,
+                                y: geo.size.height * 0.12 + CGFloat(sin(t * 0.82 + 1.8)) * 30
+                            )
+
+                        Ellipse()
+                            .fill(Color(hex: 0xFB923C).opacity(0.26))
+                            .frame(width: geo.size.width * 0.68, height: geo.size.width * 0.68)
+                            .blur(radius: 70)
+                            .offset(
+                                x: geo.size.width * 0.18 + CGFloat(sin(t * 0.74 + 3.4)) * 34,
+                                y: geo.size.height * 0.10 + CGFloat(cos(t * 0.66 + 2.2)) * 28
+                            )
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .drawingGroup()
+                }
+            }
             .ignoresSafeArea()
 
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [AppPalette.purple.opacity(glowPulse ? 0.34 : 0.20), AppPalette.accentSecondary.opacity(0.14), .clear],
-                        center: .center,
-                        startRadius: 12,
-                        endRadius: 210
-                    )
-                )
-                .frame(width: 340, height: 340)
-                .blur(radius: 36)
-
-            VStack(spacing: 20) {
-                Image("logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 88, height: 88)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.26), lineWidth: 1))
-                    .shadow(color: AppPalette.purple.opacity(0.55), radius: 24, y: 8)
-                    .scaleEffect(logoScale)
-                    .opacity(logoOpacity)
-
+            VStack(spacing: 14) {
                 HStack(spacing: 10) {
                     ForEach(letters.indices, id: \.self) { idx in
                         Text(letters[idx])
-                            .font(.system(size: 44, weight: .black, design: .rounded))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [.white, Color(hex: 0xE6D8FF), AppPalette.accentSecondary],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            .shadow(color: AppPalette.purple.opacity(0.5), radius: 10, y: 4)
+                            .font(.system(size: 46, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.96))
+                            .shadow(color: Color(hex: 0x8B5CF6).opacity(0.28), radius: 14, y: 2)
                             .scaleEffect(letterScales[idx])
                             .offset(y: letterOffsets[idx])
                             .opacity(letterOpacities[idx])
                     }
                 }
 
-                VStack(spacing: 8) {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.clear, AppPalette.accentSecondary, AppPalette.purple, .clear],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: showTagline ? 136 : 16, height: 2.5)
-                        .opacity(showTagline ? 1 : 0)
-
-                    Text("PLAN · TRACK · GROW")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .tracking(2.4)
-                        .foregroundStyle(.white.opacity(0.76))
-                        .opacity(showTagline ? 1 : 0)
-                        .offset(y: showTagline ? 0 : 8)
-                }
+                Text("PLAN · TRACK · GROW")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .tracking(2.8)
+                    .foregroundStyle(.white.opacity(0.62))
+                    .opacity(showTagline ? 1 : 0)
+                    .offset(y: showTagline ? 0 : 6)
             }
         }
         .accessibilityLabel("BORA splash screen")
         .task {
             if reduceMotion {
-                logoScale = 1
-                logoOpacity = 1
                 letterOffsets = [0, 0, 0, 0]
                 letterScales = [1, 1, 1, 1]
                 letterOpacities = [1, 1, 1, 1]
@@ -2315,33 +2310,17 @@ private struct BudgetOSSplashScreen: View {
                 return
             }
 
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.68)) {
-                logoScale = 1.0
-                logoOpacity = 1.0
-            }
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
-                glowPulse = true
-            }
-
             for idx in letters.indices {
-                let jumpDelay = 0.16 + Double(idx) * 0.10
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(jumpDelay))
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.62)) {
-                        letterOffsets[idx] = -18
-                        letterScales[idx] = 1.18
-                        letterOpacities[idx] = 1.0
-                    }
-                    try? await Task.sleep(for: .seconds(0.18))
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.56)) {
-                        letterOffsets[idx] = 0
-                        letterScales[idx] = 1.0
-                    }
+                try? await Task.sleep(for: .seconds(Double(idx) * 0.085))
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.76)) {
+                    letterOffsets[idx] = 0
+                    letterScales[idx] = 1.0
+                    letterOpacities[idx] = 1.0
                 }
             }
 
-            try? await Task.sleep(for: .seconds(0.82))
-            withAnimation(.spring(response: 0.48, dampingFraction: 0.80)) {
+            try? await Task.sleep(for: .seconds(0.14))
+            withAnimation(.easeOut(duration: 0.35)) {
                 showTagline = true
             }
         }
@@ -3227,6 +3206,12 @@ struct DashboardScreen: View {
                 recentActivityCard
             }
             .padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
+        }
+        .background {
+            BoraCardAmbientVoice()
+                .frame(width: 1, height: 1)
+                .opacity(0.001)
+                .allowsHitTesting(false)
         }
         .sheet(item: $detailSheet) { kind in
             DashboardBreakdownSheet(kind: kind)
@@ -5960,42 +5945,53 @@ struct NetWorthScreen: View {
         if goalsTargetTotal > 0 {
             return min(1.0, max(0.0, goalsSavedTotal / goalsTargetTotal))
         }
-        return store.savings > 0 ? 0.65 : 0.20
+        return 0.0
     }
 
     private var savingsRateRatio: Double {
         if store.monthlyIncome > 0 {
             return max(0.0, min(1.0, (store.monthlyIncome - store.expenses) / store.monthlyIncome))
         }
-        return store.savings > 0 ? 0.50 : 0.15
+        return store.savings > 0 ? 0.35 : 0.0
     }
 
     private var liquidityBufferRatio: Double {
         if store.expenses > 0 {
             return min(1.0, store.assetsTotal / (store.expenses * 6.0))
         }
-        return store.assetsTotal > 0 ? 0.85 : 0.20
+        return store.assetsTotal > 0 ? 0.85 : 0.0
+    }
+
+    private var hasFinancialData: Bool {
+        store.assetsTotal > 0
+            || store.liabilitiesTotal > 0
+            || !store.goals.isEmpty
+            || !store.loans.isEmpty
+            || store.monthlyIncome > 0
+            || store.expenses > 0
     }
 
     private var healthScore: Int {
-        if store.assetsTotal == 0 && store.liabilitiesTotal == 0 && store.goals.isEmpty && store.loans.isEmpty {
-            return 58
-        }
-        var score = 68.0
-        score += max(-28.0, min(26.0, (1.0 - debtToAssetRatio) * 26.0))
-        if emiLoadRatio > 0.40 {
-            score -= 22.0
-        } else if emiLoadRatio > 0.25 {
-            score -= 10.0
-        } else {
-            score += 6.0
-        }
-        score += goalFundingRatio * 14.0
-        score += savingsRateRatio * 12.0
-        return max(5, min(99, Int(score.rounded())))
+        guard hasFinancialData else { return 0 }
+        let savingsPts = min(1.0, max(0.0, savingsRateRatio / 0.25)) * 25.0
+        let emiSafetyPts = (loansTotal == 0 && monthlyEmiTotal == 0)
+            ? 25.0
+            : max(0.0, (1.0 - min(1.0, emiLoadRatio / 0.50)) * 25.0)
+        let solvencyPts: Double = {
+            if store.assetsTotal > 0 {
+                return max(0.0, (1.0 - min(1.0, store.liabilitiesTotal / store.assetsTotal)) * 25.0)
+            }
+            return store.liabilitiesTotal > 0 ? 0.0 : 12.5
+        }()
+        let bufferAndGoalsPts = (liquidityBufferRatio * 15.0) + (goalFundingRatio * 10.0)
+        let total = savingsPts + emiSafetyPts + solvencyPts + bufferAndGoalsPts
+        return max(0, min(100, Int(total.rounded())))
     }
 
     private var healthVerdict: (label: String, tint: Color, summary: String) {
+        guard hasFinancialData else {
+            return ("No Data", AppPalette.muted, "Add income, assets, loans, or goals to calculate your real financial health score.")
+        }
         switch healthScore {
         case 82...100:
             return ("Excellent", AppPalette.green, "Assets, goals, and debt balance are in top shape.")
@@ -6011,26 +6007,30 @@ struct NetWorthScreen: View {
     }
 
     private var yourRadarValues: [Double] {
-        let loanSafety = max(0.08, 1.0 - max(emiLoadRatio, min(1.0, debtToAssetRatio * 0.85)))
-        let netGrowth = netWorth >= 0 ? min(1.0, max(0.32, 0.52 + (growthValue ?? 10.0) / 100.0)) : 0.16
+        guard hasFinancialData else { return [0, 0, 0, 0, 0] }
+        let loanSafety = (loansTotal == 0 && store.liabilitiesTotal == 0)
+            ? 1.0
+            : max(0.0, 1.0 - max(emiLoadRatio, min(1.0, debtToAssetRatio * 0.85)))
+        let netGrowth = netWorth > 0 ? min(1.0, max(0.20, 0.50 + (growthValue ?? 10.0) / 100.0)) : 0.0
         return [
-            max(0.12, goalFundingRatio),
-            max(0.12, savingsRateRatio),
-            max(0.12, liquidityBufferRatio),
+            goalFundingRatio,
+            savingsRateRatio,
+            liquidityBufferRatio,
             loanSafety,
             netGrowth
         ]
     }
 
     private var dragRadarValues: [Double] {
-        let expenseRatio = store.monthlyIncome > 0 ? min(1.0, store.expenses / store.monthlyIncome) : 0.45
-        let loanShare = store.liabilitiesTotal > 0 ? min(1.0, loansTotal / store.liabilitiesTotal) : 0.15
+        guard hasFinancialData else { return [0, 0, 0, 0, 0] }
+        let expenseRatio = store.monthlyIncome > 0 ? min(1.0, store.expenses / store.monthlyIncome) : 0.0
+        let loanShare = store.liabilitiesTotal > 0 ? min(1.0, loansTotal / store.liabilitiesTotal) : 0.0
         return [
-            max(0.10, 1.0 - goalFundingRatio),
-            max(0.12, expenseRatio),
-            max(0.10, min(1.0, debtToAssetRatio)),
-            max(0.10, emiLoadRatio),
-            max(0.10, loanShare)
+            goalsTargetTotal > 0 ? max(0.0, 1.0 - goalFundingRatio) : 0.0,
+            expenseRatio,
+            min(1.0, debtToAssetRatio),
+            emiLoadRatio,
+            loanShare
         ]
     }
 

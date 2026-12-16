@@ -481,6 +481,16 @@ struct BoraWidgetCategorySummary: Codable, Identifiable, Equatable {
     }
 }
 
+struct BoraWidgetEMIItem: Codable, Identifiable, Equatable {
+    var id: String
+    var name: String
+    var emi: Double
+    var dueDay: Int
+    var paidMonths: Int
+    var totalMonths: Int
+    var balance: Double
+}
+
 struct BoraWidgetSnapshot: Codable, Equatable {
     static let appGroupIdentifier = "group.com.balabalaji.budgetos.native"
     static let defaultsKey = "bora.widget.snapshot.v1"
@@ -494,6 +504,8 @@ struct BoraWidgetSnapshot: Codable, Equatable {
     var totalBudget: Double
     var netWorth: Double
     var topCategories: [BoraWidgetCategorySummary]
+    var upcomingEMIs: [BoraWidgetEMIItem]? = nil
+    var totalMonthlyEMI: Double? = nil
     var updatedAt: Date
 
     static let placeholder = BoraWidgetSnapshot(
@@ -510,6 +522,11 @@ struct BoraWidgetSnapshot: Codable, Equatable {
             BoraWidgetCategorySummary(id: "cat-2", name: "Food & Dining", icon: "🍽️", spent: 9400, budget: 12000),
             BoraWidgetCategorySummary(id: "cat-3", name: "Transport", icon: "🚕", spent: 4200, budget: 6000)
         ],
+        upcomingEMIs: [
+            BoraWidgetEMIItem(id: "emi-1", name: "Home Loan", emi: 18500, dueDay: 5, paidMonths: 14, totalMonths: 120, balance: 1450000),
+            BoraWidgetEMIItem(id: "emi-2", name: "Car EMI", emi: 9200, dueDay: 12, paidMonths: 18, totalMonths: 48, balance: 260000)
+        ],
+        totalMonthlyEMI: 27700,
         updatedAt: Date()
     )
 }

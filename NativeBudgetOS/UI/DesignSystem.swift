@@ -570,12 +570,12 @@ struct NativeCardModifier: ViewModifier {
         content
             .background {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isLight ? Color.white.opacity(0.92) : (isEmber ? Color(hex: 0x16121A) : (isPureBlack ? Color(hex: 0x08090D) : Color(hex: 0x17131F))))
+                    .fill(isLight ? Color.white.opacity(0.92) : (isEmber ? Color(hex: 0x221B24) : (isPureBlack ? Color(hex: 0x08090D) : Color(hex: 0x17131F))))
                     .overlay {
                         if isLight || isEmber {
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
                                 .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .opacity(isLight ? 0.72 : 0.92)
+                                .opacity(isLight ? 0.72 : 0.88)
                         }
                     }
             }
@@ -583,7 +583,7 @@ struct NativeCardModifier: ViewModifier {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(
                         isEmber
-                            ? Color(hex: 0xFF6A2B).opacity(isLight ? 0.24 : 0.22)
+                            ? Color(hex: 0xFF8A54).opacity(isLight ? 0.22 : 0.18)
                             : (isLight
                                 ? AppPalette.stroke.opacity(0.85)
                                 : Color.white.opacity(isPureBlack ? 0.08 : 0.10)),
@@ -733,7 +733,7 @@ enum AppPalette {
             return Color(hex: 0xFFFFFF)
         }
         if isEmberTheme && !isPureBlackTheme {
-            return Color(hex: 0x121119)
+            return Color(hex: 0x221B24)
         }
         return isPureBlackTheme ? Color(hex: 0x09090D) : Color(hex: 0x14151C)
     }
@@ -743,8 +743,8 @@ enum AppPalette {
         if isPureBlackTheme { return [Color(hex: 0x08080C), Color(hex: 0x101016), Color(hex: 0x08080C)] }
         if isEmberTheme {
             return isLightTheme
-                ? [Color.white, Color(hex: 0xFF6A2B).opacity(0.05), Color(hex: 0x268CFF).opacity(0.05)]
-                : [Color(hex: 0x171520), Color(hex: 0xFF6A2B).opacity(0.05), Color(hex: 0x1656B8).opacity(0.06)]
+                ? [Color.white, Color(hex: 0xFF8A54).opacity(0.06), Color(hex: 0xFFB86C).opacity(0.05)]
+                : [Color(hex: 0x261E29), Color(hex: 0xFF8552).opacity(0.08), Color(hex: 0xFFB86C).opacity(0.06)]
         }
         return isLightTheme
             ? [Color.white, accent.opacity(0.06), background]
@@ -806,7 +806,7 @@ enum AppPalette {
                 ? [Color(hex: 0x0D0E12), Color(hex: 0x1A1C24), Color(hex: 0x2A2D38)]
                 : [Color(hex: 0x14161D), Color(hex: 0x252834), Color(hex: 0x3D4152)]
         case "ember":
-            return [Color(hex: 0x0D0D18), Color(hex: 0x1759BA), Color(hex: 0xDA4C68), Color(hex: 0xFF8C2B)]
+            return [Color(hex: 0x2A1F33), Color(hex: 0x8F405B), Color(hex: 0xE67E45), Color(hex: 0xF7B868)]
         default:
             return [Color(hex: 0x123D7C), Color(hex: 0x3A217B), Color(hex: 0x7A20A8)]
         }

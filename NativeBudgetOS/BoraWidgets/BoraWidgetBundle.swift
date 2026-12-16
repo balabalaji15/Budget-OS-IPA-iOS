@@ -515,6 +515,181 @@ private struct BoraWidgetTickArc: View {
     }
 }
 
+// MARK: - 3. EMI Tracker & Countdown Widget
+
+struct BoraEMITrackerWidget: Widget {
+    let kind = "BoraEMITrackerWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: BoraWidgetProvider()) { entry in
+            BoraEMITrackerWidgetView(entry: entry)
+                .containerBackground(for: .widget) {
+                    BoraWidgetPalette.smokyGlassBackground
+                }
+        }
+        .configurationDisplayName("BORA EMI Tracker")
+        .description("Track upcoming loan EMIs with live due-date countdown and payment reminders.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct BoraEMITrackerWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: BoraWidgetEntry
+
+    private var items: [BoraWidgetEMIItem] {
+        (entry.snapshot.upcomingEMIs ?? []).sorted { daysUntil(dueDay: $0.dueDay) < daysUntil(dueDay: $1.dueDay) }
+    }
+
+    private var primaryEMI: BoraWidgetEMIItem? { items.first }
+
+    private var totalMonthlyEMI: Double {
+        entry.snapshot.totalMonthlyEMI ?? items.reduce(0.0) { $0 + $1.emi }
+    }
+
+    private func daysUntil(dueDay: Int) -> Int {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let comps = cal.dateComponents([.year, .month], from: today)
+        guard let monthStart = cal.date(from: comps),
+              let dayRange = cal.range(of: .day, in: .month, for: monthStart) else { return 0 }
+        let clampedDay = min(max(dueDay, 1), dayRange.count)
+        var target = cal.date(bySetting: .day, value: clampedDay, of: monthStart) ?? today
+        if target < today, let nextMonth = cal.date(byAdding: .month, value: 1, to: monthStart),
+           let nextRange = cal.range(of: .day, in: .month, for: nextMonth) {
+            let nextClamped = min(max(dueDay, 1), nextRange.count)
+            target = cal.date(bySetting: .day, value: nextClamped, of: nextMonth) ?? target
+        }
+        return max(0, cal.dateComponents([.day], from: today, to: target).day ?? 0)
+    }
+
+    private func countdownBadge(days: Int) -> (text: String, tint: Color) {
+        switch days {
+        case 0: return ("DUE TODAY", BoraWidgetPalette.emberOrange)
+        case 1: return ("TOMORROW", BoraWidgetPalette.amber)
+        case 2...5: return ("IN \(days) DAYS", BoraWidgetPalette.amber)
+        default: return ("IN \(days)D", BoraWidgetPalette.cyan)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("EMI TRACKER")
+                    .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                    .tracking(0.8)
+                    .foregroundStyle(BoraWidgetPalette.amber)
+                Spacer()
+                if let primary = primaryEMI {
+                    let badge = countdownBadge(days: daysUntil(dueDay: primary.dueDay))
+                    Text(badge.text)
+                        .font(.system(size: 8.5, weight: .heavy, design: .rounded))
+                        .foregroundStyle(badge.tint)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(badge.tint.opacity(0.18), in: Capsule())
+                }
+            }
+
+            if let primary = primaryEMI {
+                let ratio = primary.totalMonths > 0 ? min(1.0, max(0.0, Double(primary.paidMonths) / Double(primary.totalMonths))) : 0.0
+                if family == .systemSmall {
+                    Spacer(minLength: 0)
+                    Text(primary.name)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(widgetMoney(primary.emi))
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .foregroundStyle(BoraWidgetPalette.amber)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Text("Due day \(primary.dueDay) · \(primary.paidMonths)/\(primary.totalMonths) paid")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(BoraWidgetPalette.track)
+                            Capsule()
+                                .fill(LinearGradient(colors: [BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: max(CGFloat(6), proxy.size.width * CGFloat(ratio)))
+                        }
+                    }
+                    .frame(height: 5)
+                } else {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(primary.name)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(widgetMoney(primary.emi))
+                                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                            Text("Reminder: Keep \(widgetMoney(primary.emi)) ready by day \(primary.dueDay)")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(BoraWidgetPalette.amber)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("\(daysUntil(dueDay: primary.dueDay))")
+                                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                                .foregroundStyle(BoraWidgetPalette.emberOrange)
+                            Text("DAYS LEFT")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.65))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+
+                    Spacer(minLength: 0)
+
+                    HStack(spacing: 0) {
+                        emiFooterCol("MONTHLY EMI", widgetMoney(totalMonthlyEMI), BoraWidgetPalette.amber)
+                        Divider().frame(height: 18).overlay(Color.white.opacity(0.14))
+                        emiFooterCol("PROGRESS", "\(primary.paidMonths)/\(primary.totalMonths)", BoraWidgetPalette.green)
+                        Divider().frame(height: 18).overlay(Color.white.opacity(0.14))
+                        emiFooterCol("ACTIVE LOANS", "\(items.count)", BoraWidgetPalette.cyan)
+                    }
+                    .padding(.vertical, 5)
+                    .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            } else {
+                Spacer(minLength: 0)
+                Text("No active EMIs")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Add a loan in Net Worth to track EMI countdowns.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(2)
+    }
+
+    private func emiFooterCol(_ title: String, _ value: String, _ tint: Color) -> some View {
+        VStack(spacing: 1) {
+            Text(title)
+                .font(.system(size: 7.5, weight: .bold))
+                .foregroundStyle(.white.opacity(0.55))
+            Text(value)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 // MARK: - Widget Bundle Entry Point
 
 @main
@@ -522,5 +697,6 @@ struct BoraWidgetBundle: WidgetBundle {
     var body: some Widget {
         BoraBalanceWidget()
         BoraBudgetProgressWidget()
+        BoraEMITrackerWidget()
     }
 }

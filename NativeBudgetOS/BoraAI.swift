@@ -593,7 +593,7 @@ final class BoraSpeechCapture: ObservableObject {
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
-            request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+            request.requiresOnDeviceRecognition = false
             recognitionRequest = request
 
             let engine = AVAudioEngine()
@@ -1113,7 +1113,11 @@ struct BoraCardAmbientVoice: View {
     }
 
     private func commandAfterWakePhrase(in text: String) -> String? {
-        let phrases = ["hey bora", "hey, bora", "hey borah", "hey, borah", "ஹே போரா", "ஹே போறா"]
+        let phrases = [
+            "hey bora", "hey, bora", "hey borah", "hey, borah",
+            "hey aura", "a bora", "hey pora", "hey bhora",
+            "hey bowra", "hey laura", "ஹே போரா", "ஹே போறா"
+        ]
         for phrase in phrases {
             if let range = text.range(of: phrase, options: [.caseInsensitive, .diacriticInsensitive]) {
                 return String(text[range.upperBound...]).trimmingCharacters(
