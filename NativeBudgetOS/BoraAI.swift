@@ -352,7 +352,7 @@ struct BoraModelSettingsCard: View {
                     .font(.system(size: 11, weight: .bold))
                     .frame(maxWidth: .infinity).padding(.vertical, 11)
                     .foregroundStyle(.white)
-                    .background(LinearGradient(colors: [AppPalette.purple, Color(hex: 0x9A45D8)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                    .background(LinearGradient(colors: [AppPalette.purple, AppPalette.accentSecondary], startPoint: .leading, endPoint: .trailing), in: Capsule())
                 }
                 .disabled(manager.isDownloading || manager.isInstalled || !manager.hasSavedToken)
             }
@@ -880,6 +880,8 @@ struct BoraCardAmbientVoice: View {
     @State private var isActive = false
     @State private var listeningGeneration = 0
     @State private var interactionGeneration = 0
+    @ObservedObject private var overlayState = HeyBoraVoiceOverlayState.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let cyan = Color(hex: 0x26C8F5)
     private let violet = Color(hex: 0x6954FF)
@@ -887,7 +889,7 @@ struct BoraCardAmbientVoice: View {
 
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive || reduceMotion)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 let level = min(max(speech.audioLevel, 0), 1)
                 let speed = 0.24 + level * 1.65
@@ -917,13 +919,27 @@ struct BoraCardAmbientVoice: View {
                             y: proxy.size.height * (0.62 + 0.13 * cos(time * speed * 0.88 + 3.0))
                         )
                 }
+                .drawingGroup()
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .opacity(isActive ? 1 : 0.72)
-                .animation(.easeInOut(duration: 0.28), value: isActive)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: isActive)
             }
         }
-        .onAppear {
+            .onAppear {
             isDashboardVisible = true
+            overlayState.dismissHandler = { [weak speech, weak speaker] in
+                listeningGeneration += 1
+                interactionGeneration += 1
+                speech?.stop()
+                speaker?.stop()
+                wakePhraseDetected = false
+                isActive = false
+                if wakeWordEnabled && isDashboardVisible && scenePhase == .active && overlayState.isViewingRootTabs {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        armIfEnabled()
+                    }
+                }
+            }
 
             // Versioned recovery: older builds may have persisted Hey Bora as ON
             // before the corrected privacy descriptions were shipped. Reset that
@@ -932,7 +948,7 @@ struct BoraCardAmbientVoice: View {
                 permissionRecovery141Applied = true
                 wakeWordEnabled = false
                 speech.stop()
-            } else {
+            } else if overlayState.isViewingRootTabs {
                 armIfEnabled()
             }
         }
@@ -944,6 +960,9 @@ struct BoraCardAmbientVoice: View {
             speaker.stop()
             isActive = false
             wakePhraseDetected = false
+            overlayState.isPresented = false
+            overlayState.mode = .idle
+            overlayState.audioLevel = 0
         }
         .onChange(of: wakeWordEnabled) { _, enabled in
             listeningGeneration += 1
@@ -952,16 +971,35 @@ struct BoraCardAmbientVoice: View {
             speaker.stop()
             wakePhraseDetected = false
             isActive = false
+            overlayState.isPresented = false
+            overlayState.mode = .idle
 
-            // Changing the preference in Settings must never start the audio
-            // engine underneath that screen. Listening is armed only when the
-            // dashboard becomes visible again.
-            if !enabled {
+            if enabled && isDashboardVisible && scenePhase == .active && overlayState.isViewingRootTabs {
+                armIfEnabled()
+            }
+        }
+        .onChange(of: overlayState.isViewingRootTabs) { _, isRoot in
+            if isRoot {
+                if wakeWordEnabled && isDashboardVisible && scenePhase == .active {
+                    armIfEnabled()
+                }
+            } else {
+                listeningGeneration += 1
+                speech.stop()
+                speaker.stop()
                 isActive = false
+                wakePhraseDetected = false
+                overlayState.isPresented = false
+                overlayState.mode = .idle
+            }
+        }
+        .onChange(of: speech.audioLevel) { _, level in
+            if overlayState.isPresented || isActive {
+                overlayState.audioLevel = level
             }
         }
         .onChange(of: language) { _, _ in
-            if wakeWordEnabled && isDashboardVisible && scenePhase == .active {
+            if wakeWordEnabled && isDashboardVisible && scenePhase == .active && overlayState.isViewingRootTabs {
                 listeningGeneration += 1
                 speech.stop()
                 armIfEnabled()
@@ -971,12 +1009,14 @@ struct BoraCardAmbientVoice: View {
             listeningGeneration += 1
             interactionGeneration += 1
             speech.stop()
-            if phase == .active && isDashboardVisible && wakeWordEnabled {
+            if phase == .active && isDashboardVisible && wakeWordEnabled && overlayState.isViewingRootTabs {
                 armIfEnabled()
             } else {
                 speaker.stop()
                 isActive = false
                 wakePhraseDetected = false
+                overlayState.isPresented = false
+                overlayState.mode = .idle
             }
         }
         .onChange(of: manualActivationNonce) { _, _ in
@@ -985,45 +1025,60 @@ struct BoraCardAmbientVoice: View {
             speech.stop()
             wakePhraseDetected = true
             isActive = true
+            overlayState.liveTranscript = "Listening…"
+            overlayState.replyText = ""
+            overlayState.mode = .listening
+            overlayState.isPresented = true
             listenForCommand(generation: listeningGeneration)
         }
         .onChange(of: speech.errorMessage) { _, error in
-            if error != nil {
-                // Do not persist a broken Hey Bora state and re-enter a launch crash loop.
-                if wakeWordEnabled { wakeWordEnabled = false }
-                speech.stop()
-                isActive = false
-                wakePhraseDetected = false
-            }
+            guard let error else { return }
+            let fatalPermission = error.localizedCaseInsensitiveContains("Settings") || error.localizedCaseInsensitiveContains("not available")
+            if fatalPermission && wakeWordEnabled { wakeWordEnabled = false }
+            speech.stop()
+            isActive = false
+            wakePhraseDetected = false
+            overlayState.isPresented = false
+            overlayState.mode = .idle
         }
     }
 
     private func armIfEnabled() {
-        guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, !speech.isListening else { return }
+        guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, overlayState.isViewingRootTabs, !speech.isListening else { return }
         listeningGeneration += 1
         let generation = listeningGeneration
         speech.start(language: language, ignoreSilenceTimeout: true, onPartial: { partialText in
-            guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
-            if commandAfterWakePhrase(in: partialText) != nil {
+            guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, overlayState.isViewingRootTabs, generation == listeningGeneration else { return }
+            if let afterWake = commandAfterWakePhrase(in: partialText) {
                 wakePhraseDetected = true
                 isActive = true
+                overlayState.isPresented = true
+                overlayState.mode = .listening
+                overlayState.replyText = ""
+                overlayState.liveTranscript = afterWake.isEmpty ? "Listening…" : afterWake
             }
         }) { finalText in
-            guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
+            guard wakeWordEnabled, isDashboardVisible, scenePhase == .active, overlayState.isViewingRootTabs, generation == listeningGeneration else { return }
             guard let command = commandAfterWakePhrase(in: finalText) else {
                 wakePhraseDetected = false
                 isActive = false
+                if !overlayState.isPresented { overlayState.mode = .idle }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    guard generation == listeningGeneration, wakeWordEnabled, isDashboardVisible, scenePhase == .active else { return }
+                    guard generation == listeningGeneration, wakeWordEnabled, isDashboardVisible, scenePhase == .active, overlayState.isViewingRootTabs else { return }
                     armIfEnabled()
                 }
                 return
             }
             wakePhraseDetected = true
             isActive = true
+            overlayState.isPresented = true
+            overlayState.replyText = ""
+            overlayState.mode = .listening
             if command.isEmpty {
+                overlayState.liveTranscript = "Listening…"
                 listenForCommand(generation: generation)
             } else {
+                overlayState.liveTranscript = command
                 processVoiceQuestion(command)
             }
         }
@@ -1033,8 +1088,12 @@ struct BoraCardAmbientVoice: View {
         guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
         speech.start(language: language, ignoreSilenceTimeout: true, onPartial: { partialText in
             guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
-            if !partialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let clean = partialText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !clean.isEmpty {
                 isActive = true
+                overlayState.isPresented = true
+                overlayState.mode = .listening
+                overlayState.liveTranscript = clean
             }
         }) { commandText in
             guard isDashboardVisible, scenePhase == .active, generation == listeningGeneration else { return }
@@ -1042,7 +1101,9 @@ struct BoraCardAmbientVoice: View {
             guard !command.isEmpty else {
                 wakePhraseDetected = false
                 isActive = false
-                if wakeWordEnabled { armIfEnabled() }
+                overlayState.isPresented = false
+                overlayState.mode = .idle
+                if wakeWordEnabled && overlayState.isViewingRootTabs { armIfEnabled() }
                 return
             }
             processVoiceQuestion(command)
@@ -1074,6 +1135,10 @@ struct BoraCardAmbientVoice: View {
         let generation = interactionGeneration
         speech.stop()
         isActive = true
+        overlayState.isPresented = true
+        overlayState.mode = .thinking
+        overlayState.liveTranscript = question
+        overlayState.replyText = ""
         appendChatLine(role: "user", text: question)
 
         Task { @MainActor in
@@ -1106,15 +1171,22 @@ struct BoraCardAmbientVoice: View {
             guard generation == interactionGeneration, isDashboardVisible, scenePhase == .active else { return }
             appendChatLine(role: "assistant", text: answer)
             isActive = true
+            overlayState.mode = .speaking
+            overlayState.replyText = answer
             if speakReplies {
                 await speaker.speak(answer, language: language, voiceGender: voiceGender, speakingStyle: speakingStyle)
             } else {
-                try? await Task.sleep(for: .seconds(0.8))
+                try? await Task.sleep(for: .seconds(1.6))
             }
             guard generation == interactionGeneration, isDashboardVisible, scenePhase == .active else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard generation == interactionGeneration else { return }
             wakePhraseDetected = false
             isActive = false
-            if wakeWordEnabled { armIfEnabled() }
+            overlayState.isPresented = false
+            overlayState.mode = .idle
+            overlayState.audioLevel = 0
+            if wakeWordEnabled && overlayState.isViewingRootTabs { armIfEnabled() }
         }
     }
 
@@ -1178,9 +1250,7 @@ struct BoraCardAmbientVoice: View {
         if lower.contains("spend") || lower.contains("expense") || lower.contains("analysis") {
             let top = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }.map { item -> (String, Double) in
                 let name = item["name"] as? String ?? "Other"
-                let amount = store.monthEntries.filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
-                    .reduce(0.0) { $0 + number($1["amount"]) }
-                return (name, amount)
+                return (name, store.spentExpense(forCategory: name))
             }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(4)
             let listing = top.map { "\($0.0): \(money($0.1))" }.joined(separator: "\n")
             if language == "Tamil" {
@@ -1502,13 +1572,17 @@ struct BoraVoiceSettingsScreen: View {
     }
 }
 
-// MARK: - Bora AI chat and animated orb
+// MARK: - Bora AI chat and animated 3D particle orb
 
-private enum BoraOrbMode: String {
-    case idle = "Ready"
-    case listening = "Listening…"
-    case thinking = "Thinking…"
-    case speaking = "Speaking…"
+private extension BoraOrbMode {
+    var label: String {
+        switch self {
+        case .idle: "Ready"
+        case .listening: "Listening…"
+        case .thinking: "Thinking…"
+        case .speaking: "Speaking…"
+        }
+    }
 }
 
 private struct BoraChatLine: Identifiable {
@@ -1589,7 +1663,7 @@ struct BoraAIChatScreen: View {
                     BoraAnimatedOrb(mode: mode, voiceLevel: speech.audioLevel)
                 }
                 .buttonStyle(.plain)
-                Text(mode.rawValue)
+                Text(mode.label)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppPalette.lavender)
                 BoraWaveform(active: mode != .idle)
@@ -1880,8 +1954,7 @@ struct BoraAIChatScreen: View {
         let categoryLines = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }.map { category -> String in
             let name = category["name"] as? String ?? "Other"
             let budget = store.budgetAmount(for: category)
-            let spent = store.monthEntries.filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
-                .reduce(0.0) { $0 + number($1["amount"]) }
+            let spent = store.spentExpense(forCategory: name)
             return "\(name): budget \(money(budget)), spent \(money(spent)), remaining \(money(budget - spent))"
         }
         let loanLines = store.loans.map {
@@ -1920,9 +1993,7 @@ struct BoraAIChatScreen: View {
         if lower.contains("spend") || lower.contains("expense") || lower.contains("analysis") {
             let top = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }.map { item -> (String, Double) in
                 let name = item["name"] as? String ?? "Other"
-                let amount = store.monthEntries.filter { ($0["category"] as? String) == name && ($0["type"] as? String) == "expense" }
-                    .reduce(0.0) { $0 + number($1["amount"]) }
-                return (name, amount)
+                return (name, store.spentExpense(forCategory: name))
             }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(4)
             let listing = top.map { "\($0.0): \(money($0.1))" }.joined(separator: "\n")
             if language == "Tamil" {
@@ -1955,126 +2026,8 @@ private struct BoraAnimatedOrb: View {
     let mode: BoraOrbMode
     var voiceLevel: Double = 0
 
-    @State private var rotates = false
-    @State private var pulses = false
-
-    private let activeColours = [
-        Color(hex: 0x26C8F5),
-        Color(hex: 0x6954FF),
-        Color(hex: 0xEA43D5)
-    ]
-
-    private var isActive: Bool { mode != .idle }
-    private var pulseDuration: Double {
-        switch mode {
-        case .thinking: 0.72
-        case .speaking: 0.48
-        case .listening: voiceLevel > 0.12 ? 0.42 : 0.95
-        case .idle: 2.25
-        }
-    }
-
-    private var orbGlow: some View {
-        Circle()
-            .fill(
-                RadialGradient(
-                    colors: isActive
-                        ? [Color(hex: 0x26C8F5).opacity(0.34), Color(hex: 0x6954FF).opacity(0.22), Color(hex: 0xEA43D5).opacity(0.15), .clear]
-                        : [Color(hex: 0x6954FF).opacity(0.28), Color(hex: 0x6954FF).opacity(0.08), .clear],
-                    center: .center,
-                    startRadius: 14,
-                    endRadius: 100
-                )
-            )
-            .frame(width: 205, height: 205)
-            .blur(radius: 12)
-            .scaleEffect(pulses ? 1.08 : 0.91)
-    }
-
-    private var orbitRings: some View {
-        ForEach(0..<3, id: \.self) { index in
-            Circle()
-                .trim(from: index == 0 ? 0.03 : 0.22, to: index == 1 ? 0.78 : 0.94)
-                .stroke(
-                    AngularGradient(
-                        colors: isActive
-                            ? [activeColours[0], activeColours[1], activeColours[2], activeColours[0]]
-                            : [Color(hex: 0x76619A), Color(hex: 0x76619A), Color(hex: 0x76619A)],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: index == 0 ? 3.4 : 1.5, lineCap: .round)
-                )
-                .frame(width: CGFloat(138 - index * 16), height: CGFloat(138 - index * 16))
-                .rotationEffect(.degrees(rotates ? Double(360 + index * 60) : Double(index * 60)))
-                .opacity(isActive ? 0.92 : 0.30)
-                .blur(radius: index == 0 ? 0 : 0.4)
-                .shadow(color: (isActive ? activeColours[index] : Color(hex: 0x76619A)).opacity(0.62), radius: 9)
-        }
-    }
-
-    private var movingNodes: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
-            let level = min(max(voiceLevel, 0), 1)
-            let pace = mode == .listening ? 1.25 + level * 5.0 : mode == .speaking ? 2.25 : mode == .thinking ? 1.0 : 0.5
-
-            ForEach(0..<3, id: \.self) { index in
-                let phase = Double(index) * (2.0 * Double.pi / 3.0)
-                let angle = phase + sin(time * pace + Double(index) * 1.8) * 0.72 + time * (mode == .speaking ? 0.24 : 0.10)
-                let radius = 62.0 + level * 20.0 + sin(time * pace * 0.8 + Double(index)) * 7.0
-                Circle()
-                    .fill(activeColours[index])
-                    .frame(width: 9 + CGFloat(level) * 8, height: 9 + CGFloat(level) * 8)
-                    .shadow(color: activeColours[index].opacity(0.92), radius: 12 + CGFloat(level) * 5)
-                    .offset(x: CGFloat(cos(angle) * radius), y: CGFloat(sin(angle) * radius))
-                    .opacity(isActive ? 1 : 0)
-            }
-        }
-    }
-
-    private var orbCore: some View {
-        Circle()
-            .fill(
-                RadialGradient(
-                    colors: isActive
-                        ? [Color(hex: 0xC5A6FF), Color(hex: 0x563091), Color(hex: 0x10091E)]
-                        : [Color(hex: 0xA78BDA), Color(hex: 0x49306F), Color(hex: 0x10091E)],
-                    center: .init(x: 0.34, y: 0.28),
-                    startRadius: 4,
-                    endRadius: 75
-                )
-            )
-            .frame(width: 104, height: 104)
-            .overlay { Circle().stroke(.white.opacity(0.45), lineWidth: 1) }
-            .shadow(color: Color(hex: 0x6954FF).opacity(0.72), radius: 18)
-            .scaleEffect(pulses ? 1.045 + CGFloat(voiceLevel) * 0.025 : 0.96)
-    }
-
-    private var orbSymbol: some View {
-        Image(systemName: mode == .listening ? "waveform" : mode == .thinking ? "sparkles" : mode == .speaking ? "waveform.circle.fill" : "sparkle")
-            .font(.system(size: 39, weight: .light))
-            .foregroundStyle(
-                isActive
-                    ? LinearGradient(colors: [.white, activeColours[0], activeColours[2]], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    : LinearGradient(colors: [.white, Color(hex: 0xC7B5F1)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            )
-            .shadow(color: isActive ? activeColours[2] : Color(hex: 0x6954FF), radius: 12)
-            .contentTransition(.symbolEffect(.replace))
-    }
-
     var body: some View {
-        ZStack {
-            orbGlow
-            orbitRings
-            movingNodes
-            orbCore
-            orbSymbol
-        }
-        .frame(width: 205, height: 205)
-        .onAppear {
-            withAnimation(.linear(duration: 13).repeatForever(autoreverses: false)) { rotates = true }
-            withAnimation(.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)) { pulses = true }
-        }
+        Bora3DParticleOrb(mode: mode, voiceLevel: voiceLevel, size: 205)
     }
 }
 

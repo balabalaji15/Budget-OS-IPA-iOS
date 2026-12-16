@@ -30,7 +30,11 @@ workflows:
           set -euo pipefail
           plutil -lint "$XCODE_PROJECT/project.pbxproj"
           plutil -lint NativeBudgetOS/Info.plist
-          swiftc -frontend -parse NativeBudgetOS/BudgetOSApp.swift NativeBudgetOS/BoraAI.swift
+          plutil -lint NativeBudgetOS/BoraWidgets/Info.plist
+          find NativeBudgetOS -path 'NativeBudgetOS/BoraWidgets' -prune -o -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
+          swiftc -frontend -parse NativeBudgetOS/BoraWidgets/BoraWidgetBundle.swift NativeBudgetOS/Models/BoraModels.swift
+          swiftc NativeBudgetOS/Models/BoraModels.swift Tests/BoraCoreTests.swift -o /tmp/BoraCoreTests
+          /tmp/BoraCoreTests
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" NativeBudgetOS/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" NativeBudgetOS/Info.plist
 
@@ -42,16 +46,15 @@ workflows:
             -scheme "$XCODE_SCHEME" \
             2>&1 | tee /tmp/xcodebuild_logs/resolve-packages.log
 
-      - name: Prepare opaque 1024px BORA iOS app icon
+      - name: Verify opaque 1024px BORA iOS app icon
         script: |
           set -euo pipefail
-          SOURCE_ICON="Picsart_26-12-06_05-44-51-833.png"
           ICON="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
-          if [ -s "$SOURCE_ICON" ]; then
-            sips -z 1024 1024 -s format jpeg -s formatOptions 100 "$SOURCE_ICON" --out /tmp/BudgetOS-AppIcon-1024.jpg >/dev/null
-            sips -s format png /tmp/BudgetOS-AppIcon-1024.jpg --out "$ICON" >/dev/null
-            sips -g hasAlpha "$ICON" | grep -Eq 'hasAlpha: no'
-          fi
+          test -s "$ICON"
+          sips -g pixelWidth -g pixelHeight -g hasAlpha "$ICON"
+          sips -g pixelWidth "$ICON" | grep -Eq 'pixelWidth: 1024'
+          sips -g pixelHeight "$ICON" | grep -Eq 'pixelHeight: 1024'
+          sips -g hasAlpha "$ICON" | grep -Eq 'hasAlpha: no'
 
       - name: Build iOS Simulator target
         script: |

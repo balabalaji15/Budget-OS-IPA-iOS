@@ -20,20 +20,26 @@ jobs:
       - name: Validate Swift source syntax and project metadata
         run: |
           set -euo pipefail
-          swiftc -frontend -parse NativeBudgetOS/BudgetOSApp.swift NativeBudgetOS/BoraAI.swift
+          find NativeBudgetOS -path 'NativeBudgetOS/BoraWidgets' -prune -o -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
+          swiftc -frontend -parse NativeBudgetOS/BoraWidgets/BoraWidgetBundle.swift NativeBudgetOS/Models/BoraModels.swift
           plutil -lint NativeBudgetOS/BudgetOS.xcodeproj/project.pbxproj
           plutil -lint NativeBudgetOS/Info.plist
-      - name: Resolve LiteRT-LM Swift package
-        run: xcodebuild -resolvePackageDependencies -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS
-      - name: Prepare opaque 1024px BORA iOS app icon
+          plutil -lint NativeBudgetOS/BoraWidgets/Info.plist
+      - name: Run BORA core domain unit tests
         run: |
           set -euo pipefail
-          SOURCE_ICON="Picsart_26-12-06_05-44-51-833.png"
+          swiftc NativeBudgetOS/Models/BoraModels.swift Tests/BoraCoreTests.swift -o /tmp/BoraCoreTests
+          /tmp/BoraCoreTests
+      - name: Resolve LiteRT-LM Swift package
+        run: xcodebuild -resolvePackageDependencies -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS
+      - name: Verify opaque 1024px BORA iOS app icon
+        run: |
+          set -euo pipefail
           ICON="NativeBudgetOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
-          test -s "$SOURCE_ICON"
-          sips -z 1024 1024 -s format jpeg -s formatOptions 100 "$SOURCE_ICON" --out /tmp/BudgetOS-AppIcon-1024.jpg >/dev/null
-          sips -s format png /tmp/BudgetOS-AppIcon-1024.jpg --out "$ICON" >/dev/null
+          test -s "$ICON"
           sips -g pixelWidth -g pixelHeight -g hasAlpha "$ICON"
+          sips -g pixelWidth "$ICON" | grep -Eq 'pixelWidth: 1024'
+          sips -g pixelHeight "$ICON" | grep -Eq 'pixelHeight: 1024'
           sips -g hasAlpha "$ICON" | grep -Eq 'hasAlpha: no'
       - name: Build for iPhone Simulator
         run: xcodebuild -project NativeBudgetOS/BudgetOS.xcodeproj -scheme BudgetOS -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/SimulatorDerivedData ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
