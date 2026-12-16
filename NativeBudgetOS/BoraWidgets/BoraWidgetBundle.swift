@@ -40,17 +40,69 @@ struct BoraWidgetProvider: TimelineProvider {
 private enum BoraWidgetPalette {
     static let background = LinearGradient(
         colors: [
-            Color(red: 0.08, green: 0.06, blue: 0.14),
-            Color(red: 0.04, green: 0.04, blue: 0.08)
+            Color(red: 0.09, green: 0.09, blue: 0.12),
+            Color(red: 0.04, green: 0.04, blue: 0.06)
         ],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+    static let smokyGlassBackground = ZStack {
+        LinearGradient(
+            colors: [
+                Color(red: 0.11, green: 0.11, blue: 0.14),
+                Color(red: 0.05, green: 0.05, blue: 0.07)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        RadialGradient(
+            colors: [
+                Color(red: 1.0, green: 0.56, blue: 0.16).opacity(0.42),
+                Color(red: 0.92, green: 0.36, blue: 0.08).opacity(0.16),
+                Color.clear
+            ],
+            center: .bottom,
+            startRadius: 4,
+            endRadius: 120
+        )
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .stroke(
+                LinearGradient(
+                    colors: [Color.white.opacity(0.32), Color.white.opacity(0.06), Color(red: 1.0, green: 0.62, blue: 0.22).opacity(0.28)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+            .padding(0.5)
+    }
+    static let neonBorderBackground = ZStack {
+        LinearGradient(
+            colors: [
+                Color(red: 0.07, green: 0.07, blue: 0.10),
+                Color(red: 0.03, green: 0.03, blue: 0.05)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .stroke(
+                LinearGradient(
+                    colors: [cyan.opacity(0.75), purple.opacity(0.65), emberOrange.opacity(0.85)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.25
+            )
+            .padding(0.75)
+    }
     static let purple = Color(red: 0.51, green: 0.24, blue: 1.0)
     static let lavender = Color(red: 0.84, green: 0.73, blue: 1.0)
     static let green = Color(red: 0.06, green: 0.78, blue: 0.47)
     static let pink = Color(red: 0.94, green: 0.33, blue: 0.78)
     static let cyan = Color(red: 0.15, green: 0.78, blue: 0.96)
+    static let amber = Color(red: 1.0, green: 0.68, blue: 0.22)
+    static let emberOrange = Color(red: 1.0, green: 0.37, blue: 0.23)
     static let track = Color.white.opacity(0.12)
 }
 
@@ -77,7 +129,7 @@ struct BoraBalanceWidget: Widget {
         StaticConfiguration(kind: kind, provider: BoraWidgetProvider()) { entry in
             BoraBalanceWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
-                    BoraWidgetPalette.background
+                    BoraWidgetPalette.smokyGlassBackground
                 }
         }
         .configurationDisplayName("BORA Monthly Balance")
@@ -108,83 +160,71 @@ private struct BoraBalanceWidgetView: View {
     }
 
     private var smallBody: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text("BORA")
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
                     .tracking(1.1)
-                    .foregroundStyle(BoraWidgetPalette.lavender)
+                    .foregroundStyle(BoraWidgetPalette.amber)
                 Spacer()
-                Circle()
-                    .fill(BoraWidgetPalette.purple)
-                    .frame(width: 7, height: 7)
+                Text(entry.snapshot.monthTitle.prefix(3).uppercased())
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.65))
             }
+
+            BoraWidgetTickArc(progress: spendRatio)
+                .frame(height: 36)
 
             Spacer(minLength: 0)
 
-            Text(entry.snapshot.monthTitle)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.68))
-                .lineLimit(1)
-
             Text(widgetMoney(entry.snapshot.remainingBalance))
-                .font(.system(size: 22, weight: .bold, design: .rounded))
-                .foregroundStyle(entry.snapshot.remainingBalance < 0 ? BoraWidgetPalette.pink : .white)
+                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .foregroundStyle(entry.snapshot.remainingBalance < 0 ? BoraWidgetPalette.emberOrange : .white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.65)
+                .minimumScaleFactor(0.60)
+                .shadow(color: BoraWidgetPalette.amber.opacity(0.35), radius: 6, y: 2)
 
-            VStack(alignment: .leading, spacing: 4) {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(BoraWidgetPalette.track)
-                        Capsule()
-                            .fill(LinearGradient(colors: [BoraWidgetPalette.cyan, BoraWidgetPalette.purple, BoraWidgetPalette.pink], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: proxy.size.width * spendRatio)
-                    }
-                }
-                .frame(height: 5)
-
-                Text("Spent \(widgetMoney(entry.snapshot.expenses))")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-            }
+            Text("Left · Spent \(widgetMoney(entry.snapshot.expenses))")
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.74))
+                .lineLimit(1)
         }
         .padding(2)
     }
 
     private var mediumBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("BORA · \(entry.snapshot.monthTitle.uppercased())")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .tracking(0.8)
-                        .foregroundStyle(BoraWidgetPalette.lavender)
+                        .foregroundStyle(BoraWidgetPalette.amber)
                     Text(widgetMoney(entry.snapshot.remainingBalance))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundStyle(entry.snapshot.remainingBalance < 0 ? BoraWidgetPalette.pink : .white)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundStyle(entry.snapshot.remainingBalance < 0 ? BoraWidgetPalette.emberOrange : .white)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.65)
+                        .shadow(color: BoraWidgetPalette.amber.opacity(0.3), radius: 8, y: 2)
                     Text(entry.isSynced ? "Remaining balance" : "Open BORA once to sync live data")
-                        .font(.system(size: 10))
+                        .font(.system(size: 9.5))
                         .foregroundStyle(.white.opacity(0.62))
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("Net Worth")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.55))
-                    Text(widgetMoney(entry.snapshot.netWorth))
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                VStack(alignment: .trailing, spacing: 4) {
+                    BoraWidgetTickArc(progress: spendRatio)
+                        .frame(width: 72, height: 34)
+                    Text("NW \(widgetMoney(entry.snapshot.netWorth))")
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
                         .foregroundStyle(BoraWidgetPalette.cyan)
+                        .lineLimit(1)
                 }
             }
 
             HStack(spacing: 8) {
                 metricPill(title: "Income", value: widgetMoney(entry.snapshot.monthlyIncome), tint: BoraWidgetPalette.green)
-                metricPill(title: "Expense", value: widgetMoney(entry.snapshot.expenses), tint: BoraWidgetPalette.pink)
-                metricPill(title: "Savings", value: widgetMoney(entry.snapshot.savings), tint: BoraWidgetPalette.lavender)
+                metricPill(title: "Expense", value: widgetMoney(entry.snapshot.expenses), tint: BoraWidgetPalette.emberOrange)
+                metricPill(title: "Savings", value: widgetMoney(entry.snapshot.savings), tint: BoraWidgetPalette.amber)
             }
         }
         .padding(2)
@@ -264,7 +304,7 @@ struct BoraBudgetProgressWidget: Widget {
         StaticConfiguration(kind: kind, provider: BoraWidgetProvider()) { entry in
             BoraBudgetProgressWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
-                    BoraWidgetPalette.background
+                    BoraWidgetPalette.neonBorderBackground
                 }
         }
         .configurationDisplayName("BORA Budget Tracker")
@@ -286,64 +326,191 @@ private struct BoraBudgetProgressWidgetView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("BUDGET HEALTH")
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .font(.system(size: 9.5, weight: .heavy, design: .rounded))
                     .tracking(0.8)
-                    .foregroundStyle(BoraWidgetPalette.lavender)
+                    .foregroundStyle(BoraWidgetPalette.cyan)
                 Spacer()
-                Text(entry.snapshot.totalBudget > 0 ? "\(Int(budgetUsedRatio * 100))%" : "—")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(budgetUsedRatio >= 0.9 ? BoraWidgetPalette.pink : BoraWidgetPalette.green)
+                Text(entry.snapshot.totalBudget > 0 ? "\(Int(budgetUsedRatio * 100))% USED" : "NO LIMIT")
+                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(budgetUsedRatio >= 0.85 ? BoraWidgetPalette.emberOrange : BoraWidgetPalette.amber)
             }
 
             if family == .systemSmall {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().stroke(BoraWidgetPalette.track, lineWidth: 7)
+                        Circle()
+                            .trim(from: 0, to: budgetUsedRatio)
+                            .stroke(
+                                AngularGradient(
+                                    colors: [Color(hex: 0xF5D042), BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange, Color(hex: 0xF5D042)],
+                                    center: .center
+                                ),
+                                style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                        Text("\(Int(budgetUsedRatio * 100))%")
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 56, height: 56)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(widgetMoney(max(0, entry.snapshot.totalBudget - entry.snapshot.expenses)))
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Text("left of \(widgetMoney(entry.snapshot.totalBudget))")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.white.opacity(0.65))
+                            .lineLimit(2)
+                    }
+                }
                 Spacer(minLength: 0)
-                Text(widgetMoney(max(0, entry.snapshot.totalBudget - entry.snapshot.expenses)))
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                Text("Budget left of \(widgetMoney(entry.snapshot.totalBudget))")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .lineLimit(2)
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(BoraWidgetPalette.track)
                         Capsule()
-                            .fill(LinearGradient(colors: [BoraWidgetPalette.green, BoraWidgetPalette.purple, BoraWidgetPalette.pink], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: proxy.size.width * budgetUsedRatio)
+                            .fill(LinearGradient(colors: [BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(8, proxy.size.width * budgetUsedRatio))
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.white)
+                            .frame(width: 3, height: 9)
+                            .offset(x: max(4, min(proxy.size.width - 4, proxy.size.width * budgetUsedRatio - 1.5)))
                     }
                 }
                 .frame(height: 6)
             } else {
-                ForEach(entry.snapshot.topCategories.prefix(3)) { cat in
-                    HStack(spacing: 8) {
-                        Text(cat.icon)
-                            .font(.system(size: 13))
-                        Text(cat.name)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .frame(width: 82, alignment: .leading)
-                        GeometryReader { proxy in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(BoraWidgetPalette.track)
-                                Capsule()
-                                    .fill(LinearGradient(colors: [BoraWidgetPalette.purple, BoraWidgetPalette.pink], startPoint: .leading, endPoint: .trailing))
-                                    .frame(width: proxy.size.width * cat.ratio)
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().stroke(BoraWidgetPalette.track, lineWidth: 8)
+                        Circle()
+                            .trim(from: 0, to: budgetUsedRatio)
+                            .stroke(
+                                AngularGradient(
+                                    colors: [Color(hex: 0xF5D042), BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange, Color(hex: 0xF5D042)],
+                                    center: .center
+                                ),
+                                style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                        VStack(spacing: 0) {
+                            Text("\(Int(budgetUsedRatio * 100))%")
+                                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("USED")
+                                .font(.system(size: 7, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                    }
+                    .frame(width: 62, height: 62)
+
+                    VStack(spacing: 5) {
+                        ForEach(entry.snapshot.topCategories.prefix(2)) { cat in
+                            HStack(spacing: 6) {
+                                Text("\(cat.icon) \(cat.name)")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .frame(width: 78, alignment: .leading)
+                                GeometryReader { proxy in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(BoraWidgetPalette.track)
+                                        Capsule()
+                                            .fill(LinearGradient(colors: [BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange], startPoint: .leading, endPoint: .trailing))
+                                            .frame(width: max(4, proxy.size.width * cat.ratio))
+                                    }
+                                }
+                                .frame(height: 5)
+                                Text(widgetMoney(cat.spent))
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.9))
+                                    .lineLimit(1)
                             }
                         }
-                        .frame(height: 6)
-                        Text(widgetMoney(cat.spent))
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .lineLimit(1)
                     }
                 }
-                Spacer(minLength: 0)
+
+                HStack(spacing: 0) {
+                    widgetFooterCol("LEFT", widgetMoney(max(0, entry.snapshot.totalBudget - entry.snapshot.expenses)), BoraWidgetPalette.green)
+                    Divider().frame(height: 18).overlay(Color.white.opacity(0.14))
+                    widgetFooterCol("SPENT", widgetMoney(entry.snapshot.expenses), BoraWidgetPalette.emberOrange)
+                    Divider().frame(height: 18).overlay(Color.white.opacity(0.14))
+                    widgetFooterCol("BUDGET", widgetMoney(entry.snapshot.totalBudget), BoraWidgetPalette.amber)
+                }
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
         .padding(2)
+    }
+
+    private func widgetFooterCol(_ title: String, _ value: String, _ tint: Color) -> some View {
+        VStack(spacing: 1) {
+            Text(title)
+                .font(.system(size: 7.5, weight: .bold))
+                .foregroundStyle(.white.opacity(0.55))
+            Text(value)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct BoraWidgetTickArc: View {
+    let progress: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let center = CGPoint(x: w / 2, y: h * 0.92)
+            let radius = min(w * 0.42, h * 0.85)
+            let tickCount = 19
+            let clamped = min(max(progress, 0), 1)
+            let activeTicks = Int((Double(tickCount) * clamped).rounded())
+
+            ZStack {
+                ForEach(0..<tickCount, id: \.self) { idx in
+                    let frac = Double(idx) / Double(tickCount - 1)
+                    let angle = Double.pi + frac * Double.pi
+                    let innerR = radius * 0.72
+                    let outerR = radius
+                    Path { p in
+                        p.move(to: CGPoint(x: center.x + CGFloat(cos(angle)) * innerR, y: center.y + CGFloat(sin(angle)) * innerR))
+                        p.addLine(to: CGPoint(x: center.x + CGFloat(cos(angle)) * outerR, y: center.y + CGFloat(sin(angle)) * outerR))
+                    }
+                    .stroke(
+                        idx <= activeTicks ? BoraWidgetPalette.amber : Color.white.opacity(0.20),
+                        style: StrokeStyle(lineWidth: idx == activeTicks ? 2.4 : 1.5, lineCap: .round)
+                    )
+                }
+
+                let needleAngle = Double.pi + clamped * Double.pi
+                Path { p in
+                    p.move(to: center)
+                    p.addLine(to: CGPoint(x: center.x + CGFloat(cos(needleAngle)) * (radius * 0.86), y: center.y + CGFloat(sin(needleAngle)) * (radius * 0.86)))
+                }
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                Circle()
+                    .fill(BoraWidgetPalette.amber)
+                    .frame(width: 5, height: 5)
+                    .position(center)
+            }
+        }
+    }
+}
+
+private extension Color {
+    init(hex: UInt32) {
+        let r = Double((hex >> 16) & 0xFF) / 255.0
+        let g = Double((hex >> 8) & 0xFF) / 255.0
+        let b = Double(hex & 0xFF) / 255.0
+        self.init(red: r, green: g, blue: b)
     }
 }
 

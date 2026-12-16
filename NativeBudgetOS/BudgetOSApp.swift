@@ -3634,6 +3634,366 @@ struct DashboardScreen: View {
             }
         }.padding(13).nativeCard()
     }
+
+    private var loansTotal: Double {
+        store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
+    }
+
+    private var monthlyEmiTotal: Double {
+        store.loans.reduce(0) { $0 + number($1["emi"]) }
+    }
+
+    private var goalsSavedTotal: Double {
+        store.goals.reduce(0) { $0 + number($1["saved"]) }
+    }
+
+    private var goalsTargetTotal: Double {
+        store.goals.reduce(0) { $0 + number($1["target"]) }
+    }
+
+    private var debtToAssetRatio: Double {
+        if store.assetsTotal > 0 {
+            return min(1.5, store.liabilitiesTotal / store.assetsTotal)
+        }
+        return store.liabilitiesTotal > 0 ? 1.25 : 0.0
+    }
+
+    private var emiLoadRatio: Double {
+        if store.monthlyIncome > 0 {
+            return min(1.0, monthlyEmiTotal / store.monthlyIncome)
+        }
+        return monthlyEmiTotal > 0 ? 0.85 : 0.0
+    }
+
+    private var goalFundingRatio: Double {
+        if goalsTargetTotal > 0 {
+            return min(1.0, max(0.0, goalsSavedTotal / goalsTargetTotal))
+        }
+        return store.savings > 0 ? 0.65 : 0.20
+    }
+
+    private var savingsRateRatio: Double {
+        if store.monthlyIncome > 0 {
+            return max(0.0, min(1.0, (store.monthlyIncome - store.expenses) / store.monthlyIncome))
+        }
+        return store.savings > 0 ? 0.50 : 0.15
+    }
+
+    private var liquidityBufferRatio: Double {
+        if store.expenses > 0 {
+            return min(1.0, store.assetsTotal / (store.expenses * 6.0))
+        }
+        return store.assetsTotal > 0 ? 0.85 : 0.20
+    }
+
+    private var healthScore: Int {
+        if store.assetsTotal == 0 && store.liabilitiesTotal == 0 && store.goals.isEmpty && store.loans.isEmpty {
+            return 58
+        }
+        var score = 68.0
+        score += max(-28.0, min(26.0, (1.0 - debtToAssetRatio) * 26.0))
+        if emiLoadRatio > 0.40 {
+            score -= 22.0
+        } else if emiLoadRatio > 0.25 {
+            score -= 10.0
+        } else {
+            score += 6.0
+        }
+        score += goalFundingRatio * 14.0
+        score += savingsRateRatio * 12.0
+        return max(5, min(99, Int(score.rounded())))
+    }
+
+    private var healthVerdict: (label: String, tint: Color, summary: String) {
+        switch healthScore {
+        case 82...100:
+            return ("Excellent", AppPalette.green, "Assets, goals, and debt balance are in top shape.")
+        case 65..<82:
+            return ("Good", Color(hex: 0x28BDEB), "Healthy trajectory. Keep funding goals while trimming loans.")
+        case 45..<65:
+            return ("Moderate", Color(hex: 0xF5B335), "Watch loan EMIs and boost goal savings for a wider buffer.")
+        case 25..<45:
+            return ("Bad", Color(hex: 0xFF6B35), "Too much money is tied up in loans/liabilities vs assets.")
+        default:
+            return ("Worst", AppPalette.pink, "Heavy loan & EMI burden! Focus on debt payoff first.")
+        }
+    }
+
+    private var yourRadarValues: [Double] {
+        let loanSafety = max(0.08, 1.0 - max(emiLoadRatio, min(1.0, debtToAssetRatio * 0.85)))
+        let netGrowth = netWorth >= 0 ? min(1.0, max(0.32, 0.52 + (growthValue ?? 10.0) / 100.0)) : 0.16
+        return [
+            max(0.12, goalFundingRatio),
+            max(0.12, savingsRateRatio),
+            max(0.12, liquidityBufferRatio),
+            loanSafety,
+            netGrowth
+        ]
+    }
+
+    private var dragRadarValues: [Double] {
+        let expenseRatio = store.monthlyIncome > 0 ? min(1.0, store.expenses / store.monthlyIncome) : 0.45
+        let loanShare = store.liabilitiesTotal > 0 ? min(1.0, loansTotal / store.liabilitiesTotal) : 0.15
+        return [
+            max(0.10, 1.0 - goalFundingRatio),
+            max(0.12, expenseRatio),
+            max(0.10, min(1.0, debtToAssetRatio)),
+            max(0.10, emiLoadRatio),
+            max(0.10, loanShare)
+        ]
+    }
+
+    private var netWorthStatisticsCard: some View {
+        let verdict = healthVerdict
+        let progressFactor = animateStats ? Double(healthScore) / 100.0 : 0.0
+        let loanWarning = emiLoadRatio >= 0.35 || debtToAssetRatio >= 0.70
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Financial Health & Goal Stats")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppPalette.text)
+                    Text("Live Goals vs Loan Drag")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                HStack(spacing: 5) {
+                    Circle().fill(verdict.tint).frame(width: 7, height: 7)
+                    Text(verdict.label.uppercased())
+                        .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                        .foregroundStyle(verdict.tint)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(verdict.tint.opacity(0.15), in: Capsule())
+                .overlay(Capsule().stroke(verdict.tint.opacity(0.45), lineWidth: 1))
+            }
+
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .stroke(AppPalette.track, lineWidth: 10)
+                    Circle()
+                        .trim(from: 0, to: progressFactor)
+                        .stroke(
+                            AngularGradient(
+                                colors: [Color(hex: 0xF5D042), Color(hex: 0xFF7A2F), verdict.tint, Color(hex: 0xF5D042)],
+                                center: .center
+                            ),
+                            style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .shadow(color: verdict.tint.opacity(0.45), radius: 8)
+                    VStack(spacing: 1) {
+                        Text("\(animateStats ? healthScore : 0)%")
+                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .foregroundStyle(AppPalette.text)
+                            .contentTransition(.numericText())
+                        Text("SCORE")
+                            .font(.system(size: 8, weight: .bold))
+                            .tracking(0.8)
+                            .foregroundStyle(AppPalette.muted)
+                    }
+                }
+                .frame(width: 86, height: 86)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verdict.summary)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(AppPalette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if loanWarning {
+                        HStack(spacing: 5) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(Color(hex: 0xFF6B35))
+                            Text("Loan Pressure: \(Int((max(emiLoadRatio, min(1.0, debtToAssetRatio)) * 100).rounded()))% — heavy debt load")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(Color(hex: 0xFF6B35))
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text("Goals Funded")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(AppPalette.muted)
+                            Spacer()
+                            Text("\(Int((goalFundingRatio * 100).rounded()))%")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(AppPalette.green)
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(AppPalette.track)
+                                Capsule()
+                                    .fill(LinearGradient(colors: [Color(hex: 0xFF6B35), Color(hex: 0xF5B335), AppPalette.green], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: max(8, geo.size.width * (animateStats ? goalFundingRatio : 0.05)))
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color.white)
+                                    .frame(width: 3.5, height: 11)
+                                    .offset(x: max(4, min(geo.size.width - 5, geo.size.width * (animateStats ? goalFundingRatio : 0.05) - 2)))
+                            }
+                        }
+                        .frame(height: 8)
+                    }
+                }
+            }
+
+            BoraFinanceRadarChart(
+                axes: ["Goals", "Savings", "Liquidity", "Loan Safe", "Growth"],
+                primaryValues: animateStats ? yourRadarValues : [0.1, 0.1, 0.1, 0.1, 0.1],
+                secondaryValues: animateStats ? dragRadarValues : [0.1, 0.1, 0.1, 0.1, 0.1],
+                primaryColor: Color(hex: 0x32D583),
+                secondaryColor: Color(hex: 0xFF5E3A)
+            )
+            .frame(height: 196)
+
+            HStack(spacing: 14) {
+                HStack(spacing: 5) {
+                    Circle().fill(Color(hex: 0x32D583)).frame(width: 7, height: 7)
+                    Text("Your Strength").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                }
+                HStack(spacing: 5) {
+                    Circle().fill(Color(hex: 0xFF5E3A)).frame(width: 7, height: 7)
+                    Text("Loan & Spend Drag").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+            }
+
+            HStack(spacing: 0) {
+                statMiniColumn(title: "GOALS", value: hideNetWorthValues ? "••••" : money(goalsSavedTotal), tint: AppPalette.green)
+                Divider().frame(height: 24).overlay(AppPalette.stroke)
+                statMiniColumn(title: "LOANS", value: hideNetWorthValues ? "••••" : money(loansTotal), tint: AppPalette.pink)
+                Divider().frame(height: 24).overlay(AppPalette.stroke)
+                statMiniColumn(title: "EMI / MO", value: hideNetWorthValues ? "••••" : money(monthlyEmiTotal), tint: Color(hex: 0xF5B335))
+            }
+            .padding(.vertical, 8)
+            .background(AppPalette.isLightTheme ? Color.black.opacity(0.04) : Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(13)
+        .nativeCard()
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color(hex: 0x38BDF8).opacity(0.45), AppPalette.purple.opacity(0.45), Color(hex: 0xFF5E3A).opacity(0.45)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        )
+    }
+
+    private func statMiniColumn(title: String, value: String, tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .font(.system(size: 8, weight: .bold))
+                .tracking(0.6)
+                .foregroundStyle(AppPalette.muted)
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct BoraFinanceRadarChart: View {
+    let axes: [String]
+    let primaryValues: [Double]
+    let secondaryValues: [Double]
+    let primaryColor: Color
+    let secondaryColor: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2 + 2)
+            let radius = max(36, size * 0.34)
+            let count = max(3, axes.count)
+
+            ZStack {
+                ForEach(1...5, id: \.self) { ring in
+                    let r = radius * CGFloat(ring) / 5.0
+                    radarPolygonPath(center: center, radius: r, values: Array(repeating: 1.0, count: count))
+                        .stroke(AppPalette.stroke.opacity(ring == 5 ? 0.85 : 0.45), lineWidth: 1)
+                }
+
+                ForEach(0..<count, id: \.self) { idx in
+                    let angle = angleFor(index: idx, count: count)
+                    let outer = pointAt(center: center, radius: radius, angle: angle)
+                    Path { p in
+                        p.move(to: center)
+                        p.addLine(to: outer)
+                    }
+                    .stroke(AppPalette.stroke.opacity(0.45), lineWidth: 0.9)
+
+                    let labelPt = pointAt(center: center, radius: radius + 18, angle: angle)
+                    Text(axes[idx])
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text.opacity(0.88))
+                        .position(labelPt)
+                }
+
+                radarPolygonPath(center: center, radius: radius, values: secondaryValues)
+                    .fill(secondaryColor.opacity(0.24))
+                radarPolygonPath(center: center, radius: radius, values: secondaryValues)
+                    .stroke(secondaryColor, lineWidth: 1.8)
+                    .shadow(color: secondaryColor.opacity(0.5), radius: 5)
+
+                radarPolygonPath(center: center, radius: radius, values: primaryValues)
+                    .fill(primaryColor.opacity(0.26))
+                radarPolygonPath(center: center, radius: radius, values: primaryValues)
+                    .stroke(primaryColor, lineWidth: 2.0)
+                    .shadow(color: primaryColor.opacity(0.55), radius: 6)
+
+                ForEach(0..<count, id: \.self) { idx in
+                    let angle = angleFor(index: idx, count: count)
+                    let pVal = idx < primaryValues.count ? primaryValues[idx] : 0.1
+                    let sVal = idx < secondaryValues.count ? secondaryValues[idx] : 0.1
+                    Circle()
+                        .fill(secondaryColor)
+                        .frame(width: 5.5, height: 5.5)
+                        .position(pointAt(center: center, radius: radius * CGFloat(max(0.05, min(1.0, sVal))), angle: angle))
+                    Circle()
+                        .fill(primaryColor)
+                        .frame(width: 6.5, height: 6.5)
+                        .position(pointAt(center: center, radius: radius * CGFloat(max(0.05, min(1.0, pVal))), angle: angle))
+                }
+            }
+        }
+    }
+
+    private func angleFor(index: Int, count: Int) -> Double {
+        return (Double(index) / Double(count)) * (.pi * 2.0) - (.pi / 2.0)
+    }
+
+    private func pointAt(center: CGPoint, radius: CGFloat, angle: Double) -> CGPoint {
+        CGPoint(x: center.x + CGFloat(cos(angle)) * radius, y: center.y + CGFloat(sin(angle)) * radius)
+    }
+
+    private func radarPolygonPath(center: CGPoint, radius: CGFloat, values: [Double]) -> Path {
+        Path { path in
+            let count = max(3, axes.count)
+            for idx in 0..<count {
+                let val = idx < values.count ? max(0.05, min(1.0, values[idx])) : 0.1
+                let pt = pointAt(center: center, radius: radius * CGFloat(val), angle: angleFor(index: idx, count: count))
+                if idx == 0 {
+                    path.move(to: pt)
+                } else {
+                    path.addLine(to: pt)
+                }
+            }
+            path.closeSubpath()
+        }
+    }
 }
 
 private struct SemiCircularGaugeArc: Shape {
@@ -5554,6 +5914,7 @@ struct NetWorthScreen: View {
     @EnvironmentObject private var store: BudgetStore
     @AppStorage("budgetos.hideNetWorthValues") private var hideNetWorthValues = false
     @State private var netWorthTrendWindow = "Last 6 Months"
+    @State private var animateStats = false
     let onAddAsset: () -> Void
     let onAddLiability: () -> Void
     let onManageHoldings: () -> Void
@@ -5628,6 +5989,7 @@ struct NetWorthScreen: View {
                 netWorthCard
                 quickTotals
                 trendCard
+                netWorthStatisticsCard
                 HStack(alignment: .top, spacing: 9) {
                     breakdownCard(title: "Assets Breakdown", buckets: assetBuckets, total: store.assetsTotal)
                     breakdownCard(title: "Liabilities Breakdown", buckets: liabilityBuckets, total: store.liabilitiesTotal)
@@ -5635,6 +5997,11 @@ struct NetWorthScreen: View {
                 accountsPreview
                 boraInsight
             }.padding(.horizontal, 16).padding(.top, 15).padding(.bottom, 26)
+        }
+        .onAppear {
+            withAnimation(AppMotion.curve(AppMotion.gentle, enabled: store.animationsEnabled)) {
+                animateStats = true
+            }
         }
         .background {
             LinearGradient(
@@ -5914,6 +6281,366 @@ struct NetWorthScreen: View {
             }
         }.padding(13).nativeCard()
     }
+
+    private var loansTotal: Double {
+        store.loans.reduce(0) { $0 + number($1["balance"] ?? $1["amount"]) }
+    }
+
+    private var monthlyEmiTotal: Double {
+        store.loans.reduce(0) { $0 + number($1["emi"]) }
+    }
+
+    private var goalsSavedTotal: Double {
+        store.goals.reduce(0) { $0 + number($1["saved"]) }
+    }
+
+    private var goalsTargetTotal: Double {
+        store.goals.reduce(0) { $0 + number($1["target"]) }
+    }
+
+    private var debtToAssetRatio: Double {
+        if store.assetsTotal > 0 {
+            return min(1.5, store.liabilitiesTotal / store.assetsTotal)
+        }
+        return store.liabilitiesTotal > 0 ? 1.25 : 0.0
+    }
+
+    private var emiLoadRatio: Double {
+        if store.monthlyIncome > 0 {
+            return min(1.0, monthlyEmiTotal / store.monthlyIncome)
+        }
+        return monthlyEmiTotal > 0 ? 0.85 : 0.0
+    }
+
+    private var goalFundingRatio: Double {
+        if goalsTargetTotal > 0 {
+            return min(1.0, max(0.0, goalsSavedTotal / goalsTargetTotal))
+        }
+        return store.savings > 0 ? 0.65 : 0.20
+    }
+
+    private var savingsRateRatio: Double {
+        if store.monthlyIncome > 0 {
+            return max(0.0, min(1.0, (store.monthlyIncome - store.expenses) / store.monthlyIncome))
+        }
+        return store.savings > 0 ? 0.50 : 0.15
+    }
+
+    private var liquidityBufferRatio: Double {
+        if store.expenses > 0 {
+            return min(1.0, store.assetsTotal / (store.expenses * 6.0))
+        }
+        return store.assetsTotal > 0 ? 0.85 : 0.20
+    }
+
+    private var healthScore: Int {
+        if store.assetsTotal == 0 && store.liabilitiesTotal == 0 && store.goals.isEmpty && store.loans.isEmpty {
+            return 58
+        }
+        var score = 68.0
+        score += max(-28.0, min(26.0, (1.0 - debtToAssetRatio) * 26.0))
+        if emiLoadRatio > 0.40 {
+            score -= 22.0
+        } else if emiLoadRatio > 0.25 {
+            score -= 10.0
+        } else {
+            score += 6.0
+        }
+        score += goalFundingRatio * 14.0
+        score += savingsRateRatio * 12.0
+        return max(5, min(99, Int(score.rounded())))
+    }
+
+    private var healthVerdict: (label: String, tint: Color, summary: String) {
+        switch healthScore {
+        case 82...100:
+            return ("Excellent", AppPalette.green, "Assets, goals, and debt balance are in top shape.")
+        case 65..<82:
+            return ("Good", Color(hex: 0x28BDEB), "Healthy trajectory. Keep funding goals while trimming loans.")
+        case 45..<65:
+            return ("Moderate", Color(hex: 0xF5B335), "Watch loan EMIs and boost goal savings for a wider buffer.")
+        case 25..<45:
+            return ("Bad", Color(hex: 0xFF6B35), "Too much money is tied up in loans/liabilities vs assets.")
+        default:
+            return ("Worst", AppPalette.pink, "Heavy loan & EMI burden! Focus on debt payoff first.")
+        }
+    }
+
+    private var yourRadarValues: [Double] {
+        let loanSafety = max(0.08, 1.0 - max(emiLoadRatio, min(1.0, debtToAssetRatio * 0.85)))
+        let netGrowth = netWorth >= 0 ? min(1.0, max(0.32, 0.52 + (growthValue ?? 10.0) / 100.0)) : 0.16
+        return [
+            max(0.12, goalFundingRatio),
+            max(0.12, savingsRateRatio),
+            max(0.12, liquidityBufferRatio),
+            loanSafety,
+            netGrowth
+        ]
+    }
+
+    private var dragRadarValues: [Double] {
+        let expenseRatio = store.monthlyIncome > 0 ? min(1.0, store.expenses / store.monthlyIncome) : 0.45
+        let loanShare = store.liabilitiesTotal > 0 ? min(1.0, loansTotal / store.liabilitiesTotal) : 0.15
+        return [
+            max(0.10, 1.0 - goalFundingRatio),
+            max(0.12, expenseRatio),
+            max(0.10, min(1.0, debtToAssetRatio)),
+            max(0.10, emiLoadRatio),
+            max(0.10, loanShare)
+        ]
+    }
+
+    private var netWorthStatisticsCard: some View {
+        let verdict = healthVerdict
+        let progressFactor = animateStats ? Double(healthScore) / 100.0 : 0.0
+        let loanWarning = emiLoadRatio >= 0.35 || debtToAssetRatio >= 0.70
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Financial Health & Goal Stats")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppPalette.text)
+                    Text("Live Goals vs Loan Drag")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+                HStack(spacing: 5) {
+                    Circle().fill(verdict.tint).frame(width: 7, height: 7)
+                    Text(verdict.label.uppercased())
+                        .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                        .foregroundStyle(verdict.tint)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(verdict.tint.opacity(0.15), in: Capsule())
+                .overlay(Capsule().stroke(verdict.tint.opacity(0.45), lineWidth: 1))
+            }
+
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .stroke(AppPalette.track, lineWidth: 10)
+                    Circle()
+                        .trim(from: 0, to: progressFactor)
+                        .stroke(
+                            AngularGradient(
+                                colors: [Color(hex: 0xF5D042), Color(hex: 0xFF7A2F), verdict.tint, Color(hex: 0xF5D042)],
+                                center: .center
+                            ),
+                            style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .shadow(color: verdict.tint.opacity(0.45), radius: 8)
+                    VStack(spacing: 1) {
+                        Text("\(animateStats ? healthScore : 0)%")
+                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .foregroundStyle(AppPalette.text)
+                            .contentTransition(.numericText())
+                        Text("SCORE")
+                            .font(.system(size: 8, weight: .bold))
+                            .tracking(0.8)
+                            .foregroundStyle(AppPalette.muted)
+                    }
+                }
+                .frame(width: 86, height: 86)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verdict.summary)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(AppPalette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if loanWarning {
+                        HStack(spacing: 5) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(Color(hex: 0xFF6B35))
+                            Text("Loan Pressure: \(Int((max(emiLoadRatio, min(1.0, debtToAssetRatio)) * 100).rounded()))% — heavy debt load")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(Color(hex: 0xFF6B35))
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text("Goals Funded")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(AppPalette.muted)
+                            Spacer()
+                            Text("\(Int((goalFundingRatio * 100).rounded()))%")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(AppPalette.green)
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(AppPalette.track)
+                                Capsule()
+                                    .fill(LinearGradient(colors: [Color(hex: 0xFF6B35), Color(hex: 0xF5B335), AppPalette.green], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: max(8, geo.size.width * (animateStats ? goalFundingRatio : 0.05)))
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color.white)
+                                    .frame(width: 3.5, height: 11)
+                                    .offset(x: max(4, min(geo.size.width - 5, geo.size.width * (animateStats ? goalFundingRatio : 0.05) - 2)))
+                            }
+                        }
+                        .frame(height: 8)
+                    }
+                }
+            }
+
+            BoraFinanceRadarChart(
+                axes: ["Goals", "Savings", "Liquidity", "Loan Safe", "Growth"],
+                primaryValues: animateStats ? yourRadarValues : [0.1, 0.1, 0.1, 0.1, 0.1],
+                secondaryValues: animateStats ? dragRadarValues : [0.1, 0.1, 0.1, 0.1, 0.1],
+                primaryColor: Color(hex: 0x32D583),
+                secondaryColor: Color(hex: 0xFF5E3A)
+            )
+            .frame(height: 196)
+
+            HStack(spacing: 14) {
+                HStack(spacing: 5) {
+                    Circle().fill(Color(hex: 0x32D583)).frame(width: 7, height: 7)
+                    Text("Your Strength").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                }
+                HStack(spacing: 5) {
+                    Circle().fill(Color(hex: 0xFF5E3A)).frame(width: 7, height: 7)
+                    Text("Loan & Spend Drag").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(AppPalette.muted)
+                }
+                Spacer()
+            }
+
+            HStack(spacing: 0) {
+                statMiniColumn(title: "GOALS", value: hideNetWorthValues ? "••••" : money(goalsSavedTotal), tint: AppPalette.green)
+                Divider().frame(height: 24).overlay(AppPalette.stroke)
+                statMiniColumn(title: "LOANS", value: hideNetWorthValues ? "••••" : money(loansTotal), tint: AppPalette.pink)
+                Divider().frame(height: 24).overlay(AppPalette.stroke)
+                statMiniColumn(title: "EMI / MO", value: hideNetWorthValues ? "••••" : money(monthlyEmiTotal), tint: Color(hex: 0xF5B335))
+            }
+            .padding(.vertical, 8)
+            .background(AppPalette.isLightTheme ? Color.black.opacity(0.04) : Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(13)
+        .nativeCard()
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color(hex: 0x38BDF8).opacity(0.45), AppPalette.purple.opacity(0.45), Color(hex: 0xFF5E3A).opacity(0.45)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        )
+    }
+
+    private func statMiniColumn(title: String, value: String, tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .font(.system(size: 8, weight: .bold))
+                .tracking(0.6)
+                .foregroundStyle(AppPalette.muted)
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct BoraFinanceRadarChart: View {
+    let axes: [String]
+    let primaryValues: [Double]
+    let secondaryValues: [Double]
+    let primaryColor: Color
+    let secondaryColor: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2 + 2)
+            let radius = max(36, size * 0.34)
+            let count = max(3, axes.count)
+
+            ZStack {
+                ForEach(1...5, id: \.self) { ring in
+                    let r = radius * CGFloat(ring) / 5.0
+                    radarPolygonPath(center: center, radius: r, values: Array(repeating: 1.0, count: count))
+                        .stroke(AppPalette.stroke.opacity(ring == 5 ? 0.85 : 0.45), lineWidth: 1)
+                }
+
+                ForEach(0..<count, id: \.self) { idx in
+                    let angle = angleFor(index: idx, count: count)
+                    let outer = pointAt(center: center, radius: radius, angle: angle)
+                    Path { p in
+                        p.move(to: center)
+                        p.addLine(to: outer)
+                    }
+                    .stroke(AppPalette.stroke.opacity(0.45), lineWidth: 0.9)
+
+                    let labelPt = pointAt(center: center, radius: radius + 18, angle: angle)
+                    Text(axes[idx])
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppPalette.text.opacity(0.88))
+                        .position(labelPt)
+                }
+
+                radarPolygonPath(center: center, radius: radius, values: secondaryValues)
+                    .fill(secondaryColor.opacity(0.24))
+                radarPolygonPath(center: center, radius: radius, values: secondaryValues)
+                    .stroke(secondaryColor, lineWidth: 1.8)
+                    .shadow(color: secondaryColor.opacity(0.5), radius: 5)
+
+                radarPolygonPath(center: center, radius: radius, values: primaryValues)
+                    .fill(primaryColor.opacity(0.26))
+                radarPolygonPath(center: center, radius: radius, values: primaryValues)
+                    .stroke(primaryColor, lineWidth: 2.0)
+                    .shadow(color: primaryColor.opacity(0.55), radius: 6)
+
+                ForEach(0..<count, id: \.self) { idx in
+                    let angle = angleFor(index: idx, count: count)
+                    let pVal = idx < primaryValues.count ? primaryValues[idx] : 0.1
+                    let sVal = idx < secondaryValues.count ? secondaryValues[idx] : 0.1
+                    Circle()
+                        .fill(secondaryColor)
+                        .frame(width: 5.5, height: 5.5)
+                        .position(pointAt(center: center, radius: radius * CGFloat(max(0.05, min(1.0, sVal))), angle: angle))
+                    Circle()
+                        .fill(primaryColor)
+                        .frame(width: 6.5, height: 6.5)
+                        .position(pointAt(center: center, radius: radius * CGFloat(max(0.05, min(1.0, pVal))), angle: angle))
+                }
+            }
+        }
+    }
+
+    private func angleFor(index: Int, count: Int) -> Double {
+        return (Double(index) / Double(count)) * (.pi * 2.0) - (.pi / 2.0)
+    }
+
+    private func pointAt(center: CGPoint, radius: CGFloat, angle: Double) -> CGPoint {
+        CGPoint(x: center.x + CGFloat(cos(angle)) * radius, y: center.y + CGFloat(sin(angle)) * radius)
+    }
+
+    private func radarPolygonPath(center: CGPoint, radius: CGFloat, values: [Double]) -> Path {
+        Path { path in
+            let count = max(3, axes.count)
+            for idx in 0..<count {
+                let val = idx < values.count ? max(0.05, min(1.0, values[idx])) : 0.1
+                let pt = pointAt(center: center, radius: radius * CGFloat(val), angle: angleFor(index: idx, count: count))
+                if idx == 0 {
+                    path.move(to: pt)
+                } else {
+                    path.addLine(to: pt)
+                }
+            }
+            path.closeSubpath()
+        }
+    }
 }
 
 
@@ -6060,175 +6787,6 @@ struct NativeFormSheet: View {
     }
 
     var body: some View {
-        rootWithPresentations
-            .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
-                store.reloadFromPersistence(markPendingSync: true)
-                if let latestType = store.entries.last?["type"] as? String {
-                    let settings = store.db["settings"] as? [String: Any] ?? [:]
-                    BoraNotificationCenter.shared.playTransactionSound(type: latestType, settings: settings)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
-                guard drive.isSignedIn else { return }
-                Task { await syncFromCloudIfEnabled() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
-                if let id = notification.object as? String {
-                    sheet = .editEntry(id)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditLoan)) { notification in
-                if let id = notification.object as? String {
-                    sheet = .editLoan(id)
-                }
-            }
-            .onAppear {
-                if store.themeMode == "system" {
-                    store.setSystemColorScheme(systemColorScheme)
-                }
-                guard !didApplyInitialLock else { return }
-                didApplyInitialLock = true
-                if store.appLockEnabled { isLocked = true }
-            }
-            .onChange(of: systemColorScheme) { _, scheme in
-                if store.themeMode == "system" {
-                    store.setSystemColorScheme(scheme)
-                }
-            }
-            .onChange(of: store.themeMode) { _, mode in
-                if mode == "system" {
-                    store.setSystemColorScheme(systemColorScheme)
-                }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .background {
-                    enteredBackground = true
-                    changeSyncTask?.cancel()
-                    changeSyncTask = nil
-                } else if phase == .active {
-                    store.reloadFromPersistence(markPendingSync: false)
-                    store.processDueScheduledEntries()
-                    let latestSettings = store.db["settings"] as? [String: Any] ?? [:]
-                    BoraNotificationCenter.shared.refreshAll(
-                        settings: latestSettings,
-                        categories: store.categories,
-                        recurring: store.recurring
-                    )
-                    if enteredBackground && store.appLockEnabled { isLocked = true }
-                    enteredBackground = false
-                }
-            }
-            .onChange(of: store.syncRevision) { _, _ in
-                let settings = store.db["settings"] as? [String: Any] ?? [:]
-                guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
-                UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
-                changeSyncTask?.cancel()
-                guard drive.isSignedIn else { return }
-                changeSyncTask = Task {
-                    try? await Task.sleep(for: .milliseconds(800))
-                    guard !Task.isCancelled else { return }
-                    await drive.backup(store: store)
-                }
-            }
-            .onChange(of: drive.isSignedIn) { _, connected in
-                guard connected else { return }
-                Task {
-                    await Task.yield()
-                    await syncFromCloudIfEnabled()
-                }
-            }
-            .onChange(of: tab) { _, newTab in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
-                    if tab == newTab { previousTab = newTab }
-                }
-            }
-    }
-
-    @ViewBuilder
-    private var rootWithPresentations: some View {
-        mainStageView
-            .sheet(item: $sheet) { item in
-                NativeFormSheet(kind: item)
-                    .environmentObject(store)
-                    .environmentObject(drive)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                    .presentationCornerRadius(28)
-                    .presentationBackground(AppPalette.background)
-            }
-            .sheet(isPresented: $showMore) {
-                MoreFeaturesScreen(
-                    onOpen: open,
-                    onImport: { showingImporter = true },
-                    onExport: {
-                        backupDocument = BudgetBackupDocument(data: store.backupData() ?? Data())
-                        showingExporter = true
-                    }
-                )
-                .environmentObject(store)
-                .environmentObject(drive)
-                .preferredColorScheme(store.preferredColorScheme)
-                .presentationDetents([.large])
-            }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
-                do {
-                    let url = try result.get()
-                    let data = try readImportedBackup(from: url)
-                    try store.restore(data)
-                    store.alertMessage = "BORA backup imported successfully."
-                } catch {
-                    store.alertMessage = "Import failed: \(error.localizedDescription)"
-                }
-                store.showingAlert = true
-            }
-            .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in
-                backupDocument = nil
-            }
-            .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
-            .overlay {
-                if showLaunchSplash {
-                    BudgetOSSplashScreen()
-                        .transition(.opacity.combined(with: .scale(scale: 1.04)))
-                        .zIndex(10)
-                }
-            }
-            .task {
-                try? await Task.sleep(for: .seconds(2.10))
-                withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
-                if drive.isSignedIn {
-                    await syncFromCloudIfEnabled()
-                }
-            }
-            .overlay {
-                if isLocked {
-                    lockScreenOverlay
-                }
-            }
-    }
-
-    private var lockScreenOverlay: some View {
-        ZStack {
-            AppPalette.background.ignoresSafeArea()
-            VStack(spacing: 14) {
-                Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
-                    .clipShape(RoundedRectangle(cornerRadius: 22))
-                Text("BORA is locked").font(.system(size: 22, weight: .bold))
-                Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                Button {
-                    authenticateToUnlock()
-                } label: {
-                    Label("Unlock with Face ID or Passcode", systemImage: "lock.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 13)
-                }
-                .buttonStyle(.borderedProminent).tint(AppPalette.purple)
-            }.padding(24)
-        }
-    }
-
-    @ViewBuilder
-    private var mainStageView: some View {
         Group {
             switch kind {
             case .transaction, .income, .expense:
@@ -7542,175 +8100,6 @@ struct DestinationDetailScreen: View {
     @State private var goalToFundID: String?
     @State private var goalFundAmount = ""
     var body: some View {
-        rootWithPresentations
-            .onReceive(NotificationCenter.default.publisher(for: .boraBankSMSImported)) { _ in
-                store.reloadFromPersistence(markPendingSync: true)
-                if let latestType = store.entries.last?["type"] as? String {
-                    let settings = store.db["settings"] as? [String: Any] ?? [:]
-                    BoraNotificationCenter.shared.playTransactionSound(type: latestType, settings: settings)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .budgetOSNetworkAvailable)) { _ in
-                guard drive.isSignedIn else { return }
-                Task { await syncFromCloudIfEnabled() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditEntry)) { notification in
-                if let id = notification.object as? String {
-                    sheet = .editEntry(id)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .budgetOSRequestEditLoan)) { notification in
-                if let id = notification.object as? String {
-                    sheet = .editLoan(id)
-                }
-            }
-            .onAppear {
-                if store.themeMode == "system" {
-                    store.setSystemColorScheme(systemColorScheme)
-                }
-                guard !didApplyInitialLock else { return }
-                didApplyInitialLock = true
-                if store.appLockEnabled { isLocked = true }
-            }
-            .onChange(of: systemColorScheme) { _, scheme in
-                if store.themeMode == "system" {
-                    store.setSystemColorScheme(scheme)
-                }
-            }
-            .onChange(of: store.themeMode) { _, mode in
-                if mode == "system" {
-                    store.setSystemColorScheme(systemColorScheme)
-                }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .background {
-                    enteredBackground = true
-                    changeSyncTask?.cancel()
-                    changeSyncTask = nil
-                } else if phase == .active {
-                    store.reloadFromPersistence(markPendingSync: false)
-                    store.processDueScheduledEntries()
-                    let latestSettings = store.db["settings"] as? [String: Any] ?? [:]
-                    BoraNotificationCenter.shared.refreshAll(
-                        settings: latestSettings,
-                        categories: store.categories,
-                        recurring: store.recurring
-                    )
-                    if enteredBackground && store.appLockEnabled { isLocked = true }
-                    enteredBackground = false
-                }
-            }
-            .onChange(of: store.syncRevision) { _, _ in
-                let settings = store.db["settings"] as? [String: Any] ?? [:]
-                guard settings["dataSyncEnabled"] as? Bool ?? true else { return }
-                UserDefaults.standard.set(true, forKey: "bora.pendingLocalChanges")
-                changeSyncTask?.cancel()
-                guard drive.isSignedIn else { return }
-                changeSyncTask = Task {
-                    try? await Task.sleep(for: .milliseconds(800))
-                    guard !Task.isCancelled else { return }
-                    await drive.backup(store: store)
-                }
-            }
-            .onChange(of: drive.isSignedIn) { _, connected in
-                guard connected else { return }
-                Task {
-                    await Task.yield()
-                    await syncFromCloudIfEnabled()
-                }
-            }
-            .onChange(of: tab) { _, newTab in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
-                    if tab == newTab { previousTab = newTab }
-                }
-            }
-    }
-
-    @ViewBuilder
-    private var rootWithPresentations: some View {
-        mainStageView
-            .sheet(item: $sheet) { item in
-                NativeFormSheet(kind: item)
-                    .environmentObject(store)
-                    .environmentObject(drive)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                    .presentationCornerRadius(28)
-                    .presentationBackground(AppPalette.background)
-            }
-            .sheet(isPresented: $showMore) {
-                MoreFeaturesScreen(
-                    onOpen: open,
-                    onImport: { showingImporter = true },
-                    onExport: {
-                        backupDocument = BudgetBackupDocument(data: store.backupData() ?? Data())
-                        showingExporter = true
-                    }
-                )
-                .environmentObject(store)
-                .environmentObject(drive)
-                .preferredColorScheme(store.preferredColorScheme)
-                .presentationDetents([.large])
-            }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
-                do {
-                    let url = try result.get()
-                    let data = try readImportedBackup(from: url)
-                    try store.restore(data)
-                    store.alertMessage = "BORA backup imported successfully."
-                } catch {
-                    store.alertMessage = "Import failed: \(error.localizedDescription)"
-                }
-                store.showingAlert = true
-            }
-            .fileExporter(isPresented: $showingExporter, document: backupDocument ?? BudgetBackupDocument(data: Data()), contentType: .json, defaultFilename: "BORA-Backup") { _ in
-                backupDocument = nil
-            }
-            .alert("BORA", isPresented: $store.showingAlert) { Button("OK", role: .cancel) {} } message: { Text(store.alertMessage ?? "") }
-            .overlay {
-                if showLaunchSplash {
-                    BudgetOSSplashScreen()
-                        .transition(.opacity.combined(with: .scale(scale: 1.04)))
-                        .zIndex(10)
-                }
-            }
-            .task {
-                try? await Task.sleep(for: .seconds(2.10))
-                withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
-                if drive.isSignedIn {
-                    await syncFromCloudIfEnabled()
-                }
-            }
-            .overlay {
-                if isLocked {
-                    lockScreenOverlay
-                }
-            }
-    }
-
-    private var lockScreenOverlay: some View {
-        ZStack {
-            AppPalette.background.ignoresSafeArea()
-            VStack(spacing: 14) {
-                Image("logo").resizable().scaledToFit().frame(width: 84, height: 84)
-                    .clipShape(RoundedRectangle(cornerRadius: 22))
-                Text("BORA is locked").font(.system(size: 22, weight: .bold))
-                Text("Verify your identity to continue.").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
-                Button {
-                    authenticateToUnlock()
-                } label: {
-                    Label("Unlock with Face ID or Passcode", systemImage: "lock.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 13)
-                }
-                .buttonStyle(.borderedProminent).tint(AppPalette.purple)
-            }.padding(24)
-        }
-    }
-
-    @ViewBuilder
-    private var mainStageView: some View {
         Group {
             switch destination {
             case .home, .budget, .spending, .netWorth: Text("Open this section from the main navigation.")
