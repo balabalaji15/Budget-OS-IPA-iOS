@@ -2797,115 +2797,120 @@ struct BudgetOSRootView: View {
     private var bottomDock: some View {
         BoraGlassEffectContainer(spacing: 18) {
             HStack(spacing: 11) {
-                GeometryReader { geometry in
-                    HStack(spacing: 2) {
-                        ForEach(BudgetTab.allCases, id: \.self) { item in
-                            dockButton(item)
-                        }
-                    }
-                    .padding(5)
-                    .background {
-                        Capsule().fill(AppPalette.isLightTheme ? Color.white.opacity(0.84) : AppPalette.purple.opacity(0.08))
-                    }
-                    .overlay {
-                        Capsule().stroke(AppPalette.isLightTheme ? AppPalette.stroke.opacity(0.8) : Color.white.opacity(0.10), lineWidth: 1)
-                    }
-                    .boraGlass(tint: AppPalette.isLightTheme ? AppPalette.purple.opacity(0.05) : Color.gray.opacity(0.10), interactive: true, in: Capsule())
-                    .shadow(color: AppPalette.isLightTheme ? Color.black.opacity(0.08) : .clear, radius: 14, y: 6)
-                    .contentShape(Capsule())
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 8)
-                            .onChanged { value in
-                                let slotWidth = geometry.size.width / CGFloat(BudgetTab.allCases.count)
-                                guard slotWidth > 0 else { return }
-                                let rawIndex = Int(value.location.x / slotWidth)
-                                let index = min(max(rawIndex, 0), BudgetTab.allCases.count - 1)
-                                let destination = BudgetTab.allCases[index]
-                                if tab != destination {
-                                    previousTab = tab
-                                    tabTransitionEdge = tabOrder(destination) > tabOrder(tab) ? .trailing : .leading
-                                    withAnimation(AppMotion.curve(AppMotion.snappy, enabled: store.animationsEnabled)) {
-                                        tab = destination
-                                    }
-                                    UISelectionFeedbackGenerator().selectionChanged()
-                                }
-                            }
-                    )
-                }
-                .frame(height: 66)
-
-                Button {
-                    if !quickActionPressing {
-                        openQuickAction(1)
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 25, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 49, height: 49)
-                        .background {
-                            Circle()
-                                .fill(LinearGradient(colors: [AppPalette.purple, AppPalette.accentSecondary, AppPalette.pink],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .matchedGeometryEffect(id: "bora.quick.add.liquid.surface", in: quickAddNamespace)
-                        }
-                        .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
-                        .boraGlass(tint: AppPalette.purple.opacity(0.2), interactive: true, in: Circle())
-                        .overlay(alignment: .bottomTrailing) {
-                            if quickActionPressing {
-                                QuickAddIconRail(selectedIndex: quickActionSelectedIndex, showSelectedName: quickActionHasMoved)
-                                    .frame(width: 49, alignment: .trailing)
-                                    // Anchor the last action to the plus button itself,
-                                    // so the rail always expands vertically above it.
-                                    .offset(y: -57)
-                                    .transition(.scale(scale: 0.88, anchor: .bottomTrailing).combined(with: .opacity))
-                                    .zIndex(45)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                }
-                .buttonStyle(BoraSpringButtonStyle())
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.12)
-                        .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
-                        .onChanged { value in
-                            guard case .second(true, let drag) = value, let drag else { return }
-                            if !quickActionPressing {
-                                quickActionHasMoved = false
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            }
-                            if abs(drag.translation.height) > 8 {
-                                quickActionHasMoved = true
-                            }
-                            let index = Int(round(4.0 + (drag.translation.height + 57.0) / 53.0))
-                            quickActionSelectedIndex = min(max(index, 0), 4)
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                                quickActionPressing = true
-                            }
-                        }
-                        .onEnded { value in
-                            guard case .second(true, let drag) = value, let drag else {
-                                quickActionPressing = false
-                                quickActionHasMoved = false
-                                return
-                            }
-                            let moved = quickActionHasMoved || abs(drag.translation.height) > 8
-                            let index = min(max(Int(round(4.0 + (drag.translation.height + 57.0) / 53.0)), 0), 4)
-                            quickActionPressing = false
-                            quickActionHasMoved = false
-                            if moved {
-                                openQuickAction(index)
-                            } else {
-                                onQuickAdd()
-                            }
-                        }
-                )
-                .accessibilityLabel("Hold and drag upward to choose an action.")
+                dockTabBar
+                dockPlusButton
             }
             .padding(.horizontal, 12)
             .padding(.top, 6)
             .padding(.bottom, 0)
         }
+    }
+
+    private var dockTabBar: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 2) {
+                ForEach(BudgetTab.allCases, id: \.self) { item in
+                    dockButton(item)
+                }
+            }
+            .padding(5)
+            .background {
+                Capsule().fill(AppPalette.isLightTheme ? Color.white.opacity(0.84) : AppPalette.purple.opacity(0.08))
+            }
+            .overlay {
+                Capsule().stroke(AppPalette.isLightTheme ? AppPalette.stroke.opacity(0.8) : Color.white.opacity(0.10), lineWidth: 1)
+            }
+            .boraGlass(tint: AppPalette.isLightTheme ? AppPalette.purple.opacity(0.05) : Color.gray.opacity(0.10), interactive: true, in: Capsule())
+            .shadow(color: AppPalette.isLightTheme ? Color.black.opacity(0.08) : .clear, radius: 14, y: 6)
+            .contentShape(Capsule())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        let slotWidth = geometry.size.width / CGFloat(BudgetTab.allCases.count)
+                        guard slotWidth > 0 else { return }
+                        let rawIndex = Int(value.location.x / slotWidth)
+                        let index = min(max(rawIndex, 0), BudgetTab.allCases.count - 1)
+                        let destination = BudgetTab.allCases[index]
+                        if tab != destination {
+                            previousTab = tab
+                            tabTransitionEdge = tabOrder(destination) > tabOrder(tab) ? .trailing : .leading
+                            withAnimation(AppMotion.curve(AppMotion.snappy, enabled: store.animationsEnabled)) {
+                                tab = destination
+                            }
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        }
+                    }
+            )
+        }
+        .frame(height: 66)
+    }
+
+    private var dockPlusButton: some View {
+        Button {
+            if !quickActionPressing {
+                openQuickAction(1)
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 25, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 49, height: 49)
+                .background {
+                    Circle()
+                        .fill(LinearGradient(colors: [AppPalette.purple, AppPalette.accentSecondary, AppPalette.pink],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .matchedGeometryEffect(id: "bora.quick.add.liquid.surface", in: quickAddNamespace)
+                }
+                .shadow(color: AppPalette.purple.opacity(0.42), radius: 15, y: 5)
+                .boraGlass(tint: AppPalette.purple.opacity(0.2), interactive: true, in: Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    if quickActionPressing {
+                        QuickAddIconRail(selectedIndex: quickActionSelectedIndex, showSelectedName: quickActionHasMoved)
+                            .frame(width: 49, alignment: .trailing)
+                            .offset(y: -57)
+                            .transition(.scale(scale: 0.88, anchor: .bottomTrailing).combined(with: .opacity))
+                            .zIndex(45)
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+        .buttonStyle(BoraSpringButtonStyle())
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.12)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+                .onChanged { value in
+                    guard case .second(true, let drag) = value, let drag else { return }
+                    if !quickActionPressing {
+                        quickActionHasMoved = false
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    }
+                    if abs(drag.translation.height) > 8 {
+                        quickActionHasMoved = true
+                    }
+                    let index = Int(round(4.0 + (drag.translation.height + 57.0) / 53.0))
+                    quickActionSelectedIndex = min(max(index, 0), 4)
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                        quickActionPressing = true
+                    }
+                }
+                .onEnded { value in
+                    guard case .second(true, let drag) = value, let drag else {
+                        quickActionPressing = false
+                        quickActionHasMoved = false
+                        return
+                    }
+                    let moved = quickActionHasMoved || abs(drag.translation.height) > 8
+                    let index = min(max(Int(round(4.0 + (drag.translation.height + 57.0) / 53.0)), 0), 4)
+                    quickActionPressing = false
+                    quickActionHasMoved = false
+                    if moved {
+                        openQuickAction(index)
+                    } else {
+                        openQuickAction(1)
+                    }
+                }
+        )
+        .accessibilityLabel("Hold and drag upward to choose an action.")
     }
 
 
@@ -3280,34 +3285,33 @@ struct DashboardScreen: View {
                     GeometryReader { proxy in
                         ZStack {
                             Ellipse()
-                                .fill(Color(hex: 0xFF6A2B).opacity(0.42))
+                                .fill(Color(hex: 0xE2845A).opacity(0.24))
                                 .frame(width: proxy.size.width * 0.74, height: proxy.size.height * 0.96)
-                                .blur(radius: 44)
-                                .offset(
-                                    x: -proxy.size.width * 0.24 + CGFloat(sin(t * 0.52)) * 30,
-                                    y: CGFloat(cos(t * 0.45)) * 20
-                                )
-                            Ellipse()
-                                .fill(Color(hex: 0xFFC845).opacity(0.32))
-                                .frame(width: proxy.size.width * 0.68, height: proxy.size.height * 0.92)
                                 .blur(radius: 46)
                                 .offset(
-                                    x: proxy.size.width * 0.24 + CGFloat(cos(t * 0.46 + 1.4)) * 28,
-                                    y: 12 + CGFloat(sin(t * 0.50 + 1.0)) * 18
+                                    x: -proxy.size.width * 0.22 + CGFloat(sin(t * 0.52)) * 28,
+                                    y: CGFloat(cos(t * 0.45)) * 18
+                                )
+                            Ellipse()
+                                .fill(Color(hex: 0xF0BA6E).opacity(0.18))
+                                .frame(width: proxy.size.width * 0.68, height: proxy.size.height * 0.92)
+                                .blur(radius: 48)
+                                .offset(
+                                    x: proxy.size.width * 0.22 + CGFloat(cos(t * 0.46 + 1.4)) * 26,
+                                    y: 10 + CGFloat(sin(t * 0.50 + 1.0)) * 16
                                 )
                         }
-                        .drawingGroup()
                     }
                 }
 
                 LiquidWaterFillView(
                     fillRatio: waveFill,
-                    primaryColor: Color(hex: 0xFF6A2B),
-                    secondaryColor: Color(hex: 0xFFC845),
-                    amplitude: 4.5,
+                    primaryColor: Color(hex: 0xE2845A),
+                    secondaryColor: Color(hex: 0xF0BA6E),
+                    amplitude: 4.0,
                     enabled: store.animationsEnabled
                 )
-                .opacity(0.26)
+                .opacity(0.20)
             } else {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(LinearGradient(
@@ -4532,13 +4536,14 @@ struct CloudRefreshableScrollView<Content: View>: View {
     @State private var didTriggerPullHaptic = false
     @State private var isAtTop = true
     @State private var dragStartedAtTop = false
+    @State private var pullStartTime: Date? = nil
     @State private var refreshHeaderHeight: CGFloat = 0
 
-    // A firmer rubber-band pull: the indicator stretches progressively,
-    // while the larger trigger distance prevents accidental refreshes.
-    private let triggerDistance: CGFloat = 120
+    // Deliberate pull-to-refresh: firmer resistance + 0.28s hold delay prevents accidental swipes.
+    private let triggerDistance: CGFloat = 155
     private let refreshingHeaderHeight: CGFloat = 58
-    private let pullResistance: CGFloat = 0.45
+    private let pullResistance: CGFloat = 0.34
+    private let minimumHoldSeconds: TimeInterval = 0.28
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -4569,7 +4574,7 @@ struct CloudRefreshableScrollView<Content: View>: View {
             isAtTop = value >= -1
         }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 24)
+            DragGesture(minimumDistance: 36)
                 .onChanged { gesture in
                     // Leave ordinary scrolling entirely to SwiftUI/UIKit. Only
                     // observe a deliberate downward pull that starts at the top.
@@ -4581,16 +4586,16 @@ struct CloudRefreshableScrollView<Content: View>: View {
                     if !isDragging {
                         isDragging = true
                         dragStartedAtTop = true
+                        pullStartTime = Date()
                     }
                     guard dragStartedAtTop else { return }
 
-                    // Use the current pull distance, not the maximum reached.
-                    // This lets the spring retract naturally when the finger moves up.
+                    let elapsed = pullStartTime.map { Date().timeIntervalSince($0) } ?? 0
                     let currentPull = max(0, gesture.translation.height)
                     rawPull = currentPull
                     refreshHeaderHeight = min(76, currentPull * pullResistance)
 
-                    if currentPull >= triggerDistance && !didTriggerPullHaptic {
+                    if currentPull >= triggerDistance && elapsed >= minimumHoldSeconds && !didTriggerPullHaptic {
                         didTriggerPullHaptic = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     } else if currentPull < triggerDistance {
@@ -4599,10 +4604,12 @@ struct CloudRefreshableScrollView<Content: View>: View {
                 }
                 .onEnded { _ in
                     guard isDragging else { return }
+                    let elapsed = pullStartTime.map { Date().timeIntervalSince($0) } ?? 0
                     let shouldRefresh = dragStartedAtTop &&
-                        rawPull >= triggerDistance && !isRefreshing
+                        rawPull >= triggerDistance && elapsed >= minimumHoldSeconds && !isRefreshing
                     isDragging = false
                     dragStartedAtTop = false
+                    pullStartTime = nil
 
                     if shouldRefresh {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -7985,6 +7992,17 @@ struct DestinationDetailScreen: View {
                 }
 
                 SettingsSectionCard("Theme Style") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(visualThemes, id: \.id) { theme in
+                                themePreviewCard(id: theme.id, name: theme.name, colors: theme.colors)
+                            }
+                        }
+                        .padding(12)
+                    }
+                }
+
+                SettingsSectionCard("Theme Colors") {
                     VStack(spacing: 0) {
                         ForEach(Array(visualThemes.enumerated()), id: \.offset) { index, theme in
                             Button {
@@ -8070,6 +8088,78 @@ struct DestinationDetailScreen: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+    }
+
+    private func themePreviewCard(id: String, name: String, colors: [Color]) -> some View {
+        let isSelected = selectedVisualTheme == id
+        let primary = colors.first ?? AppPalette.purple
+        let secondary = colors.count > 1 ? colors[1] : primary.opacity(0.7)
+        let cardBg = id == "ember" ? Color(hex: 0x221B24) : Color(hex: 0x15141D)
+
+        return Button {
+            selectedVisualTheme = id
+            UserDefaults.standard.set(id, forKey: "budgetos.visualTheme")
+            store.setSetting("visualTheme", value: id)
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(hex: 0x0B0B10))
+                        .frame(width: 96, height: 112)
+
+                    VStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(LinearGradient(colors: [primary.opacity(0.92), secondary.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(height: 36)
+                            .overlay(alignment: .topLeading) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    RoundedRectangle(cornerRadius: 2).fill(.white.opacity(0.55)).frame(width: 26, height: 3)
+                                    RoundedRectangle(cornerRadius: 2).fill(.white.opacity(0.92)).frame(width: 42, height: 5)
+                                }
+                                .padding(6)
+                            }
+
+                        HStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(cardBg)
+                                .frame(height: 28)
+                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(primary.opacity(0.28), lineWidth: 0.7))
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(cardBg)
+                                .frame(height: 28)
+                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(secondary.opacity(0.28), lineWidth: 0.7))
+                        }
+
+                        Spacer(minLength: 0)
+
+                        Capsule()
+                            .fill(primary.opacity(0.28))
+                            .frame(width: 64, height: 9)
+                    }
+                    .padding(7)
+                    .frame(width: 96, height: 112)
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(isSelected ? primary : AppPalette.stroke, lineWidth: isSelected ? 2 : 1)
+                )
+
+                HStack(spacing: 4) {
+                    Text(name.replacingOccurrences(of: " (Default)", with: ""))
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(isSelected ? primary : AppPalette.text)
+                        .lineLimit(1)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(primary)
+                    }
+                }
+            }
+            .frame(width: 96)
+        }
+        .buttonStyle(.plain)
     }
 
     private func themeModeOption(id: String, title: String, symbol: String) -> some View {

@@ -182,7 +182,7 @@ final class BudgetStore: ObservableObject {
             )
         }
         .sorted { $0.spent != $1.spent ? $0.spent > $1.spent : $0.budget > $1.budget }
-        let emiItems: [BoraWidgetEMIItem] = loans.compactMap { loan in
+        let emiItems: [BoraWidgetEMIItem] = loans.compactMap { loan -> BoraWidgetEMIItem? in
             let emi = number(loan["emi"])
             let bal = number(loan["balance"] ?? loan["amount"])
             guard emi > 0 || bal > 0 else { return nil }

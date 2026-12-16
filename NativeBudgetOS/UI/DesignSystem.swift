@@ -774,7 +774,7 @@ enum AppPalette {
         case "green": Color(hex: 0x149B6E)
         case "orange": Color(hex: 0xE07A22)
         case "black": isLightTheme ? Color(hex: 0x1C1D24) : Color(hex: 0x858590)
-        case "ember": Color(hex: 0xFF6A2B)
+        case "ember": Color(hex: 0xE2845A)
         default: Color(hex: 0x823CFF)
         }
     }
@@ -786,7 +786,7 @@ enum AppPalette {
         case "green": Color(hex: 0x1AC88E)
         case "orange": Color(hex: 0xF3A648)
         case "black": isLightTheme ? Color(hex: 0x454754) : Color(hex: 0x545663)
-        case "ember": Color(hex: 0xFFC845)
+        case "ember": Color(hex: 0xF0BA6E)
         default: Color(hex: 0xB846FF)
         }
     }
@@ -806,7 +806,7 @@ enum AppPalette {
                 ? [Color(hex: 0x0D0E12), Color(hex: 0x1A1C24), Color(hex: 0x2A2D38)]
                 : [Color(hex: 0x14161D), Color(hex: 0x252834), Color(hex: 0x3D4152)]
         case "ember":
-            return [Color(hex: 0x2A1F33), Color(hex: 0x8F405B), Color(hex: 0xE67E45), Color(hex: 0xF7B868)]
+            return [Color(hex: 0x2B2230), Color(hex: 0x5C3847), Color(hex: 0x99584B), Color(hex: 0xC4845C)]
         default:
             return [Color(hex: 0x123D7C), Color(hex: 0x3A217B), Color(hex: 0x7A20A8)]
         }
