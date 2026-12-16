@@ -190,7 +190,7 @@ final class BudgetStore: ObservableObject {
             let dueDayRaw = Int(number(loan["dueDay"]))
             var dueDay = (1...31).contains(dueDayRaw) ? dueDayRaw : 5
             if dueDayRaw == 0, let startStr = loan["startDate"] as? String,
-               let parsed = BoraDateFormatters.isoDay.date(from: startStr) {
+               let parsed = BoraDateFormatters.dayKey.date(from: startStr) {
                 dueDay = Calendar.current.component(.day, from: parsed)
             }
             return BoraWidgetEMIItem(
