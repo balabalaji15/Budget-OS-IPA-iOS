@@ -682,6 +682,7 @@ enum AppPalette {
     }
     static var visualTheme: String { UserDefaults.standard.string(forKey: "budgetos.visualTheme") ?? "purple" }
     static var isPureBlackTheme: Bool { appearanceMode == "black" }
+    static var isEmberTheme: Bool { visualTheme == "ember" }
 
     static var background: Color {
         if isLightTheme {
@@ -691,6 +692,7 @@ enum AppPalette {
             case "green": return Color(hex: 0xF0FBF6)
             case "orange": return Color(hex: 0xFDF7F0)
             case "black": return Color(hex: 0xF4F5F7)
+            case "ember": return Color(hex: 0xF1EFF3)
             default: return Color(hex: 0xF7F2FC)
             }
         }
@@ -699,14 +701,10 @@ enum AppPalette {
 
     static var card: Color {
         if isLightTheme {
-            switch visualTheme {
-            case "blue": return Color(hex: 0xFFFFFF)
-            case "pink": return Color(hex: 0xFFFFFF)
-            case "green": return Color(hex: 0xFFFFFF)
-            case "orange": return Color(hex: 0xFFFFFF)
-            case "black": return Color(hex: 0xFFFFFF)
-            default: return Color(hex: 0xFFFFFF)
-            }
+            return Color(hex: 0xFFFFFF)
+        }
+        if isEmberTheme && !isPureBlackTheme {
+            return Color(hex: 0x121119)
         }
         return isPureBlackTheme ? Color(hex: 0x09090D) : Color(hex: 0x14151C)
     }
@@ -714,6 +712,11 @@ enum AppPalette {
     static var cardGradient: [Color] {
         let accent = purple
         if isPureBlackTheme { return [Color(hex: 0x08080C), Color(hex: 0x101016), Color(hex: 0x08080C)] }
+        if isEmberTheme {
+            return isLightTheme
+                ? [Color.white, Color(hex: 0xFF6A2B).opacity(0.05), Color(hex: 0x268CFF).opacity(0.05)]
+                : [Color(hex: 0x171520), Color(hex: 0xFF6A2B).opacity(0.05), Color(hex: 0x1656B8).opacity(0.06)]
+        }
         return isLightTheme
             ? [Color.white, accent.opacity(0.06), background]
             : [Color(hex: 0x1A1B23), accent.opacity(0.045), Color(hex: 0x111218)]
@@ -727,9 +730,11 @@ enum AppPalette {
             case "green": return Color(hex: 0xCCEBE0)
             case "orange": return Color(hex: 0xF3DEC8)
             case "black": return Color(hex: 0xDCDEE4)
+            case "ember": return Color(hex: 0xDFDAE6)
             default: return Color(hex: 0xE2D5F0)
             }
         }
+        if isEmberTheme && !isPureBlackTheme { return Color(hex: 0x2A2535) }
         return isPureBlackTheme ? Color(hex: 0x1E1F26) : Color(hex: 0x272832)
     }
 
@@ -740,6 +745,7 @@ enum AppPalette {
         case "green": Color(hex: 0x149B6E)
         case "orange": Color(hex: 0xE07A22)
         case "black": isLightTheme ? Color(hex: 0x1C1D24) : Color(hex: 0x858590)
+        case "ember": Color(hex: 0xFF6A2B)
         default: Color(hex: 0x823CFF)
         }
     }
@@ -751,6 +757,7 @@ enum AppPalette {
         case "green": Color(hex: 0x1AC88E)
         case "orange": Color(hex: 0xF3A648)
         case "black": isLightTheme ? Color(hex: 0x454754) : Color(hex: 0x545663)
+        case "ember": Color(hex: 0xFFC845)
         default: Color(hex: 0xB846FF)
         }
     }
@@ -769,6 +776,8 @@ enum AppPalette {
             return isPureBlackTheme
                 ? [Color(hex: 0x0D0E12), Color(hex: 0x1A1C24), Color(hex: 0x2A2D38)]
                 : [Color(hex: 0x14161D), Color(hex: 0x252834), Color(hex: 0x3D4152)]
+        case "ember":
+            return [Color(hex: 0x0D0D18), Color(hex: 0x1759BA), Color(hex: 0xDA4C68), Color(hex: 0xFF8C2B)]
         default:
             return [Color(hex: 0x123D7C), Color(hex: 0x3A217B), Color(hex: 0x7A20A8)]
         }
@@ -781,6 +790,7 @@ enum AppPalette {
         case "green": isLightTheme ? Color(hex: 0x0A8159) : Color(hex: 0x97F1C7)
         case "orange": isLightTheme ? Color(hex: 0xC45912) : Color(hex: 0xFFD09C)
         case "black": isLightTheme ? Color(hex: 0x24262E) : Color(hex: 0xE0E0E8)
+        case "ember": isLightTheme ? Color(hex: 0xD24813) : Color(hex: 0xFFAD46)
         default: isLightTheme ? Color(hex: 0x6E27CE) : Color(hex: 0xD7B9FF)
         }
     }

@@ -2439,9 +2439,9 @@ struct BudgetOSRootView: View {
                     BoraAmbientBackdrop(
                         isLight: AppPalette.isLightTheme,
                         isPureBlack: AppPalette.isPureBlackTheme,
-                        primaryTint: AppPalette.purple,
-                        secondaryTint: AppPalette.accentSecondary,
-                        highlightTint: AppPalette.pink
+                        primaryTint: AppPalette.isEmberTheme ? Color(hex: 0xFF6A2B) : AppPalette.purple,
+                        secondaryTint: AppPalette.isEmberTheme ? Color(hex: 0x268CFF) : AppPalette.accentSecondary,
+                        highlightTint: AppPalette.isEmberTheme ? Color(hex: 0xE84B84) : AppPalette.pink
                     )
                     .ignoresSafeArea()
                     VStack(spacing: 0) {
@@ -7589,6 +7589,7 @@ struct DestinationDetailScreen: View {
 
     private let visualThemes: [(id: String, name: String, colors: [Color])] = [
         ("purple", "Purple (Default)", [Color(hex: 0x823CFF), Color(hex: 0xD7B9FF), Color(hex: 0x5424C8)]),
+        ("ember", "Solar Ember", [Color(hex: 0xFF6A2B), Color(hex: 0xFFC845), Color(hex: 0x268CFF)]),
         ("blue", "Blue", [Color(hex: 0x1558C9), Color(hex: 0x38C8F4), Color(hex: 0x0A3A94)]),
         ("pink", "Pink", [Color(hex: 0xD94BCB), Color(hex: 0xF4A3E8), Color(hex: 0x8C267F)]),
         ("green", "Green", [Color(hex: 0x18A878), Color(hex: 0x97F1C7), Color(hex: 0x0B684A)]),

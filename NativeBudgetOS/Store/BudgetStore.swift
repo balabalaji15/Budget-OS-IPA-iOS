@@ -19,7 +19,7 @@ final class BudgetStore: ObservableObject {
     @Published private(set) var themeRevision = 0
 
     static let validAppearanceModes: Set<String> = ["system", "light", "dark", "black"]
-    static let validVisualThemes: Set<String> = ["purple", "blue", "pink", "green", "orange", "black"]
+    static let validVisualThemes: Set<String> = ["purple", "blue", "pink", "green", "orange", "black", "ember"]
 
     private let gregorianCalendar = BoraDateFormatters.gregorianCalendar
     private var lastPersistedData: Data?
