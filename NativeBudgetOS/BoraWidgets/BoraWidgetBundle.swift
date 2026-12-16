@@ -46,55 +46,62 @@ private enum BoraWidgetPalette {
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
-    static let smokyGlassBackground = ZStack {
-        LinearGradient(
-            colors: [
-                Color(red: 0.11, green: 0.11, blue: 0.14),
-                Color(red: 0.05, green: 0.05, blue: 0.07)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        RadialGradient(
-            colors: [
-                Color(red: 1.0, green: 0.56, blue: 0.16).opacity(0.42),
-                Color(red: 0.92, green: 0.36, blue: 0.08).opacity(0.16),
-                Color.clear
-            ],
-            center: .bottom,
-            startRadius: 4,
-            endRadius: 120
-        )
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(
-                LinearGradient(
-                    colors: [Color.white.opacity(0.32), Color.white.opacity(0.06), Color(red: 1.0, green: 0.62, blue: 0.22).opacity(0.28)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                lineWidth: 1
+    @ViewBuilder
+    static var smokyGlassBackground: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.11, green: 0.11, blue: 0.14),
+                    Color(red: 0.05, green: 0.05, blue: 0.07)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
             )
-            .padding(0.5)
+            RadialGradient(
+                colors: [
+                    Color(red: 1.0, green: 0.56, blue: 0.16).opacity(0.42),
+                    Color(red: 0.92, green: 0.36, blue: 0.08).opacity(0.16),
+                    Color.clear
+                ],
+                center: .bottom,
+                startRadius: 4,
+                endRadius: 120
+            )
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.32), Color.white.opacity(0.06), Color(red: 1.0, green: 0.62, blue: 0.22).opacity(0.28)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+                .padding(0.5)
+        }
     }
-    static let neonBorderBackground = ZStack {
-        LinearGradient(
-            colors: [
-                Color(red: 0.07, green: 0.07, blue: 0.10),
-                Color(red: 0.03, green: 0.03, blue: 0.05)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(
-                LinearGradient(
-                    colors: [cyan.opacity(0.75), purple.opacity(0.65), emberOrange.opacity(0.85)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.25
+
+    @ViewBuilder
+    static var neonBorderBackground: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.07, green: 0.07, blue: 0.10),
+                    Color(red: 0.03, green: 0.03, blue: 0.05)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
-            .padding(0.75)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Self.cyan.opacity(0.75), Self.purple.opacity(0.65), Self.emberOrange.opacity(0.85)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.25
+                )
+                .padding(0.75)
+        }
     }
     static let purple = Color(red: 0.51, green: 0.24, blue: 1.0)
     static let lavender = Color(red: 0.84, green: 0.73, blue: 1.0)
@@ -102,6 +109,7 @@ private enum BoraWidgetPalette {
     static let pink = Color(red: 0.94, green: 0.33, blue: 0.78)
     static let cyan = Color(red: 0.15, green: 0.78, blue: 0.96)
     static let amber = Color(red: 1.0, green: 0.68, blue: 0.22)
+    static let gold = Color(red: 0.96, green: 0.82, blue: 0.26)
     static let emberOrange = Color(red: 1.0, green: 0.37, blue: 0.23)
     static let track = Color.white.opacity(0.12)
 }
@@ -343,7 +351,7 @@ private struct BoraBudgetProgressWidgetView: View {
                             .trim(from: 0, to: budgetUsedRatio)
                             .stroke(
                                 AngularGradient(
-                                    colors: [Color(hex: 0xF5D042), BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange, Color(hex: 0xF5D042)],
+                                    colors: [BoraWidgetPalette.gold, BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange, BoraWidgetPalette.gold],
                                     center: .center
                                 ),
                                 style: StrokeStyle(lineWidth: 7, lineCap: .round)
@@ -369,15 +377,17 @@ private struct BoraBudgetProgressWidgetView: View {
                 }
                 Spacer(minLength: 0)
                 GeometryReader { proxy in
+                    let fillWidth = max(CGFloat(8), proxy.size.width * CGFloat(budgetUsedRatio))
+                    let thumbX = max(CGFloat(4), min(proxy.size.width - CGFloat(4), fillWidth - CGFloat(1.5)))
                     ZStack(alignment: .leading) {
                         Capsule().fill(BoraWidgetPalette.track)
                         Capsule()
                             .fill(LinearGradient(colors: [BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: max(8, proxy.size.width * budgetUsedRatio))
+                            .frame(width: fillWidth)
                         RoundedRectangle(cornerRadius: 2)
                             .fill(Color.white)
                             .frame(width: 3, height: 9)
-                            .offset(x: max(4, min(proxy.size.width - 4, proxy.size.width * budgetUsedRatio - 1.5)))
+                            .offset(x: thumbX)
                     }
                 }
                 .frame(height: 6)
@@ -389,7 +399,7 @@ private struct BoraBudgetProgressWidgetView: View {
                             .trim(from: 0, to: budgetUsedRatio)
                             .stroke(
                                 AngularGradient(
-                                    colors: [Color(hex: 0xF5D042), BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange, Color(hex: 0xF5D042)],
+                                    colors: [BoraWidgetPalette.gold, BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange, BoraWidgetPalette.gold],
                                     center: .center
                                 ),
                                 style: StrokeStyle(lineWidth: 8, lineCap: .round)
@@ -419,7 +429,7 @@ private struct BoraBudgetProgressWidgetView: View {
                                         Capsule().fill(BoraWidgetPalette.track)
                                         Capsule()
                                             .fill(LinearGradient(colors: [BoraWidgetPalette.amber, BoraWidgetPalette.emberOrange], startPoint: .leading, endPoint: .trailing))
-                                            .frame(width: max(4, proxy.size.width * cat.ratio))
+                                            .frame(width: max(CGFloat(4), proxy.size.width * CGFloat(cat.ratio)))
                                     }
                                 }
                                 .frame(height: 5)
@@ -502,15 +512,6 @@ private struct BoraWidgetTickArc: View {
                     .position(center)
             }
         }
-    }
-}
-
-private extension Color {
-    init(hex: UInt32) {
-        let r = Double((hex >> 16) & 0xFF) / 255.0
-        let g = Double((hex >> 8) & 0xFF) / 255.0
-        let b = Double(hex & 0xFF) / 255.0
-        self.init(red: r, green: g, blue: b)
     }
 }
 
