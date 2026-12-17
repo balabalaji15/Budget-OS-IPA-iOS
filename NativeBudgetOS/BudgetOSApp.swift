@@ -2433,64 +2433,69 @@ private struct BudgetOSSplashScreen: View {
     @State private var letterScales: [CGFloat] = [0.88, 0.88, 0.88, 0.88]
     @State private var letterOpacities: [Double] = [0, 0, 0, 0]
     @State private var showTagline = false
+    @State private var orbSplit = false
 
     var body: some View {
         ZStack {
-            Color(hex: 0x07070B).ignoresSafeArea()
+            Color(hex: 0x07070B)
+                .opacity(orbSplit ? 0.0 : 1.0)
+                .ignoresSafeArea()
 
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
                 let t = reduceMotion ? 0.4 : timeline.date.timeIntervalSinceReferenceDate
-                GeometryReader { geo in
-                    ZStack {
-                        Ellipse()
-                            .fill(Color(hex: 0x38BDF8).opacity(0.32))
-                            .frame(width: geo.size.width * 0.78, height: geo.size.width * 0.78)
-                            .blur(radius: 74)
-                            .offset(
-                                x: -geo.size.width * 0.18 + CGFloat(sin(t * 0.85)) * 42,
-                                y: -geo.size.height * 0.12 + CGFloat(cos(t * 0.72)) * 34
-                            )
+                let spread: CGFloat = orbSplit ? 1.85 : 1.0
+                ZStack {
+                    // Swirling 4-color living fluid orb (Cyan + Teal + Pink + Orange — no solid purple wash)
+                    Ellipse()
+                        .fill(Color(hex: 0x28C8F5).opacity(0.68))
+                        .frame(width: 190, height: 170)
+                        .blur(radius: 42)
+                        .offset(
+                            x: (-48 + CGFloat(sin(t * 1.6)) * 28) * spread,
+                            y: (-36 + CGFloat(cos(t * 1.4)) * 24) * spread
+                        )
 
-                        Ellipse()
-                            .fill(Color(hex: 0x8B5CF6).opacity(0.34))
-                            .frame(width: geo.size.width * 0.82, height: geo.size.width * 0.82)
-                            .blur(radius: 78)
-                            .offset(
-                                x: geo.size.width * 0.16 + CGFloat(cos(t * 0.78 + 1.4)) * 38,
-                                y: -geo.size.height * 0.08 + CGFloat(sin(t * 0.90 + 0.9)) * 32
-                            )
+                    Ellipse()
+                        .fill(Color(hex: 0x1DE9B6).opacity(0.56))
+                        .frame(width: 175, height: 165)
+                        .blur(radius: 44)
+                        .offset(
+                            x: (42 + CGFloat(cos(t * 1.5 + 1.1)) * 30) * spread,
+                            y: (-42 + CGFloat(sin(t * 1.7 + 0.7)) * 22) * spread
+                        )
 
-                        Ellipse()
-                            .fill(Color(hex: 0xEC4899).opacity(0.28))
-                            .frame(width: geo.size.width * 0.72, height: geo.size.width * 0.72)
-                            .blur(radius: 72)
-                            .offset(
-                                x: -geo.size.width * 0.10 + CGFloat(cos(t * 0.68 + 2.6)) * 36,
-                                y: geo.size.height * 0.12 + CGFloat(sin(t * 0.82 + 1.8)) * 30
-                            )
+                    Ellipse()
+                        .fill(Color(hex: 0xF048A8).opacity(0.64))
+                        .frame(width: 185, height: 175)
+                        .blur(radius: 42)
+                        .offset(
+                            x: (-36 + CGFloat(cos(t * 1.35 + 2.4)) * 26) * spread,
+                            y: (42 + CGFloat(sin(t * 1.55 + 1.9)) * 24) * spread
+                        )
 
-                        Ellipse()
-                            .fill(Color(hex: 0xFB923C).opacity(0.26))
-                            .frame(width: geo.size.width * 0.68, height: geo.size.width * 0.68)
-                            .blur(radius: 70)
-                            .offset(
-                                x: geo.size.width * 0.18 + CGFloat(sin(t * 0.74 + 3.4)) * 34,
-                                y: geo.size.height * 0.10 + CGFloat(cos(t * 0.66 + 2.2)) * 28
-                            )
-                    }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .drawingGroup()
+                    Ellipse()
+                        .fill(Color(hex: 0xFF9234).opacity(0.66))
+                        .frame(width: 175, height: 170)
+                        .blur(radius: 40)
+                        .offset(
+                            x: (48 + CGFloat(sin(t * 1.45 + 3.2)) * 28) * spread,
+                            y: (36 + CGFloat(cos(t * 1.3 + 2.1)) * 24) * spread
+                        )
                 }
+                .frame(width: 280, height: 280)
+                .clipShape(Circle())
+                .scaleEffect(orbSplit ? 3.2 : 1.0)
+                .opacity(orbSplit ? 0.0 : 0.96)
+                .blur(radius: orbSplit ? 18 : 0)
             }
-            .ignoresSafeArea()
 
             VStack(spacing: 14) {
                 HStack(spacing: 10) {
                     ForEach(letters.indices, id: \.self) { idx in
                         Text(letters[idx])
                             .font(.system(size: 46, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.96))
-                            .shadow(color: Color(hex: 0x8B5CF6).opacity(0.28), radius: 14, y: 2)
+                            .foregroundStyle(.white.opacity(0.98))
+                            .shadow(color: Color.black.opacity(0.32), radius: 10, y: 2)
                             .scaleEffect(letterScales[idx])
                             .offset(y: letterOffsets[idx])
                             .opacity(letterOpacities[idx])
@@ -2500,10 +2505,12 @@ private struct BudgetOSSplashScreen: View {
                 Text("PLAN · TRACK · GROW")
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .tracking(2.8)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(.white.opacity(0.76))
                     .opacity(showTagline ? 1 : 0)
                     .offset(y: showTagline ? 0 : 6)
             }
+            .scaleEffect(orbSplit ? 1.12 : 1.0)
+            .opacity(orbSplit ? 0.0 : 1.0)
         }
         .accessibilityLabel("BORA splash screen")
         .task {
@@ -2528,6 +2535,103 @@ private struct BudgetOSSplashScreen: View {
             withAnimation(.easeOut(duration: 0.35)) {
                 showTagline = true
             }
+
+            // Hold briefly, then play "Ting!" chime and burst/split the colors outward to reveal the UI
+            try? await Task.sleep(for: .seconds(0.90))
+            BoraNotificationCenter.shared.playStartupTingChime()
+            withAnimation(.spring(response: 0.52, dampingFraction: 0.82)) {
+                orbSplit = true
+            }
+        }
+    }
+}
+
+private struct BoraAcrylicBalanceBackground: View {
+    let waveFill: Double
+    let isEmber: Bool
+    let animationsEnabled: Bool
+    @ObservedObject private var gyro = BoraGyroMotionManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shouldAnimate = animationsEnabled && !reduceMotion
+        let rx = shouldAnimate ? gyro.roll : 0.0
+        let py = shouldAnimate ? gyro.pitch : 0.0
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+
+        ZStack {
+            // Frosted acrylic glass base
+            shape.fill(.ultraThinMaterial)
+
+            // Translucent theme gradient so acrylic depth shines through
+            shape.fill(LinearGradient(
+                colors: AppPalette.heroGradient.map { $0.opacity(isEmber ? 0.84 : 0.76) },
+                startPoint: UnitPoint(x: 0.0 + rx * 0.25, y: 0.0 - py * 0.22),
+                endPoint: UnitPoint(x: 1.0 + rx * 0.25, y: 1.0 - py * 0.22)
+            ))
+
+            // Dynamic gyroscope-driven specular glass reflection sheen
+            GeometryReader { geo in
+                let glareX = geo.size.width * (0.28 + CGFloat(rx) * 0.42)
+                let glareY = geo.size.height * (0.20 - CGFloat(py) * 0.35)
+                Ellipse()
+                    .fill(
+                        RadialGradient(
+                            colors: [.white.opacity(isEmber ? 0.34 : 0.28), .white.opacity(0.06), .clear],
+                            center: .center,
+                            startRadius: 4,
+                            endRadius: geo.size.width * 0.56
+                        )
+                    )
+                    .frame(width: geo.size.width * 0.92, height: geo.size.height * 0.95)
+                    .position(x: glareX, y: glareY)
+                    .blur(radius: 18)
+            }
+
+            // Frosted acrylic diagonal sheen shifting with phone tilt
+            shape.fill(LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.24), location: 0.0),
+                    .init(color: .white.opacity(0.05), location: 0.35),
+                    .init(color: .clear, location: 0.62),
+                    .init(color: .white.opacity(0.10), location: 1.0)
+                ],
+                startPoint: UnitPoint(x: max(0, min(1, 0.1 + rx * 0.38)), y: max(0, min(1, 0.0 - py * 0.32))),
+                endPoint: UnitPoint(x: max(0, min(1, 0.9 - rx * 0.38)), y: max(0, min(1, 1.0 + py * 0.32)))
+            ))
+
+            // Molten lava gyroscope liquid ONLY in Solar Ember; calm wave in other themes
+            LiquidWaterFillView(
+                fillRatio: waveFill,
+                primaryColor: isEmber ? Color(hex: 0xFF5A1F) : AppPalette.purple,
+                secondaryColor: isEmber ? Color(hex: 0xFFBA2E) : AppPalette.accentSecondary,
+                amplitude: isEmber ? 6.2 : 4.2,
+                enabled: animationsEnabled,
+                useGyro: isEmber
+            )
+            .opacity(isEmber ? 0.36 : 0.22)
+
+            // Crisp neutral frosted glass edge highlight (NO colored outline)
+            shape.stroke(
+                LinearGradient(
+                    colors: [
+                        .white.opacity(0.46),
+                        .white.opacity(0.10),
+                        .white.opacity(0.28)
+                    ],
+                    startPoint: UnitPoint(x: max(0, min(1, 0.15 + rx * 0.35)), y: 0.0),
+                    endPoint: UnitPoint(x: max(0, min(1, 0.85 - rx * 0.35)), y: 1.0)
+                ),
+                lineWidth: 1.0
+            )
+        }
+        .clipShape(shape)
+        .shadow(color: isEmber ? Color(hex: 0xFF4514).opacity(0.28) : Color.black.opacity(0.18), radius: 18, y: 8)
+        .onAppear {
+            if shouldAnimate { BoraGyroMotionManager.shared.beginUpdates() }
+        }
+        .onDisappear {
+            if shouldAnimate { BoraGyroMotionManager.shared.endUpdates() }
         }
     }
 }
@@ -2750,8 +2854,8 @@ struct BudgetOSRootView: View {
                 }
             }
             .task {
-                try? await Task.sleep(for: .seconds(2.10))
-                withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
+                try? await Task.sleep(for: .seconds(2.25))
+                withAnimation(.easeOut(duration: 0.25)) { showLaunchSplash = false }
                 if drive.isSignedIn {
                     await syncFromCloudIfEnabled()
                 }
@@ -3478,25 +3582,11 @@ struct DashboardScreen: View {
         let waveFill = store.monthlyIncome > 0
             ? min(0.84, max(0.18, remaining / store.monthlyIncome))
             : 0.34
-        return ZStack {
-            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(LinearGradient(
-                    colors: AppPalette.heroGradient,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-
-            LiquidWaterFillView(
-                fillRatio: waveFill,
-                primaryColor: AppPalette.purple,
-                secondaryColor: AppPalette.accentSecondary,
-                amplitude: 4.5,
-                enabled: store.animationsEnabled
-            )
-            .opacity(0.24)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        return BoraAcrylicBalanceBackground(
+            waveFill: waveFill,
+            isEmber: AppPalette.isEmberTheme,
+            animationsEnabled: store.animationsEnabled
+        )
     }
 
     private var balanceCard: some View {
@@ -6340,17 +6430,6 @@ struct NetWorthScreen: View {
         }
         .padding(13)
         .nativeCard()
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color(hex: 0x38BDF8).opacity(0.45), AppPalette.purple.opacity(0.45), Color(hex: 0xFF5E3A).opacity(0.45)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
     }
 
     private func statMiniColumn(title: String, value: String, tint: Color) -> some View {
