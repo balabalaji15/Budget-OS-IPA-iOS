@@ -3,6 +3,7 @@ import LocalAuthentication
 import Charts
 import UniformTypeIdentifiers
 import UIKit
+import UserNotifications
 
 // MARK: - Native app entry
 
@@ -968,6 +969,210 @@ struct ProfileSettingsScreen: View {
             income = String(number(store.db["income"]))
         }
         .alert("Profile saved", isPresented: $saved) { Button("OK", role: .cancel) {} }
+    }
+}
+
+struct BoraNotificationsInboxScreen: View {
+    @EnvironmentObject private var store: BudgetStore
+    @State private var inboxRows: [(id: String, title: String, body: String, tag: String)] = []
+    @State private var showSettings = false
+    @State private var testStatus = ""
+
+    private var smartAlerts: [(id: String, title: String, body: String, tint: Color, icon: String)] {
+        var list: [(id: String, title: String, body: String, tint: Color, icon: String)] = []
+        let expenseCats = store.categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }
+        for cat in expenseCats {
+            let name = cat["name"] as? String ?? ""
+            let limit = store.budgetAmount(for: cat)
+            let spent = store.spentExpense(forCategory: name)
+            if limit > 0 && spent >= limit {
+                list.append((
+                    id: "alert-budget-\(name)",
+                    title: "\(name) budget reached",
+                    body: "Spent \(money(spent)) of \(money(limit)) this month.",
+                    tint: AppPalette.pink,
+                    icon: "exclamationmark.triangle.fill"
+                ))
+            } else if limit > 0 && spent >= limit * 0.85 {
+                list.append((
+                    id: "alert-warn-\(name)",
+                    title: "\(name) almost full",
+                    body: "Spent \(money(spent)) of \(money(limit)) (\(Int(spent / limit * 100))%).",
+                    tint: Color(hex: 0xF5B335),
+                    icon: "chart.line.uptrend.xyaxis"
+                ))
+            }
+        }
+        let todayDay = Calendar.current.component(.day, from: Date())
+        for loan in store.loans {
+            let emi = number(loan["emi"])
+            guard emi > 0 else { continue }
+            let name = loan["name"] as? String ?? "Loan EMI"
+            let dueDayRaw = Int(number(loan["dueDay"]))
+            let dueDay = (1...31).contains(dueDayRaw) ? dueDayRaw : 5
+            let diff = dueDay >= todayDay ? dueDay - todayDay : (30 - todayDay + dueDay)
+            if diff <= 10 {
+                list.append((
+                    id: "alert-emi-\(loan.idString)",
+                    title: diff == 0 ? "\(name) EMI due today" : "\(name) EMI in \(diff) days",
+                    body: "Reminder: keep \(money(emi)) ready by day \(dueDay).",
+                    tint: AppPalette.purple,
+                    icon: "calendar.badge.clock"
+                ))
+            }
+        }
+        return list
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Button {
+                        Task {
+                            let settings = store.db["settings"] as? [String: Any] ?? [:]
+                            let ok = await BoraNotificationCenter.shared.sendTestNotification(settings: settings)
+                            testStatus = ok ? "Test notification sent!" : "Allow Notifications in iPhone Settings."
+                            try? await Task.sleep(for: .seconds(1.5))
+                            await reloadInbox()
+                        }
+                    } label: {
+                        Label("Test Alert", systemImage: "bell.badge.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(AppPalette.purple, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Label("Settings", systemImage: "gearshape.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppPalette.text)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if !testStatus.isEmpty {
+                    Text(testStatus)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(AppPalette.lavender)
+                }
+
+                if !smartAlerts.isEmpty {
+                    Text("LIVE ALERTS")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(AppPalette.muted)
+                        .padding(.top, 4)
+                    ForEach(smartAlerts, id: \.id) { alert in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: alert.icon)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(alert.tint)
+                                .frame(width: 34, height: 34)
+                                .background(alert.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(alert.title).font(.system(size: 12.5, weight: .bold)).foregroundStyle(AppPalette.text)
+                                Text(alert.body).font(.system(size: 11)).foregroundStyle(AppPalette.muted)
+                            }
+                            Spacer()
+                        }
+                        .padding(12)
+                        .nativeCard()
+                    }
+                }
+
+                HStack {
+                    Text("RECEIVED & SCHEDULED")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(AppPalette.muted)
+                    Spacer()
+                    if !inboxRows.isEmpty {
+                        Button("Clear") {
+                            BoraNotificationCenter.shared.clearDeliveredNotifications()
+                            Task { await reloadInbox() }
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AppPalette.lavender)
+                    }
+                }
+                .padding(.top, 4)
+
+                if inboxRows.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "bell.slash")
+                            .font(.system(size: 26))
+                            .foregroundStyle(AppPalette.muted)
+                        Text("No notifications yet")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(AppPalette.text)
+                        Text("Tap 'Test Alert' above to verify iPhone notifications work.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppPalette.muted)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 26)
+                    .nativeCard()
+                } else {
+                    ForEach(inboxRows, id: \.id) { row in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: row.tag == "Received" ? "bell.fill" : "clock.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(row.tag == "Received" ? AppPalette.green : AppPalette.accentSecondary)
+                                .frame(width: 32, height: 32)
+                                .background(AppPalette.card, in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(row.title.isEmpty ? "BORA Alert" : row.title)
+                                        .font(.system(size: 12.5, weight: .bold))
+                                        .foregroundStyle(AppPalette.text)
+                                    Spacer()
+                                    Text(row.tag.uppercased())
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundStyle(AppPalette.muted)
+                                }
+                                Text(row.body)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(AppPalette.muted)
+                            }
+                        }
+                        .padding(12)
+                        .nativeCard()
+                    }
+                }
+            }
+            .padding(14)
+        }
+        .background(AppPalette.background)
+        .task { await reloadInbox() }
+        .sheet(isPresented: $showSettings) {
+            NavigationStack {
+                NotificationSettingsScreen()
+                    .environmentObject(store)
+                    .navigationTitle("Notification Settings")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") { showSettings = false }
+                        }
+                    }
+            }
+            .preferredColorScheme(store.preferredColorScheme)
+        }
+    }
+
+    private func reloadInbox() async {
+        inboxRows = await BoraNotificationCenter.shared.fetchInboxItems()
     }
 }
 
@@ -2336,7 +2541,7 @@ private struct BoraAmbientBackdrop: View {
 
     var body: some View {
         let base = isLight ? AppPalette.background : Color.black
-        let opacityScale: Double = isPureBlack ? 0.06 : (isLight ? 0.13 : 0.22)
+        let opacityScale: Double = isPureBlack ? 0.04 : (isLight ? 0.09 : 0.11)
         GeometryReader { proxy in
             ZStack(alignment: .top) {
                 base
@@ -2395,6 +2600,8 @@ struct BudgetOSRootView: View {
     @State private var showingImporter = false
     @State private var showingExporter = false
     @State private var changeSyncTask: Task<Void, Never>?
+    @AppStorage("budgetos.visualTheme") private var activeVisualTheme = "purple"
+    @AppStorage("budgetos.appearance.mode") private var activeAppearanceMode = "dark"
     @Namespace private var dockNamespace
     @Namespace private var quickAddNamespace
 
@@ -2585,9 +2792,9 @@ struct BudgetOSRootView: View {
                     BoraAmbientBackdrop(
                         isLight: AppPalette.isLightTheme,
                         isPureBlack: AppPalette.isPureBlackTheme,
-                        primaryTint: AppPalette.isEmberTheme ? Color(hex: 0xFF6A2B) : AppPalette.purple,
-                        secondaryTint: AppPalette.isEmberTheme ? Color(hex: 0x268CFF) : AppPalette.accentSecondary,
-                        highlightTint: AppPalette.isEmberTheme ? Color(hex: 0xE84B84) : AppPalette.pink
+                        primaryTint: AppPalette.purple,
+                        secondaryTint: AppPalette.accentSecondary,
+                        highlightTint: AppPalette.pink
                     )
                     .ignoresSafeArea()
                     VStack(spacing: 0) {
@@ -2623,17 +2830,18 @@ struct BudgetOSRootView: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(profileDisplayName)
                                             .font(.system(size: 16, weight: .bold, design: .rounded))
+                                            .foregroundStyle(AppPalette.text)
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.8)
                                         Text("PLAN · TRACK · GROW")
-                                            .font(.system(size: 8, weight: .medium))
+                                            .font(.system(size: 8.5, weight: .semibold))
                                             .tracking(1.1)
+                                            .foregroundStyle(AppPalette.isLightTheme ? AppPalette.muted : Color.white.opacity(0.76))
                                             .lineLimit(1)
                                             .truncationMode(.middle)
-                                            .frame(maxWidth: 112, alignment: .leading)
+                                            .frame(maxWidth: 120, alignment: .leading)
                                     }
                                 }
-                                .foregroundStyle(AppPalette.lavender)
                             }
                             .buttonStyle(.plain)
                             .sheet(isPresented: $showAccountSheet) {
@@ -2648,30 +2856,32 @@ struct BudgetOSRootView: View {
                             }
                             Spacer(minLength: 4)
                             Button { open(.notifications) } label: {
-                                Image(systemName: "bell")
+                                Image(systemName: "bell.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(AppPalette.text)
+                                    .frame(width: 38, height: 38)
+                                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
                                     .overlay(alignment: .topTrailing) {
-                                        Circle().fill(AppPalette.purple).frame(width: 6, height: 6).offset(x: 1, y: -1)
+                                        Circle()
+                                            .fill(AppPalette.purple)
+                                            .frame(width: 8, height: 8)
+                                            .offset(x: -5, y: 5)
                                     }
                             }
-                            Button { open(.settings) } label: { Image(systemName: "gearshape") }
-                            Button { showDashboardEditor = true } label: {
-                                Image(systemName: "pencil")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(AppPalette.lavender)
-                                    .frame(width: 36, height: 36)
-                                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12))
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppPalette.stroke, lineWidth: 1))
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Notifications")
+
+                            Button { open(.settings) } label: {
+                                Image(systemName: "gearshape.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(AppPalette.text)
+                                    .frame(width: 38, height: 38)
+                                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
-                            .sheet(isPresented: $showDashboardEditor) {
-                                DashboardCustomizationSheet()
-                                    .environmentObject(store)
-                                    .preferredColorScheme(store.preferredColorScheme)
-                                    .presentationDetents([.large])
-                                    .presentationDragIndicator(.visible)
-                                    .presentationCornerRadius(28)
-                                    .presentationBackground(AppPalette.background)
-                            }
+                            .accessibilityLabel("Settings")
                         }
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(AppPalette.lavender)
@@ -2762,6 +2972,7 @@ struct BudgetOSRootView: View {
                         .animation(AppMotion.curve(AppMotion.snappy, enabled: store.animationsEnabled), value: heyBora.isPresented)
                     }
                 }
+                .id("\(activeVisualTheme)-\(activeAppearanceMode)")
             } else {
                 OnboardingFlowScreen()
                     .environmentObject(store)
@@ -3267,68 +3478,23 @@ struct DashboardScreen: View {
         let waveFill = store.monthlyIncome > 0
             ? min(0.84, max(0.18, remaining / store.monthlyIncome))
             : 0.34
-        let shouldAnimate = store.animationsEnabled && !reduceMotion
-        let isEmber = AppPalette.isEmberTheme
         return ZStack {
             RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
-            if isEmber {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: AppPalette.heroGradient,
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
-                    .opacity(0.92)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(
+                    colors: AppPalette.heroGradient,
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
 
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
-                    let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 0.4
-                    GeometryReader { proxy in
-                        ZStack {
-                            Ellipse()
-                                .fill(Color(hex: 0xE2845A).opacity(0.24))
-                                .frame(width: proxy.size.width * 0.74, height: proxy.size.height * 0.96)
-                                .blur(radius: 46)
-                                .offset(
-                                    x: -proxy.size.width * 0.22 + CGFloat(sin(t * 0.52)) * 28,
-                                    y: CGFloat(cos(t * 0.45)) * 18
-                                )
-                            Ellipse()
-                                .fill(Color(hex: 0xF0BA6E).opacity(0.18))
-                                .frame(width: proxy.size.width * 0.68, height: proxy.size.height * 0.92)
-                                .blur(radius: 48)
-                                .offset(
-                                    x: proxy.size.width * 0.22 + CGFloat(cos(t * 0.46 + 1.4)) * 26,
-                                    y: 10 + CGFloat(sin(t * 0.50 + 1.0)) * 16
-                                )
-                        }
-                    }
-                }
-
-                LiquidWaterFillView(
-                    fillRatio: waveFill,
-                    primaryColor: Color(hex: 0xE2845A),
-                    secondaryColor: Color(hex: 0xF0BA6E),
-                    amplitude: 4.0,
-                    enabled: store.animationsEnabled
-                )
-                .opacity(0.20)
-            } else {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: AppPalette.heroGradient,
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
-
-                LiquidWaterFillView(
-                    fillRatio: waveFill,
-                    primaryColor: AppPalette.purple,
-                    secondaryColor: AppPalette.accentSecondary,
-                    amplitude: 4.5,
-                    enabled: store.animationsEnabled
-                )
-                .opacity(0.24)
-            }
+            LiquidWaterFillView(
+                fillRatio: waveFill,
+                primaryColor: AppPalette.purple,
+                secondaryColor: AppPalette.accentSecondary,
+                amplitude: 4.5,
+                enabled: store.animationsEnabled
+            )
+            .opacity(0.24)
         }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
@@ -7759,7 +7925,7 @@ struct DestinationDetailScreen: View {
             case .bora: BoraAIChatScreen()
             case .insights: insightsView
             case .settings: settingsView
-            case .notifications: NotificationSettingsScreen()
+            case .notifications: BoraNotificationsInboxScreen()
             case .appearance: appearanceView
             case .goals: goalsView
             case .recurring: recurringView

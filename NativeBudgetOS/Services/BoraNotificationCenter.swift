@@ -216,27 +216,74 @@ final class BoraNotificationCenter: NSObject {
         }
     }
 
-    func postTransaction(type: String, amount: Double, category: String, settings: [String: Any]) {
-        playTransactionSound(type: type, settings: settings)
-        guard settings["notificationsEnabled"] as? Bool ?? false,
-              settings["transactionAlerts"] as? Bool ?? true else { return }
+    func sendTestNotification(settings: [String: Any]) async -> Bool {
+        let granted = await requestAuthorization()
+        guard granted else { return false }
         let content = UNMutableNotificationContent()
-        content.title = type == "expense" ? "Expense recorded" : (type == "income" ? "Income recorded" : "Savings recorded")
-        content.body = "\(category): \(money(amount))"
+        content.title = "BORA Notifications Active"
+        content.body = "Your alerts, EMI reminders, and budget updates are working!"
         prepareCustomSounds()
         content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
-        let request = UNNotificationRequest(identifier: "bora.transaction.\(UUID().uuidString)",
-                                            content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
-        center.add(request)
+        let request = UNNotificationRequest(
+            identifier: "bora.test.\(UUID().uuidString)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        )
+        do {
+            try await center.add(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func fetchInboxItems() async -> [(id: String, title: String, body: String, tag: String)] {
+        var rows: [(id: String, title: String, body: String, tag: String)] = []
+        let delivered = await center.deliveredNotifications()
+        for item in delivered.sorted(by: { $0.date > $1.date }) {
+            let content = item.request.content
+            rows.append((id: "del-\(item.request.identifier)", title: content.title, body: content.body, tag: "Received"))
+        }
+        let pending = await center.pendingNotificationRequests()
+        for req in pending {
+            let content = req.content
+            rows.append((id: "pen-\(req.identifier)", title: content.title, body: content.body, tag: "Scheduled"))
+        }
+        return rows
+    }
+
+    func clearDeliveredNotifications() {
+        center.removeAllDeliveredNotifications()
+    }
+
+    func postTransaction(type: String, amount: Double, category: String, settings: [String: Any]) {
+        playTransactionSound(type: type, settings: settings)
+        guard settings["notificationsEnabled"] as? Bool ?? true,
+              settings["transactionAlerts"] as? Bool ?? true else { return }
+        Task {
+            let granted = await requestAuthorization()
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = type == "expense" ? "Expense recorded" : (type == "income" ? "Income recorded" : "Savings recorded")
+            content.body = "\(category): \(money(amount))"
+            prepareCustomSounds()
+            content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
+            let request = UNNotificationRequest(identifier: "bora.transaction.\(UUID().uuidString)",
+                                                content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
+            try? await center.add(request)
+        }
     }
 
     func postImportedBankTransaction(type: String, amount: Double, category: String, settings: [String: Any]) async {
         playTransactionSound(type: type, settings: settings)
-        guard settings["notificationsEnabled"] as? Bool ?? false,
+        guard settings["notificationsEnabled"] as? Bool ?? true,
               settings["transactionAlerts"] as? Bool ?? true else { return }
+        let granted = await requestAuthorization()
+        guard granted else { return }
         let content = UNMutableNotificationContent()
         content.title = type == "expense" ? "Bank expense detected" : "Bank credit detected"
         content.body = "\(category): \(money(amount))"
+        prepareCustomSounds()
         content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
         let request = UNNotificationRequest(
             identifier: "bora.bank.transaction.\(UUID().uuidString)",
@@ -247,18 +294,23 @@ final class BoraNotificationCenter: NSObject {
     }
 
     func postBudgetAlert(category: String, spent: Double, limit: Double, settings: [String: Any], monthKey: String? = nil) {
-        guard settings["notificationsEnabled"] as? Bool ?? false,
+        guard settings["notificationsEnabled"] as? Bool ?? true,
               settings["budgetAlerts"] as? Bool ?? true, limit > 0, spent >= limit else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Budget limit reached"
-        content.body = "\(category) has reached its budget of \(money(limit))."
-        content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
-        let gregorian = BoraDateFormatters.gregorianCalendar
-        let now = Date()
-        let monthSuffix = monthKey ?? String(format: "%04d-%02d", gregorian.component(.year, from: now), gregorian.component(.month, from: now))
-        let request = UNNotificationRequest(identifier: "bora.budget.\(category).\(monthSuffix)",
-                                            content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
-        center.add(request)
+        Task {
+            let granted = await requestAuthorization()
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Budget limit reached"
+            content.body = "\(category) has reached its budget of \(money(limit))."
+            prepareCustomSounds()
+            content.sound = notificationSound(settings["alertSound"] as? String ?? "Default")
+            let gregorian = BoraDateFormatters.gregorianCalendar
+            let now = Date()
+            let monthSuffix = monthKey ?? String(format: "%04d-%02d", gregorian.component(.year, from: now), gregorian.component(.month, from: now))
+            let request = UNNotificationRequest(identifier: "bora.budget.\(category).\(monthSuffix)",
+                                                content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
+            try? await center.add(request)
+        }
     }
 }
 

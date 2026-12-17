@@ -806,9 +806,9 @@ enum AppPalette {
                 ? [Color(hex: 0x0D0E12), Color(hex: 0x1A1C24), Color(hex: 0x2A2D38)]
                 : [Color(hex: 0x14161D), Color(hex: 0x252834), Color(hex: 0x3D4152)]
         case "ember":
-            return [Color(hex: 0x2B2230), Color(hex: 0x5C3847), Color(hex: 0x99584B), Color(hex: 0xC4845C)]
+            return [Color(hex: 0x144F9E), Color(hex: 0x7A4763), Color(hex: 0xE27B3B)]
         default:
-            return [Color(hex: 0x123D7C), Color(hex: 0x3A217B), Color(hex: 0x7A20A8)]
+            return [Color(hex: 0x1E6BB8), Color(hex: 0x6E35D9), Color(hex: 0xD448C7)]
         }
     }
 
