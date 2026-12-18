@@ -222,7 +222,7 @@ final class BudgetStore: ObservableObject {
 
         // Next monthly requirement / fixed bill
         let billCandidates: [(name: String, amount: Double, day: Int)] = recurring.compactMap { row -> (String, Double, Int)? in
-            guard ($0["type"] as? String ?? "expense") != "income" else { return nil }
+            guard (row["type"] as? String ?? "expense") != "income" else { return nil }
             let nm = (row["name"] as? String ?? row["category"] as? String ?? "Bill").trimmingCharacters(in: .whitespacesAndNewlines)
             let amt = number(row["amount"])
             var d = Int(number(row["day"]))
