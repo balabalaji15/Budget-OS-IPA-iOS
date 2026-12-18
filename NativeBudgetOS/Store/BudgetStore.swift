@@ -278,6 +278,66 @@ final class BudgetStore: ObservableObject {
     var categories: [[String: Any]] { db["categories"] as? [[String: Any]] ?? [] }
     var entries: [[String: Any]] { db["entries"] as? [[String: Any]] ?? [] }
     var loans: [[String: Any]] { db["loans"] as? [[String: Any]] ?? [] }
+
+    // MARK: - Auto-Classification, Saving Goals & Advanced Expense Analysis
+
+    func autoClassifyCategory(for note: String) -> String? {
+        let lower = note.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !lower.isEmpty else { return nil }
+        let rules: [(keywords: [String], matchers: [String])] = [
+            (["swiggy", "zomato", "food", "lunch", "dinner", "breakfast", "coffee", "tea", "cafe", "hotel", "restaurant", "grocery", "groceries", "milk", "snack"], ["food", "dining", "grocer"]),
+            (["uber", "ola", "rapido", "petrol", "diesel", "fuel", "metro", "bus", "train", "auto", "cab", "flight", "ticket", "parking"], ["transport", "travel", "commute"]),
+            (["amazon", "flipkart", "myntra", "shopping", "clothes", "shoes", "mall", "electronics"], ["shopping", "gear"]),
+            (["rent", "eb", "electricity", "water", "wifi", "broadband", "jio", "airtel", "recharge", "gas", "bill", "maintenance"], ["rent", "utilit", "bill", "housing"]),
+            (["netflix", "prime", "spotify", "movie", "cinema", "game", "youtube"], ["entertain"]),
+            (["hospital", "pharmacy", "medicine", "doctor", "clinic", "health", "gym"], ["health", "medical"]),
+            (["emi", "loan", "credit card", "interest"], ["emi", "loan", "debt"])
+        ]
+        let expenseCats = categories.filter { ($0["kind"] as? String ?? "expense") == "expense" }
+        for rule in rules where rule.keywords.contains(where: { lower.contains($0) }) {
+            if let found = expenseCats.first(where: { cat in
+                let name = (cat["name"] as? String ?? "").lowercased()
+                return rule.matchers.contains { name.contains($0) }
+            })?["name"] as? String {
+                return found
+            }
+        }
+        return nil
+    }
+
+    func advancedExpenseAnalysis() -> (dailyAverage: Double, projectedMonthTotal: Double, weekdaySpend: Double, weekendSpend: Double, topSpikeCategory: String?, topSpikeAmount: Double) {
+        let expenseRows = monthEntries.filter { ($0["type"] as? String) == "expense" }
+        let total = expenseRows.reduce(0.0) { $0 + number($1["amount"]) }
+        let cal = Calendar.current
+        let dayOfMonth = max(1, cal.component(.day, from: Date()))
+        let daysInMonth = cal.range(of: .day, in: .month, for: selectedMonth)?.count ?? 30
+        let dailyAvg = total / Double(dayOfMonth)
+        let projected = dailyAvg * Double(daysInMonth)
+
+        var weekdaySpend = 0.0
+        var weekendSpend = 0.0
+        var byCat: [String: Double] = [:]
+        for row in expenseRows {
+            let amt = number(row["amount"])
+            let cat = (row["category"] as? String) ?? "Other"
+            byCat[cat, default: 0] += amt
+            if let dateStr = row["date"] as? String, let parsed = BoraDateFormatters.dayKey.date(from: dateStr) {
+                let wd = cal.component(.weekday, from: parsed)
+                if wd == 1 || wd == 7 { weekendSpend += amt } else { weekdaySpend += amt }
+            } else {
+                weekdaySpend += amt
+            }
+        }
+        let top = byCat.max(by: { $0.value < $1.value })
+        return (dailyAvg, projected, weekdaySpend, weekendSpend, top?.key, top?.value ?? 0)
+    }
+
+    func savingGoalsSummary() -> (totalSaved: Double, totalTarget: Double, progressPercent: Int) {
+        let saved = goals.reduce(0.0) { $0 + number($1["saved"]) }
+        let target = goals.reduce(0.0) { $0 + number($1["target"]) }
+        let pct = target > 0 ? Int(min(100, (saved / target) * 100).rounded()) : 0
+        return (saved, target, pct)
+    }
     var assets: [[String: Any]] { db["assets"] as? [[String: Any]] ?? [] }
     var liabilities: [[String: Any]] { db["liabilities"] as? [[String: Any]] ?? [] }
     var bankAccounts: [[String: Any]] { db["bankAccounts"] as? [[String: Any]] ?? [] }

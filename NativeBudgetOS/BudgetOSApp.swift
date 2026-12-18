@@ -2437,6 +2437,50 @@ private struct BudgetOSSplashScreen: View {
         ZStack {
             Color(hex: 0x07070B).ignoresSafeArea()
 
+            // 4 soft blurred frosted-glass color circles (Cyan, Indigo, Pink, Orange — no solid purple wash)
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                let t = reduceMotion ? 0.4 : timeline.date.timeIntervalSinceReferenceDate
+                GeometryReader { geo in
+                    ZStack {
+                        Circle()
+                            .fill(Color(hex: 0x38BDF8).opacity(0.42))
+                            .frame(width: 220, height: 220)
+                            .blur(radius: 56)
+                            .position(
+                                x: geo.size.width * 0.28 + CGFloat(sin(t * 0.65)) * 24,
+                                y: geo.size.height * 0.36 + CGFloat(cos(t * 0.55)) * 18
+                            )
+                        Circle()
+                            .fill(Color(hex: 0x6366F1).opacity(0.40))
+                            .frame(width: 230, height: 230)
+                            .blur(radius: 58)
+                            .position(
+                                x: geo.size.width * 0.72 + CGFloat(cos(t * 0.60 + 1.2)) * 22,
+                                y: geo.size.height * 0.38 + CGFloat(sin(t * 0.70 + 0.8)) * 18
+                            )
+                        Circle()
+                            .fill(Color(hex: 0xEC4899).opacity(0.38))
+                            .frame(width: 215, height: 215)
+                            .blur(radius: 56)
+                            .position(
+                                x: geo.size.width * 0.34 + CGFloat(cos(t * 0.58 + 2.4)) * 20,
+                                y: geo.size.height * 0.62 + CGFloat(sin(t * 0.62 + 1.6)) * 18
+                            )
+                        Circle()
+                            .fill(Color(hex: 0xFB923C).opacity(0.38))
+                            .frame(width: 210, height: 210)
+                            .blur(radius: 54)
+                            .position(
+                                x: geo.size.width * 0.68 + CGFloat(sin(t * 0.55 + 3.0)) * 22,
+                                y: geo.size.height * 0.60 + CGFloat(cos(t * 0.64 + 2.0)) * 18
+                            )
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+            .ignoresSafeArea()
+            .overlay(.ultraThinMaterial.opacity(0.55))
+
             VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     ForEach(letters.indices, id: \.self) { idx in
@@ -2451,7 +2495,7 @@ private struct BudgetOSSplashScreen: View {
                 Text("PLAN · TRACK · GROW")
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .tracking(2.8)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(.white.opacity(0.72))
                     .opacity(showTagline ? 1 : 0)
             }
         }
@@ -2494,22 +2538,36 @@ private struct BoraAmbientBackdrop: View {
             ZStack(alignment: .top) {
                 base
 
-                LinearGradient(
-                    stops: [
-                        .init(color: secondaryTint.opacity(opacityScale), location: 0),
-                        .init(color: primaryTint.opacity(opacityScale * 1.05), location: 0.50),
-                        .init(color: highlightTint.opacity(opacityScale * 0.9), location: 1)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(height: min(500, proxy.size.height * 0.44))
+                // Soft frosted 4-color top-only wash (Purple + Blue + Pink + Orange)
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: 0x823CFF).opacity(opacityScale * 1.15))
+                        .frame(width: 220, height: 220)
+                        .blur(radius: 62)
+                        .position(x: proxy.size.width * 0.16, y: 42)
+                    Circle()
+                        .fill(Color(hex: 0x289CFF).opacity(opacityScale * 1.1))
+                        .frame(width: 200, height: 200)
+                        .blur(radius: 60)
+                        .position(x: proxy.size.width * 0.44, y: 24)
+                    Circle()
+                        .fill(Color(hex: 0xEC4899).opacity(opacityScale))
+                        .frame(width: 200, height: 200)
+                        .blur(radius: 60)
+                        .position(x: proxy.size.width * 0.72, y: 36)
+                    Circle()
+                        .fill(Color(hex: 0xFB923C).opacity(opacityScale * 0.95))
+                        .frame(width: 185, height: 185)
+                        .blur(radius: 58)
+                        .position(x: proxy.size.width * 0.90, y: 58)
+                }
+                .frame(height: min(360, proxy.size.height * 0.34))
                 .mask {
                     LinearGradient(
                         stops: [
                             .init(color: .white, location: 0),
-                            .init(color: .white.opacity(0.80), location: 0.28),
-                            .init(color: .white.opacity(0.36), location: 0.62),
+                            .init(color: .white.opacity(0.72), location: 0.32),
+                            .init(color: .white.opacity(0.28), location: 0.68),
                             .init(color: .clear, location: 1)
                         ],
                         startPoint: .top,
@@ -2521,7 +2579,6 @@ private struct BoraAmbientBackdrop: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .background(base)
-            .drawingGroup()
         }
     }
 }
@@ -3438,25 +3495,51 @@ struct DashboardScreen: View {
         let waveFill = store.monthlyIncome > 0
             ? min(0.84, max(0.18, remaining / store.monthlyIncome))
             : 0.34
+        let isEmber = AppPalette.isEmberTheme
+        let c1 = isEmber ? Color(hex: 0x1455A8) : Color(hex: 0x1E6BB8)
+        let c2 = isEmber ? Color(hex: 0xE6742E) : Color(hex: 0x6E35D9)
+        let c3 = isEmber ? Color(hex: 0xF5C443) : Color(hex: 0xD448C7)
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+
         return ZStack {
-            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(LinearGradient(
-                    colors: AppPalette.heroGradient,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
+            // Soft base + 3 blurred circular color dots (Frosted Glass feel)
+            shape.fill(Color(hex: 0x12121A))
+
+            GeometryReader { geo in
+                ZStack {
+                    Circle()
+                        .fill(c1.opacity(0.86))
+                        .frame(width: geo.size.width * 0.68, height: geo.size.width * 0.68)
+                        .blur(radius: 44)
+                        .position(x: geo.size.width * 0.18, y: geo.size.height * 0.28)
+                    Circle()
+                        .fill(c2.opacity(0.84))
+                        .frame(width: geo.size.width * 0.68, height: geo.size.width * 0.68)
+                        .blur(radius: 46)
+                        .position(x: geo.size.width * 0.52, y: geo.size.height * 0.62)
+                    Circle()
+                        .fill(c3.opacity(0.82))
+                        .frame(width: geo.size.width * 0.64, height: geo.size.width * 0.64)
+                        .blur(radius: 44)
+                        .position(x: geo.size.width * 0.86, y: geo.size.height * 0.36)
+                }
+            }
+
+            // Frosted glass layer over the 3 soft blurred circles
+            shape.fill(.ultraThinMaterial.opacity(0.45))
 
             LiquidWaterFillView(
                 fillRatio: waveFill,
-                primaryColor: AppPalette.purple,
-                secondaryColor: AppPalette.accentSecondary,
+                primaryColor: c2,
+                secondaryColor: c3,
                 amplitude: 4.5,
                 enabled: store.animationsEnabled
             )
-            .opacity(0.24)
+            .opacity(0.22)
+
+            shape.stroke(Color.white.opacity(0.20), lineWidth: 1)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(shape)
     }
 
     private var balanceCard: some View {
@@ -6596,6 +6679,10 @@ struct NativeFormSheet: View {
         }
         .onChange(of: note) { _, value in
             if value.count > 200 { note = String(value.prefix(200)) }
+            if (kind == .expense || kind == .transaction),
+               let matched = store.autoClassifyCategory(for: value) {
+                category = matched
+            }
         }
         .onChange(of: tenureMonths) { _, value in
             guard !suppressLoanEndDateAutoUpdate else { return }
@@ -8080,11 +8167,16 @@ struct DestinationDetailScreen: View {
     }
 
     private var insightsView: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let analysis = store.advancedExpenseAnalysis()
+        let goalsInfo = store.savingGoalsSummary()
+        return VStack(alignment: .leading, spacing: 10) {
             insight("Spending snapshot", "You have recorded \(money(store.expenses)) in expenses this month.")
             insight("Cash flow", "Recorded income minus expenses is \(money(store.monthlyIncome - store.expenses)).")
             let budget = store.categories.filter { ($0["kind"] as? String) == "expense" }.reduce(0) { $0 + number($1["budget"]) }
             insight("Budget usage", budget > 0 ? "\(Int(store.expenses / budget * 100))% of your category budgets has been used." : "Add category budgets to calculate usage.")
+            insight("Daily & Projected Burn", "Daily average spend: \(money(analysis.dailyAverage)) · Projected month-end total: \(money(analysis.projectedMonthTotal)).")
+            insight("Weekday vs Weekend", "Weekday spend: \(money(analysis.weekdaySpend)) · Weekend spend: \(money(analysis.weekendSpend))" + (analysis.topSpikeCategory.map { " · Top category: \($0) (\(money(analysis.topSpikeAmount)))." } ?? "."))
+            insight("Saving Goals", goalsInfo.totalTarget > 0 ? "Saved \(money(goalsInfo.totalSaved)) of \(money(goalsInfo.totalTarget)) (\(goalsInfo.progressPercent)% funded)." : "Add a saving goal in Net Worth to track progress.")
         }
     }
     private var settingsView: some View { SettingsScreen() }
@@ -8114,17 +8206,6 @@ struct DestinationDetailScreen: View {
                 }
 
                 SettingsSectionCard("Theme Style") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(visualThemes, id: \.id) { theme in
-                                themePreviewCard(id: theme.id, name: theme.name, colors: theme.colors)
-                            }
-                        }
-                        .padding(12)
-                    }
-                }
-
-                SettingsSectionCard("Theme Colors") {
                     VStack(spacing: 0) {
                         ForEach(Array(visualThemes.enumerated()), id: \.offset) { index, theme in
                             Button {

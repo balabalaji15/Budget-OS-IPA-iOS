@@ -66,9 +66,15 @@ jobs:
             exit 0
           fi
           xcrun simctl install "$DEVICE_ID" "$APP_PATH" > build/diagnostics/install.txt 2>&1
+          sleep 4
           xcrun simctl status_bar "$DEVICE_ID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
-          xcrun simctl launch "$DEVICE_ID" com.balabalaji.budgetos.native > build/diagnostics/launch.txt 2>&1
-          LAUNCH_STATUS=$?
+          LAUNCH_STATUS=1
+          for attempt in 1 2 3; do
+            xcrun simctl launch "$DEVICE_ID" com.balabalaji.budgetos.native > build/diagnostics/launch.txt 2>&1
+            LAUNCH_STATUS=$?
+            if [ "$LAUNCH_STATUS" -eq 0 ]; then break; fi
+            sleep 3
+          done
           sleep 5
           xcrun simctl spawn "$DEVICE_ID" log show --last 10m --style compact --predicate 'process == "BudgetOS" OR process == "ReportCrash" OR eventMessage CONTAINS[c] "com.balabalaji.budgetos.native" OR eventMessage CONTAINS[c] "BudgetOS"' > build/diagnostics/simulator-log.txt 2>&1 || true
           SIM_CRASH_DIR="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Library/Logs/CrashReporter"
