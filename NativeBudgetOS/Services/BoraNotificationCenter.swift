@@ -196,51 +196,6 @@ final class BoraNotificationCenter: NSObject {
         center.add(request)
     }
 
-    func playStartupTingChime() {
-        let sampleRate = 22050
-        let duration = 0.52
-        let count = Int(Double(sampleRate) * duration)
-        var pcm = Data(capacity: count * 2)
-        for i in 0..<count {
-            let t = Double(i) / Double(sampleRate)
-            let attack = min(1.0, t / 0.008)
-            let env1 = exp(-t * 6.5)
-            let env2 = exp(-t * 11.0)
-            let env3 = exp(-t * 16.0)
-            let sample = attack * (
-                0.55 * env1 * sin(2.0 * .pi * 1760.0 * t) +
-                0.28 * env2 * sin(2.0 * .pi * 3520.0 * t) +
-                0.14 * env3 * sin(2.0 * .pi * 5280.0 * t)
-            ) * 0.28
-            var frame = Int16(max(-1, min(1, sample)) * Double(Int16.max)).littleEndian
-            withUnsafeBytes(of: &frame) { pcm.append(contentsOf: $0) }
-        }
-        var header = Data()
-        func appendLE(_ value: UInt32) { var v = value.littleEndian; withUnsafeBytes(of: &v) { header.append(contentsOf: $0) } }
-        func appendLE16(_ value: UInt16) { var v = value.littleEndian; withUnsafeBytes(of: &v) { header.append(contentsOf: $0) } }
-        header.append(contentsOf: "RIFF".utf8)
-        appendLE(UInt32(36 + pcm.count))
-        header.append(contentsOf: "WAVEfmt ".utf8)
-        appendLE(16); appendLE16(1); appendLE16(1)
-        appendLE(UInt32(sampleRate)); appendLE(UInt32(sampleRate * 2))
-        appendLE16(2); appendLE16(16)
-        header.append(contentsOf: "data".utf8)
-        appendLE(UInt32(pcm.count))
-        header.append(pcm)
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.ambient, options: [.mixWithOthers])
-            try? session.setActive(true)
-            let player = try AVAudioPlayer(data: header)
-            player.volume = 0.65
-            player.prepareToPlay()
-            player.play()
-            audioPlayer = player
-        } catch {
-            // Keep launch seamless if audio session is unavailable.
-        }
-    }
-
     func playTransactionSound(type: String, settings: [String: Any]) {
         let alertSound = settings["alertSound"] as? String ?? "Default"
         guard alertSound != "None" else { return }

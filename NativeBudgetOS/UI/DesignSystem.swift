@@ -1,55 +1,6 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
-#if canImport(CoreMotion)
-import CoreMotion
-#endif
-
-// MARK: - Smooth CoreMotion gyroscope tilt manager (used by Solar Ember liquid lava)
-
-@MainActor
-final class BoraGyroMotionManager: ObservableObject {
-    static let shared = BoraGyroMotionManager()
-
-    @Published private(set) var roll: Double = 0
-    @Published private(set) var pitch: Double = 0
-
-    #if canImport(CoreMotion)
-    private let motionManager = CMMotionManager()
-    #endif
-    private var activeConsumers = 0
-
-    private init() {}
-
-    func beginUpdates() {
-        activeConsumers += 1
-        guard activeConsumers == 1 else { return }
-        #if canImport(CoreMotion)
-        guard motionManager.isDeviceMotionAvailable else { return }
-        motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
-        motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
-            guard let self, let motion else { return }
-            let targetRoll = max(-1.0, min(1.0, motion.gravity.x))
-            let targetPitch = max(-1.0, min(1.0, motion.gravity.y + 0.5))
-            // Low-pass filter for buttery smooth liquid floating
-            self.roll = self.roll * 0.80 + targetRoll * 0.20
-            self.pitch = self.pitch * 0.80 + targetPitch * 0.20
-        }
-        #endif
-    }
-
-    func endUpdates() {
-        activeConsumers = max(0, activeConsumers - 1)
-        guard activeConsumers == 0 else { return }
-        #if canImport(CoreMotion)
-        if motionManager.isDeviceMotionActive {
-            motionManager.stopDeviceMotionUpdates()
-        }
-        #endif
-        roll = 0
-        pitch = 0
-    }
-}
 
 // MARK: - Motion curves & shared notification names
 
@@ -117,50 +68,36 @@ struct LiquidWaterFillView: View {
     var secondaryColor: Color = AppPalette.accentSecondary
     var amplitude: CGFloat = 6
     var enabled: Bool = true
-    var useGyro: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject private var gyro = BoraGyroMotionManager.shared
 
     var body: some View {
         let shouldAnimate = enabled && !reduceMotion
-        let activeGyro = useGyro && shouldAnimate
         TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !shouldAnimate)) { timeline in
             let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 0.4
-            let tiltOffset = activeGyro ? (gyro.pitch * 0.14) : 0.0
-            let level = min(max(fillRatio + tiltOffset, 0.14), 0.88)
-            let phaseBoost = activeGyro ? gyro.roll * 1.9 : 0.0
-            let tiltAngle = activeGyro ? Angle.degrees(gyro.roll * 12.0) : .zero
+            let level = min(max(fillRatio, 0.14), 0.88)
             ZStack {
-                LiquidWaveShape(phase: -t * 1.15 + 1.4 - phaseBoost, amplitude: amplitude * 0.85, fillLevel: level + 0.03)
+                LiquidWaveShape(phase: -t * 1.15 + 1.4, amplitude: amplitude * 0.85, fillLevel: level + 0.03)
                     .fill(
                         LinearGradient(
-                            colors: [secondaryColor.opacity(0.28), primaryColor.opacity(0.12)],
+                            colors: [secondaryColor.opacity(0.24), primaryColor.opacity(0.10)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
-                LiquidWaveShape(phase: t * 1.55 + phaseBoost, amplitude: amplitude, fillLevel: level)
+                LiquidWaveShape(phase: t * 1.55, amplitude: amplitude, fillLevel: level)
                     .fill(
                         LinearGradient(
-                            colors: [primaryColor.opacity(0.36), secondaryColor.opacity(0.18)],
+                            colors: [primaryColor.opacity(0.32), secondaryColor.opacity(0.16)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
             }
-            .scaleEffect(activeGyro ? 1.18 : 1.0)
-            .rotationEffect(tiltAngle)
             .animation(reduceMotion ? nil : AppMotion.smooth, value: fillRatio)
         }
         .drawingGroup()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear {
-            if useGyro { gyro.beginUpdates() }
-        }
-        .onDisappear {
-            if useGyro { gyro.endUpdates() }
-        }
     }
 }
 
@@ -629,48 +566,22 @@ struct NativeCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let isLight = AppPalette.isLightTheme
         let isPureBlack = AppPalette.isPureBlackTheme
-        let isEmber = AppPalette.isEmberTheme
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-
-        if isEmber {
-            // Solar Ember ONLY: molten lava + liquid glass interior cards with thin neutral outline
-            content
-                .background {
-                    shape
-                        .fill(isLight ? Color(hex: 0xFFF4EE).opacity(0.84) : Color(hex: 0x1A0C12).opacity(0.82))
-                        .overlay {
-                            shape
-                                .fill(LinearGradient(colors: AppPalette.cardGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .opacity(isLight ? 0.72 : 0.92)
-                        }
-                }
-                .boraGlass(tint: Color(hex: 0xFF4B14).opacity(isLight ? 0.10 : 0.16), interactive: false, in: shape)
-                .overlay {
-                    shape.stroke(
-                        isLight ? Color.black.opacity(0.08) : Color.white.opacity(0.10),
-                        lineWidth: 0.8
-                    )
-                }
-                .shadow(color: Color(hex: 0xFF4514).opacity(isLight ? 0.08 : 0.14), radius: 10, y: 4)
-        } else {
-            // All other themes: clean flat interior cards (NO gradients, thin neutral outline)
-            content
-                .background(
-                    isLight
-                        ? Color.white.opacity(0.95)
-                        : (isPureBlack ? Color(hex: 0x08090D) : Color(hex: 0x15141C)),
-                    in: shape
-                )
-                .overlay {
-                    shape.stroke(
+        content
+            .background(
+                isLight
+                    ? Color.white.opacity(0.95)
+                    : (isPureBlack ? Color(hex: 0x08090D) : Color(hex: 0x15141C)),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(
                         isLight
                             ? Color.black.opacity(0.07)
                             : Color.white.opacity(isPureBlack ? 0.07 : 0.09),
                         lineWidth: 0.8
                     )
-                }
-                .shadow(color: isLight ? Color.black.opacity(0.05) : .clear, radius: 8, y: 3)
-        }
+            }
     }
 }
 
@@ -819,41 +730,16 @@ enum AppPalette {
     }
 
     static var cardGradient: [Color] {
-        if isPureBlackTheme { return [Color(hex: 0x08080C), Color(hex: 0x111118), Color(hex: 0x08080C)] }
-        if isLightTheme {
-            switch visualTheme {
-            case "ember":
-                return [Color(hex: 0xFFF5F0), Color(hex: 0xFF5A1F).opacity(0.11), Color(hex: 0xFFBA2E).opacity(0.12)]
-            case "blue":
-                return [Color.white, Color(hex: 0x1558C9).opacity(0.09), Color(hex: 0x29A9F2).opacity(0.09)]
-            case "pink":
-                return [Color.white, Color(hex: 0xD94BCB).opacity(0.09), Color(hex: 0xFF7597).opacity(0.09)]
-            case "green":
-                return [Color.white, Color(hex: 0x149B6E).opacity(0.09), Color(hex: 0x45D4B8).opacity(0.09)]
-            case "orange":
-                return [Color.white, Color(hex: 0xE07A22).opacity(0.10), Color(hex: 0xF5B841).opacity(0.10)]
-            case "black":
-                return [Color.white, Color(hex: 0x454754).opacity(0.08), Color(hex: 0xF4F5F7)]
-            default:
-                return [Color.white, Color(hex: 0x1E6BB8).opacity(0.07), Color(hex: 0xD448C7).opacity(0.08)]
-            }
+        let accent = purple
+        if isPureBlackTheme { return [Color(hex: 0x08080C), Color(hex: 0x101016), Color(hex: 0x08080C)] }
+        if isEmberTheme {
+            return isLightTheme
+                ? [Color.white, Color(hex: 0xFF8A54).opacity(0.06), Color(hex: 0xFFB86C).opacity(0.05)]
+                : [Color(hex: 0x261E29), Color(hex: 0xFF8552).opacity(0.08), Color(hex: 0xFFB86C).opacity(0.06)]
         }
-        switch visualTheme {
-        case "ember":
-            return [Color(hex: 0x210E14), Color(hex: 0xC22F28).opacity(0.22), Color(hex: 0xFF9D2E).opacity(0.14)]
-        case "blue":
-            return [Color(hex: 0x0E1A2E), Color(hex: 0x1665D8).opacity(0.20), Color(hex: 0x26C6F0).opacity(0.13)]
-        case "pink":
-            return [Color(hex: 0x1F1022), Color(hex: 0xC935B8).opacity(0.20), Color(hex: 0xFF7597).opacity(0.13)]
-        case "green":
-            return [Color(hex: 0x0E1E19), Color(hex: 0x129E6E).opacity(0.20), Color(hex: 0x45D4B8).opacity(0.13)]
-        case "orange":
-            return [Color(hex: 0x20150F), Color(hex: 0xD9691E).opacity(0.20), Color(hex: 0xF5B841).opacity(0.13)]
-        case "black":
-            return [Color(hex: 0x121318), Color(hex: 0x262832).opacity(0.55), Color(hex: 0x16181F)]
-        default:
-            return [Color(hex: 0x12192E), Color(hex: 0x5E2EC9).opacity(0.19), Color(hex: 0xD442BA).opacity(0.13)]
-        }
+        return isLightTheme
+            ? [Color.white, accent.opacity(0.06), background]
+            : [Color(hex: 0x1A1B23), accent.opacity(0.045), Color(hex: 0x111218)]
     }
 
     static var stroke: Color {
@@ -879,7 +765,7 @@ enum AppPalette {
         case "green": Color(hex: 0x149B6E)
         case "orange": Color(hex: 0xE07A22)
         case "black": isLightTheme ? Color(hex: 0x1C1D24) : Color(hex: 0x858590)
-        case "ember": Color(hex: 0xFF5A1F)
+        case "ember": Color(hex: 0xE2845A)
         default: Color(hex: 0x823CFF)
         }
     }
@@ -891,27 +777,15 @@ enum AppPalette {
         case "green": Color(hex: 0x1AC88E)
         case "orange": Color(hex: 0xF3A648)
         case "black": isLightTheme ? Color(hex: 0x454754) : Color(hex: 0x545663)
-        case "ember": Color(hex: 0xFFBA2E)
+        case "ember": Color(hex: 0xF0BA6E)
         default: Color(hex: 0xB846FF)
         }
     }
 
     static var heroGradient: [Color] {
         switch visualTheme {
-        case "blue":
-            return [Color(hex: 0x0B347A), Color(hex: 0x1558C9), Color(hex: 0x28BDEB)]
-        case "pink":
-            return [Color(hex: 0x641664), Color(hex: 0xC935B8), Color(hex: 0xFF7597)]
-        case "green":
-            return [Color(hex: 0x094735), Color(hex: 0x129E6E), Color(hex: 0x45D4B8)]
-        case "orange":
-            return [Color(hex: 0x6E2E0B), Color(hex: 0xD9691E), Color(hex: 0xF5B841)]
-        case "black":
-            return isPureBlackTheme
-                ? [Color(hex: 0x0D0E12), Color(hex: 0x1A1C24), Color(hex: 0x2A2D38)]
-                : [Color(hex: 0x14161D), Color(hex: 0x252834), Color(hex: 0x3D4152)]
         case "ember":
-            return [Color(hex: 0x1E0812), Color(hex: 0xC22430), Color(hex: 0xFF5A1F), Color(hex: 0xFFBA2E)]
+            return [Color(hex: 0x1455A8), Color(hex: 0xE6742E), Color(hex: 0xF5C443)]
         default:
             return [Color(hex: 0x1E6BB8), Color(hex: 0x6E35D9), Color(hex: 0xD448C7)]
         }

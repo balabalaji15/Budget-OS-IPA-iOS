@@ -506,6 +506,13 @@ struct BoraWidgetSnapshot: Codable, Equatable {
     var topCategories: [BoraWidgetCategorySummary]
     var upcomingEMIs: [BoraWidgetEMIItem]? = nil
     var totalMonthlyEMI: Double? = nil
+    var nextIncomeDay: Int? = nil
+    var nextBillName: String? = nil
+    var nextBillAmount: Double? = nil
+    var nextBillDueDay: Int? = nil
+    var lastEMIName: String? = nil
+    var lastEMIEndDate: String? = nil
+    var lastEMIMonthsLeft: Int? = nil
     var updatedAt: Date
 
     static let placeholder = BoraWidgetSnapshot(

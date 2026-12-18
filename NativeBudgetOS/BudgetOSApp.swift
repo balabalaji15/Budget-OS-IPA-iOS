@@ -816,11 +816,11 @@ private struct QuickAddIconRail: View {
     let selectedIndex: Int
     let showSelectedName: Bool
     private let items: [(String, String, Color)] = [
-        ("Income", "arrow.down.to.line", AppPalette.green),
-        ("Expense", "arrow.up.to.line", AppPalette.pink),
+        ("Asset & Loans", "square.stack.3d.up.fill", AppPalette.purple),
         ("Category", "square.grid.2x2", AppPalette.lavender),
         ("Commitment", "calendar", Color(hex: 0x48C7F2)),
-        ("Asset & Loans", "square.stack.3d.up.fill", AppPalette.purple)
+        ("Income", "arrow.down.to.line", AppPalette.green),
+        ("Expense", "arrow.up.to.line", AppPalette.pink)
     ]
 
     var body: some View {
@@ -863,11 +863,11 @@ struct QuickAddFloatingMenu: View {
     @State private var selectedIndex: Int? = nil
 
     private let items: [(String, String, Color, NativeSheet)] = [
-        ("Income", "arrow.down.to.line", AppPalette.green, .income),
-        ("Expense", "arrow.up.to.line", AppPalette.pink, .expense),
+        ("Asset & Loans", "square.stack.3d.up.fill", AppPalette.purple, .destination(.accountsHoldings)),
         ("Category", "square.grid.2x2", AppPalette.lavender, .category),
         ("Commitment", "calendar", Color(hex: 0x48C7F2), .bill),
-        ("Asset & Loans", "square.stack.3d.up.fill", AppPalette.purple, .destination(.accountsHoldings))
+        ("Income", "arrow.down.to.line", AppPalette.green, .income),
+        ("Expense", "arrow.up.to.line", AppPalette.pink, .expense)
     ]
 
     var body: some View {
@@ -2429,74 +2429,20 @@ enum BudgetTab: String, CaseIterable {
 private struct BudgetOSSplashScreen: View {
     private let letters = ["B", "O", "R", "A"]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var letterOffsets: [CGFloat] = [20, 20, 20, 20]
-    @State private var letterScales: [CGFloat] = [0.88, 0.88, 0.88, 0.88]
     @State private var letterOpacities: [Double] = [0, 0, 0, 0]
+    @State private var letterOffsets: [CGFloat] = [10, 10, 10, 10]
     @State private var showTagline = false
-    @State private var orbSplit = false
 
     var body: some View {
         ZStack {
-            Color(hex: 0x07070B)
-                .opacity(orbSplit ? 0.0 : 1.0)
-                .ignoresSafeArea()
+            Color(hex: 0x07070B).ignoresSafeArea()
 
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
-                let t = reduceMotion ? 0.4 : timeline.date.timeIntervalSinceReferenceDate
-                let spread: CGFloat = orbSplit ? 1.85 : 1.0
-                ZStack {
-                    // Swirling 4-color living fluid orb (Cyan + Teal + Pink + Orange — no solid purple wash)
-                    Ellipse()
-                        .fill(Color(hex: 0x28C8F5).opacity(0.68))
-                        .frame(width: 190, height: 170)
-                        .blur(radius: 42)
-                        .offset(
-                            x: (-48 + CGFloat(sin(t * 1.6)) * 28) * spread,
-                            y: (-36 + CGFloat(cos(t * 1.4)) * 24) * spread
-                        )
-
-                    Ellipse()
-                        .fill(Color(hex: 0x1DE9B6).opacity(0.56))
-                        .frame(width: 175, height: 165)
-                        .blur(radius: 44)
-                        .offset(
-                            x: (42 + CGFloat(cos(t * 1.5 + 1.1)) * 30) * spread,
-                            y: (-42 + CGFloat(sin(t * 1.7 + 0.7)) * 22) * spread
-                        )
-
-                    Ellipse()
-                        .fill(Color(hex: 0xF048A8).opacity(0.64))
-                        .frame(width: 185, height: 175)
-                        .blur(radius: 42)
-                        .offset(
-                            x: (-36 + CGFloat(cos(t * 1.35 + 2.4)) * 26) * spread,
-                            y: (42 + CGFloat(sin(t * 1.55 + 1.9)) * 24) * spread
-                        )
-
-                    Ellipse()
-                        .fill(Color(hex: 0xFF9234).opacity(0.66))
-                        .frame(width: 175, height: 170)
-                        .blur(radius: 40)
-                        .offset(
-                            x: (48 + CGFloat(sin(t * 1.45 + 3.2)) * 28) * spread,
-                            y: (36 + CGFloat(cos(t * 1.3 + 2.1)) * 24) * spread
-                        )
-                }
-                .frame(width: 280, height: 280)
-                .clipShape(Circle())
-                .scaleEffect(orbSplit ? 3.2 : 1.0)
-                .opacity(orbSplit ? 0.0 : 0.96)
-                .blur(radius: orbSplit ? 18 : 0)
-            }
-
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     ForEach(letters.indices, id: \.self) { idx in
                         Text(letters[idx])
                             .font(.system(size: 46, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.98))
-                            .shadow(color: Color.black.opacity(0.32), radius: 10, y: 2)
-                            .scaleEffect(letterScales[idx])
+                            .foregroundStyle(.white)
                             .offset(y: letterOffsets[idx])
                             .opacity(letterOpacities[idx])
                     }
@@ -2505,133 +2451,31 @@ private struct BudgetOSSplashScreen: View {
                 Text("PLAN · TRACK · GROW")
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .tracking(2.8)
-                    .foregroundStyle(.white.opacity(0.76))
+                    .foregroundStyle(.white.opacity(0.62))
                     .opacity(showTagline ? 1 : 0)
-                    .offset(y: showTagline ? 0 : 6)
             }
-            .scaleEffect(orbSplit ? 1.12 : 1.0)
-            .opacity(orbSplit ? 0.0 : 1.0)
         }
         .accessibilityLabel("BORA splash screen")
         .task {
             if reduceMotion {
                 letterOffsets = [0, 0, 0, 0]
-                letterScales = [1, 1, 1, 1]
                 letterOpacities = [1, 1, 1, 1]
                 showTagline = true
                 return
             }
 
             for idx in letters.indices {
-                try? await Task.sleep(for: .seconds(Double(idx) * 0.085))
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.76)) {
+                try? await Task.sleep(for: .seconds(Double(idx) * 0.07))
+                withAnimation(.easeOut(duration: 0.28)) {
                     letterOffsets[idx] = 0
-                    letterScales[idx] = 1.0
                     letterOpacities[idx] = 1.0
                 }
             }
 
-            try? await Task.sleep(for: .seconds(0.14))
-            withAnimation(.easeOut(duration: 0.35)) {
+            try? await Task.sleep(for: .seconds(0.10))
+            withAnimation(.easeOut(duration: 0.28)) {
                 showTagline = true
             }
-
-            // Hold briefly, then play "Ting!" chime and burst/split the colors outward to reveal the UI
-            try? await Task.sleep(for: .seconds(0.90))
-            BoraNotificationCenter.shared.playStartupTingChime()
-            withAnimation(.spring(response: 0.52, dampingFraction: 0.82)) {
-                orbSplit = true
-            }
-        }
-    }
-}
-
-private struct BoraAcrylicBalanceBackground: View {
-    let waveFill: Double
-    let isEmber: Bool
-    let animationsEnabled: Bool
-    @ObservedObject private var gyro = BoraGyroMotionManager.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let shouldAnimate = animationsEnabled && !reduceMotion
-        let rx = shouldAnimate ? gyro.roll : 0.0
-        let py = shouldAnimate ? gyro.pitch : 0.0
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-
-        ZStack {
-            // Frosted acrylic glass base
-            shape.fill(.ultraThinMaterial)
-
-            // Translucent theme gradient so acrylic depth shines through
-            shape.fill(LinearGradient(
-                colors: AppPalette.heroGradient.map { $0.opacity(isEmber ? 0.84 : 0.76) },
-                startPoint: UnitPoint(x: 0.0 + rx * 0.25, y: 0.0 - py * 0.22),
-                endPoint: UnitPoint(x: 1.0 + rx * 0.25, y: 1.0 - py * 0.22)
-            ))
-
-            // Dynamic gyroscope-driven specular glass reflection sheen
-            GeometryReader { geo in
-                let glareX = geo.size.width * (0.28 + CGFloat(rx) * 0.42)
-                let glareY = geo.size.height * (0.20 - CGFloat(py) * 0.35)
-                Ellipse()
-                    .fill(
-                        RadialGradient(
-                            colors: [.white.opacity(isEmber ? 0.34 : 0.28), .white.opacity(0.06), .clear],
-                            center: .center,
-                            startRadius: 4,
-                            endRadius: geo.size.width * 0.56
-                        )
-                    )
-                    .frame(width: geo.size.width * 0.92, height: geo.size.height * 0.95)
-                    .position(x: glareX, y: glareY)
-                    .blur(radius: 18)
-            }
-
-            // Frosted acrylic diagonal sheen shifting with phone tilt
-            shape.fill(LinearGradient(
-                stops: [
-                    .init(color: .white.opacity(0.24), location: 0.0),
-                    .init(color: .white.opacity(0.05), location: 0.35),
-                    .init(color: .clear, location: 0.62),
-                    .init(color: .white.opacity(0.10), location: 1.0)
-                ],
-                startPoint: UnitPoint(x: max(0, min(1, 0.1 + rx * 0.38)), y: max(0, min(1, 0.0 - py * 0.32))),
-                endPoint: UnitPoint(x: max(0, min(1, 0.9 - rx * 0.38)), y: max(0, min(1, 1.0 + py * 0.32)))
-            ))
-
-            // Molten lava gyroscope liquid ONLY in Solar Ember; calm wave in other themes
-            LiquidWaterFillView(
-                fillRatio: waveFill,
-                primaryColor: isEmber ? Color(hex: 0xFF5A1F) : AppPalette.purple,
-                secondaryColor: isEmber ? Color(hex: 0xFFBA2E) : AppPalette.accentSecondary,
-                amplitude: isEmber ? 6.2 : 4.2,
-                enabled: animationsEnabled,
-                useGyro: isEmber
-            )
-            .opacity(isEmber ? 0.36 : 0.22)
-
-            // Crisp neutral frosted glass edge highlight (NO colored outline)
-            shape.stroke(
-                LinearGradient(
-                    colors: [
-                        .white.opacity(0.46),
-                        .white.opacity(0.10),
-                        .white.opacity(0.28)
-                    ],
-                    startPoint: UnitPoint(x: max(0, min(1, 0.15 + rx * 0.35)), y: 0.0),
-                    endPoint: UnitPoint(x: max(0, min(1, 0.85 - rx * 0.35)), y: 1.0)
-                ),
-                lineWidth: 1.0
-            )
-        }
-        .clipShape(shape)
-        .shadow(color: isEmber ? Color(hex: 0xFF4514).opacity(0.28) : Color.black.opacity(0.18), radius: 18, y: 8)
-        .onAppear {
-            if shouldAnimate { BoraGyroMotionManager.shared.beginUpdates() }
-        }
-        .onDisappear {
-            if shouldAnimate { BoraGyroMotionManager.shared.endUpdates() }
         }
     }
 }
@@ -2854,8 +2698,8 @@ struct BudgetOSRootView: View {
                 }
             }
             .task {
-                try? await Task.sleep(for: .seconds(2.25))
-                withAnimation(.easeOut(duration: 0.25)) { showLaunchSplash = false }
+                try? await Task.sleep(for: .seconds(2.10))
+                withAnimation(.easeInOut(duration: 0.38)) { showLaunchSplash = false }
                 if drive.isSignedIn {
                     await syncFromCloudIfEnabled()
                 }
@@ -2896,9 +2740,9 @@ struct BudgetOSRootView: View {
                     BoraAmbientBackdrop(
                         isLight: AppPalette.isLightTheme,
                         isPureBlack: AppPalette.isPureBlackTheme,
-                        primaryTint: AppPalette.purple,
-                        secondaryTint: AppPalette.accentSecondary,
-                        highlightTint: AppPalette.pink
+                        primaryTint: AppPalette.isEmberTheme ? Color(hex: 0x6E35D9) : AppPalette.purple,
+                        secondaryTint: AppPalette.isEmberTheme ? Color(hex: 0x9B5CF6) : AppPalette.accentSecondary,
+                        highlightTint: AppPalette.isEmberTheme ? Color(hex: 0xD448C7) : AppPalette.pink
                     )
                     .ignoresSafeArea()
                     VStack(spacing: 0) {
@@ -2961,11 +2805,17 @@ struct BudgetOSRootView: View {
                             Spacer(minLength: 4)
                             Button { open(.notifications) } label: {
                                 Image(systemName: "bell.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(AppPalette.text)
-                                    .frame(width: 38, height: 38)
-                                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(AppPalette.isLightTheme ? AppPalette.text : Color.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(
+                                        AppPalette.isLightTheme ? Color.black.opacity(0.06) : Color.white.opacity(0.14),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(AppPalette.isLightTheme ? Color.black.opacity(0.12) : Color.white.opacity(0.24), lineWidth: 1)
+                                    )
                                     .overlay(alignment: .topTrailing) {
                                         Circle()
                                             .fill(AppPalette.purple)
@@ -2978,11 +2828,17 @@ struct BudgetOSRootView: View {
 
                             Button { open(.settings) } label: {
                                 Image(systemName: "gearshape.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(AppPalette.text)
-                                    .frame(width: 38, height: 38)
-                                    .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppPalette.stroke, lineWidth: 1))
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(AppPalette.isLightTheme ? AppPalette.text : Color.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(
+                                        AppPalette.isLightTheme ? Color.black.opacity(0.06) : Color.white.opacity(0.14),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(AppPalette.isLightTheme ? Color.black.opacity(0.12) : Color.white.opacity(0.24), lineWidth: 1)
+                                    )
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Settings")
@@ -3163,7 +3019,7 @@ struct BudgetOSRootView: View {
     private var dockPlusButton: some View {
         Button {
             if !quickActionPressing {
-                openQuickAction(1)
+                openQuickAction(4)
             }
         } label: {
             Image(systemName: "plus")
@@ -3221,7 +3077,7 @@ struct BudgetOSRootView: View {
                     if moved {
                         openQuickAction(index)
                     } else {
-                        openQuickAction(1)
+                        openQuickAction(4)
                     }
                 }
         )
@@ -3315,7 +3171,7 @@ struct BudgetOSRootView: View {
     }
 
     private func openQuickAction(_ index: Int) {
-        let actions: [NativeSheet] = [.income, .expense, .category, .bill, .destination(.accountsHoldings)]
+        let actions: [NativeSheet] = [.destination(.accountsHoldings), .category, .bill, .income, .expense]
         guard actions.indices.contains(index) else { return }
         UISelectionFeedbackGenerator().selectionChanged()
         sheet = actions[index]
@@ -3582,11 +3438,25 @@ struct DashboardScreen: View {
         let waveFill = store.monthlyIncome > 0
             ? min(0.84, max(0.18, remaining / store.monthlyIncome))
             : 0.34
-        return BoraAcrylicBalanceBackground(
-            waveFill: waveFill,
-            isEmber: AppPalette.isEmberTheme,
-            animationsEnabled: store.animationsEnabled
-        )
+        return ZStack {
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(
+                    colors: AppPalette.heroGradient,
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+
+            LiquidWaterFillView(
+                fillRatio: waveFill,
+                primaryColor: AppPalette.purple,
+                secondaryColor: AppPalette.accentSecondary,
+                amplitude: 4.5,
+                enabled: store.animationsEnabled
+            )
+            .opacity(0.24)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
     private var balanceCard: some View {
@@ -6593,6 +6463,7 @@ struct NativeFormSheet: View {
     @State private var recurringIncomeEnabled = false
     @State private var recurringIncomeDate = Date()
     @State private var suppressLoanEndDateAutoUpdate = false
+    @FocusState private var isAmountFocused: Bool
 
     private var title: String {
         switch kind {
@@ -6717,6 +6588,11 @@ struct NativeFormSheet: View {
             if isEntryForm && kind != .income && category.isEmpty {
                 category = store.categories.first.flatMap { $0["name"] as? String } ?? ""
             }
+            if kind == .expense || kind == .income || kind == .transaction {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    isAmountFocused = true
+                }
+            }
         }
         .onChange(of: note) { _, value in
             if value.count > 200 { note = String(value.prefix(200)) }
@@ -6753,6 +6629,7 @@ struct NativeFormSheet: View {
                     entryRow(icon: "indianrupeesign", title: "Amount") {
                         TextField("Enter amount (₹)", text: $amount)
                             .keyboardType(.decimalPad)
+                            .focused($isAmountFocused)
                             .font(.system(size: 14))
                             .foregroundStyle(AppPalette.text)
                     }

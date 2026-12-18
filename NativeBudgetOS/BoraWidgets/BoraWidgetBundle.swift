@@ -690,6 +690,170 @@ private struct BoraEMITrackerWidgetView: View {
     }
 }
 
+// MARK: - 4. All-in-One Countdowns Widget (Income, Bills, EMI, Final EMI Payoff)
+
+struct BoraCountdownsWidget: Widget {
+    let kind = "BoraCountdownsWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: BoraWidgetProvider()) { entry in
+            BoraCountdownsWidgetView(entry: entry)
+                .containerBackground(for: .widget) {
+                    BoraWidgetPalette.smokyGlassBackground
+                }
+        }
+        .configurationDisplayName("BORA Countdowns")
+        .description("Live countdowns for your next income, monthly bills, next EMI, and final EMI payoff date.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+private struct BoraCountdownsWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: BoraWidgetEntry
+
+    private func daysUntil(day: Int) -> Int {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let comps = cal.dateComponents([.year, .month], from: today)
+        guard let monthStart = cal.date(from: comps),
+              let dayRange = cal.range(of: .day, in: .month, for: monthStart) else { return 0 }
+        let clamped = min(max(day, 1), dayRange.count)
+        var target = cal.date(bySetting: .day, value: clamped, of: monthStart) ?? today
+        if target < today, let nextMonth = cal.date(byAdding: .month, value: 1, to: monthStart),
+           let nextRange = cal.range(of: .day, in: .month, for: nextMonth) {
+            target = cal.date(bySetting: .day, value: min(max(day, 1), nextRange.count), of: nextMonth) ?? target
+        }
+        return max(0, cal.dateComponents([.day], from: today, to: target).day ?? 0)
+    }
+
+    private var monthEndDaysLeft: Int {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let comps = cal.dateComponents([.year, .month], from: today)
+        guard let monthStart = cal.date(from: comps),
+              let dayRange = cal.range(of: .day, in: .month, for: monthStart) else { return 0 }
+        return max(0, dayRange.count - cal.component(.day, from: today))
+    }
+
+    private var nextEMI: BoraWidgetEMIItem? {
+        (entry.snapshot.upcomingEMIs ?? []).sorted { daysUntil(day: $0.dueDay) < daysUntil(day: $1.dueDay) }.first
+    }
+
+    var body: some View {
+        let incomeDays = entry.snapshot.nextIncomeDay.map { daysUntil(day: $0) }
+        let billDays = entry.snapshot.nextBillDueDay.map { daysUntil(day: $0) }
+        let emiDays = nextEMI.map { daysUntil(day: $0.dueDay) }
+        let lastMonths = entry.snapshot.lastEMIMonthsLeft
+
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("BORA COUNTDOWNS")
+                    .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                    .tracking(0.8)
+                    .foregroundStyle(BoraWidgetPalette.cyan)
+                Spacer()
+                Text("MONTH: \(monthEndDaysLeft)D")
+                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.62))
+            }
+
+            if family == .systemSmall {
+                Spacer(minLength: 0)
+                if let emi = nextEMI, let d = emiDays {
+                    countdownRowSmall(label: "NEXT EMI", title: emi.name, value: d == 0 ? "TODAY" : "\(d)d", tint: BoraWidgetPalette.amber)
+                } else if let d = incomeDays {
+                    countdownRowSmall(label: "PAYDAY", title: "Monthly Income", value: d == 0 ? "TODAY" : "\(d)d", tint: BoraWidgetPalette.green)
+                } else {
+                    countdownRowSmall(label: "MONTH END", title: entry.snapshot.monthTitle, value: "\(monthEndDaysLeft)d", tint: BoraWidgetPalette.cyan)
+                }
+                if let m = lastMonths {
+                    Text("EMI payoff: \(m) mo left")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.70))
+                        .lineLimit(1)
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 7) {
+                    countdownTile(
+                        title: "INCOME",
+                        subtitle: entry.snapshot.nextIncomeDay.map { "Day \($0)" } ?? "Set salary day",
+                        value: incomeDays.map { $0 == 0 ? "TODAY" : "\($0)d" } ?? "—",
+                        tint: BoraWidgetPalette.green
+                    )
+                    countdownTile(
+                        title: "MONTHLY BILL",
+                        subtitle: entry.snapshot.nextBillName ?? "Month End",
+                        value: billDays.map { $0 == 0 ? "TODAY" : "\($0)d" } ?? "\(monthEndDaysLeft)d",
+                        tint: BoraWidgetPalette.cyan
+                    )
+                    countdownTile(
+                        title: "NEXT EMI",
+                        subtitle: nextEMI?.name ?? "No active EMI",
+                        value: emiDays.map { $0 == 0 ? "TODAY" : "\($0)d" } ?? "—",
+                        tint: BoraWidgetPalette.amber
+                    )
+                    countdownTile(
+                        title: "EMI PAYOFF",
+                        subtitle: entry.snapshot.lastEMIName ?? "Debt free",
+                        value: lastMonths.map { "\($0) mo" } ?? "0 mo",
+                        tint: BoraWidgetPalette.emberOrange
+                    )
+                }
+                if family == .systemLarge {
+                    Divider().overlay(Color.white.opacity(0.12))
+                    Text("Month-end resets in \(monthEndDaysLeft) days · Total Monthly EMI: \(widgetMoney(entry.snapshot.totalMonthlyEMI ?? 0))")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.74))
+                    if let end = entry.snapshot.lastEMIEndDate, !end.isEmpty, let name = entry.snapshot.lastEMIName {
+                        Text("Final payoff target (\(name)): \(end)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(BoraWidgetPalette.amber)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(2)
+    }
+
+    private func countdownRowSmall(label: String, title: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.system(size: 28, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.78))
+                .lineLimit(1)
+        }
+    }
+
+    private func countdownTile(title: String, subtitle: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+            Text(subtitle)
+                .font(.system(size: 8.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.68))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
 // MARK: - Widget Bundle Entry Point
 
 @main
@@ -698,5 +862,6 @@ struct BoraWidgetBundle: WidgetBundle {
         BoraBalanceWidget()
         BoraBudgetProgressWidget()
         BoraEMITrackerWidget()
+        BoraCountdownsWidget()
     }
 }

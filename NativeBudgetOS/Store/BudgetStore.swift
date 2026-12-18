@@ -204,6 +204,47 @@ final class BudgetStore: ObservableObject {
             )
         }
         let totalMonthlyEMI = emiItems.reduce(0.0) { $0 + $1.emi }
+        let cal = Calendar.current
+        let todayDay = cal.component(.day, from: Date())
+        func daysAhead(_ dueDay: Int) -> Int {
+            dueDay >= todayDay ? dueDay - todayDay : (30 - todayDay + dueDay)
+        }
+
+        // Next recurring income day
+        let incomeRec = recurring.filter { ($0["type"] as? String ?? "") == "income" }
+        let nextIncomeDay: Int? = incomeRec.compactMap { row -> Int? in
+            if let d = row["day"] as? Int, (1...31).contains(d) { return d }
+            if let s = row["nextDate"] as? String, let parsed = BoraDateFormatters.dayKey.date(from: s) {
+                return cal.component(.day, from: parsed)
+            }
+            return nil
+        }.min(by: { daysAhead($0) < daysAhead($1) })
+
+        // Next monthly requirement / fixed bill
+        let billCandidates: [(name: String, amount: Double, day: Int)] = recurring.compactMap { row -> (String, Double, Int)? in
+            guard ($0["type"] as? String ?? "expense") != "income" else { return nil }
+            let nm = (row["name"] as? String ?? row["category"] as? String ?? "Bill").trimmingCharacters(in: .whitespacesAndNewlines)
+            let amt = number(row["amount"])
+            var d = Int(number(row["day"]))
+            if !(1...31).contains(d), let s = row["nextDate"] as? String, let parsed = BoraDateFormatters.dayKey.date(from: s) {
+                d = cal.component(.day, from: parsed)
+            }
+            guard (1...31).contains(d) else { return nil }
+            return (nm.isEmpty ? "Bill" : nm, amt, d)
+        }.sorted { daysAhead($0.day) < daysAhead($1.day) }
+        let nextBill = billCandidates.first
+
+        // Last EMI payoff date countdown
+        let lastEMIInfo: (name: String, endDate: String, monthsLeft: Int)? = loans.compactMap { loan -> (String, String, Int)? in
+            let paid = max(0, Int(number(loan["paid"])))
+            let total = max(1, Int(number(loan["total"])))
+            let left = max(0, total - paid)
+            guard left > 0 else { return nil }
+            let nm = (loan["name"] as? String ?? "Loan EMI").trimmingCharacters(in: .whitespacesAndNewlines)
+            let endStr = (loan["endDate"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return (nm.isEmpty ? "Loan EMI" : nm, endStr, left)
+        }.max(by: { $0.monthsLeft < $1.monthsLeft })
+
         let monthTitle = selectedMonth.formatted(.dateTime.month(.wide).year())
         let snapshot = BoraWidgetSnapshot(
             monthTitle: monthTitle,
@@ -217,6 +258,13 @@ final class BudgetStore: ObservableObject {
             topCategories: Array(summaries.prefix(4)),
             upcomingEMIs: emiItems,
             totalMonthlyEMI: totalMonthlyEMI,
+            nextIncomeDay: nextIncomeDay,
+            nextBillName: nextBill?.name,
+            nextBillAmount: nextBill?.amount,
+            nextBillDueDay: nextBill?.day,
+            lastEMIName: lastEMIInfo?.name,
+            lastEMIEndDate: lastEMIInfo?.endDate,
+            lastEMIMonthsLeft: lastEMIInfo?.monthsLeft,
             updatedAt: Date()
         )
         BoraWidgetSnapshotStore.save(snapshot)
